@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="GatheringRuleDef" format=3 uid="uid://ct8286esdwd82"]
+
+[ext_resource type="Script" uid="uid://dftg5bdgu1dcr" path="res://scripts/definitions/gathering_rule_def.gd" id="1_gathering_rule_def"]
+[ext_resource type="Script" uid="uid://cogposhpb1jkp" path="res://scripts/definitions/resource_stack_def.gd" id="2_resource_stack_def"]
+
+[sub_resource type="Resource" id="ResourceStackDef_output_1"]
+script = ExtResource("2_resource_stack_def")
+resource_id = &"polluted_water"
+amount = 1
+
+[resource]
+script = ExtResource("1_gathering_rule_def")
+gather_id = &"polluted_pool_basic"
+display_name = "污水池采集"
+outputs = Array[Resource]([SubResource("ResourceStackDef_output_1")])

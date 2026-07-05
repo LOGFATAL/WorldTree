@@ -1,0 +1,70 @@
+{
+  "status": "experimental translated draft / not final art",
+  "source_sheet": "assets\\vertical_slice\\treehouse_slice_v2_art\\treehouse_modular_asset_sheet_source_v2.png",
+  "rough_crop_xyxy": [
+    120,
+    560,
+    1416,
+    984
+  ],
+  "rough_crop_size": [
+    1296,
+    424
+  ],
+  "cutout_size": [
+    1188,
+    424
+  ],
+  "cutout_bbox_within_rough_crop": [
+    0,
+    0,
+    1188,
+    424
+  ],
+  "mask_source": "dark-background threshold + alpha components >= 180 px",
+  "palette_colors": 96,
+  "targets": {
+    "512x192": {
+      "size": [
+        512,
+        192
+      ],
+      "colors": 96,
+      "opaque_bbox": [
+        0,
+        9,
+        512,
+        192
+      ],
+      "opaque_pixels": 42389
+    },
+    "640x240": {
+      "size": [
+        640,
+        240
+      ],
+      "colors": 96,
+      "opaque_bbox": [
+        0,
+        12,
+        640,
+        240
+      ],
+      "opaque_pixels": 65298
+    },
+    "768x288": {
+      "size": [
+        768,
+        288
+      ],
+      "colors": 96,
+      "opaque_bbox": [
+        0,
+        14,
+        768,
+        288
+      ],
+      "opaque_pixels": 93469
+    }
+  }
+}

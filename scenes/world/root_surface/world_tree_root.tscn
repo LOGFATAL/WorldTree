@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/set_pieces/world_tree_root_placeholder_192x128.png" id="1_world_tree_root"]
+
+[node name="WorldTreeRoot" type="Node2D"]
+
+[node name="PlaceholderSprite" type="Sprite2D" parent="."]
+position = Vector2(0, -64)
+texture = ExtResource("1_world_tree_root")

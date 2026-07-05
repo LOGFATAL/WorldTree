@@ -1,0 +1,40 @@
+# Keep Godot text resources stable across Windows/Linux.
+* text=auto
+
+*.gd text eol=lf
+*.gdshader text eol=lf
+*.tscn text eol=lf
+*.tres text eol=lf
+*.godot text eol=lf
+*.import text eol=lf
+*.uid text eol=lf
+*.cfg text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.csv text eol=lf
+*.tsv text eol=lf
+*.json text eol=lf
+*.ps1 text eol=lf
+*.py text eol=lf
+*.mjs text eol=lf
+
+# Binary art, audio, archives, and exported packages.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ase binary
+*.aseprite binary
+*.psd binary
+*.kra binary
+*.ogg binary
+*.wav binary
+*.mp3 binary
+*.zip binary
+*.7z binary
+*.rar binary
+*.pck binary
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary

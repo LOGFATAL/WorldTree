@@ -1,0 +1,31 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/player/player_controller.gd" id="1_controller"]
+[ext_resource type="Script" path="res://scripts/actors/player/player_interactor.gd" id="2_interactor"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/actors/player_placeholder_32x64.png" id="3_player_placeholder"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_player"]
+radius = 9.0
+height = 28.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_interaction_detector"]
+radius = 42.0
+
+[node name="Player" type="CharacterBody2D"]
+script = ExtResource("1_controller")
+
+[node name="VisualSprite" type="Sprite2D" parent="."]
+position = Vector2(0, -32)
+texture = ExtResource("3_player_placeholder")
+
+[node name="FootAnchor" type="Marker2D" parent="."]
+
+[node name="BodyCollisionShape" type="CollisionShape2D" parent="."]
+position = Vector2(0, -12)
+shape = SubResource("CapsuleShape2D_player")
+
+[node name="InteractionDetector" type="Area2D" parent="."]
+script = ExtResource("2_interactor")
+
+[node name="InteractionDetectionShape" type="CollisionShape2D" parent="InteractionDetector"]
+shape = SubResource("CircleShape2D_interaction_detector")

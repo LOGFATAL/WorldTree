@@ -1,0 +1,28 @@
+{
+  "status": "workbench_not_final_art",
+  "combo_canvas_px": [
+    192,
+    128
+  ],
+  "grid_cells": [
+    6,
+    4
+  ],
+  "base_cell_px": [
+    32,
+    32
+  ],
+  "primary_module_px": [
+    96,
+    128
+  ],
+  "primary_module_footprint_px": [
+    96,
+    32
+  ],
+  "view": "orthographic_top_down_square_grid",
+  "purpose": "first layered combo test for concept-art quality capacity",
+  "contains_final_art": false,
+  "no_downscale_final_art": true,
+  "next_required_action": "native hand-painted pixel art pass over the workbench templates"
+}

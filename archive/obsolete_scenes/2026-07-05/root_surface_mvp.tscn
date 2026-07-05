@@ -1,0 +1,65 @@
+[gd_scene format=3 uid="uid://bitp8ockwchnk"]
+
+[ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/polluted_pool.tscn" id="2_polluted_pool"]
+[ext_resource type="PackedScene" uid="uid://cihbkq7hu5rxv" path="res://scenes/interactables/simple_purifier.tscn" id="3_simple_purifier"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/world_tree_feed_point.tscn" id="4_feed_point"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/treehouse_bed.tscn" id="5_bed"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/purification_basin_ruin.tscn" id="6_basin_ruin"]
+[ext_resource type="PackedScene" path="res://scenes/world/root_surface/world_tree_root.tscn" id="7_world_tree_root"]
+[ext_resource type="Script" uid="uid://bpxapyur1cd17" path="res://scripts/world/root_surface_controller.gd" id="8_controller"]
+[ext_resource type="Script" uid="uid://cp6edm1cqtsc4" path="res://scripts/world/water_loop_state.gd" id="9_water_loop_state"]
+[ext_resource type="Script" uid="uid://chsgdjwr1u2sl" path="res://scripts/systems/resources/resource_bank.gd" id="10_resource_bank"]
+[ext_resource type="Script" uid="uid://cvgmh47kwuxwb" path="res://scripts/systems/buildings/building_state.gd" id="11_building_state"]
+[ext_resource type="PackedScene" path="res://scenes/world/root_surface/root_surface_layers.tscn" id="13_surface_layers"]
+[ext_resource type="Script" uid="uid://pomiax67soo3" path="res://scripts/world/pixel_camera_follow.gd" id="14_camera_follow"]
+[ext_resource type="Script" uid="uid://b4dc8ixmm7105" path="res://scripts/systems/interactions/interaction_router.gd" id="17_interaction_router"]
+
+[node name="RootSurfaceMvp" type="Node2D" unique_id=421167972]
+script = ExtResource("8_controller")
+
+[node name="Ground" parent="." unique_id=1861456244 instance=ExtResource("13_surface_layers")]
+
+[node name="WorldObjects" type="Node2D" parent="." unique_id=1003948463]
+y_sort_enabled = true
+
+[node name="WorldTreeRoot" parent="WorldObjects" unique_id=199466894 instance=ExtResource("7_world_tree_root")]
+position = Vector2(512, 448)
+
+[node name="PollutedPool01" parent="WorldObjects" unique_id=1616555204 instance=ExtResource("2_polluted_pool")]
+position = Vector2(384, 512)
+
+[node name="SimplePurifier01" parent="WorldObjects" unique_id=167671237 instance=ExtResource("3_simple_purifier")]
+position = Vector2(640, 512)
+
+[node name="WorldTreeFeedPoint" parent="WorldObjects" unique_id=51836505 instance=ExtResource("4_feed_point")]
+position = Vector2(512, 448)
+
+[node name="TreehouseBed" parent="WorldObjects" unique_id=1985604479 instance=ExtResource("5_bed")]
+position = Vector2(512, 640)
+
+[node name="PurificationBasinRuin01" parent="WorldObjects" unique_id=1318998089 instance=ExtResource("6_basin_ruin")]
+position = Vector2(768, 576)
+
+[node name="Player" parent="WorldObjects" unique_id=386784941 instance=ExtResource("1_player")]
+position = Vector2(512, 512)
+
+[node name="InteractionRouter" type="Node" parent="." unique_id=1980524194]
+script = ExtResource("17_interaction_router")
+
+[node name="ResourceBank" type="Node" parent="." unique_id=1135573033]
+script = ExtResource("10_resource_bank")
+
+[node name="BuildingState" type="Node" parent="." unique_id=1640525432]
+script = ExtResource("11_building_state")
+
+[node name="WaterLoopState" type="Node" parent="." unique_id=380347954]
+script = ExtResource("9_water_loop_state")
+
+[node name="CameraRig" type="Node2D" parent="." unique_id=434509875]
+script = ExtResource("14_camera_follow")
+
+[node name="Camera2D" type="Camera2D" parent="CameraRig" unique_id=717262709]
+zoom = Vector2(2, 2)
+
+[node name="Debug" type="Node2D" parent="." unique_id=1712527486]

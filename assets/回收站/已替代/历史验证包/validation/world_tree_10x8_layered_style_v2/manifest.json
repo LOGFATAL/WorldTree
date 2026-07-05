@@ -1,0 +1,50 @@
+{
+  "status": "validation_package_not_final_art",
+  "canvas_px": [
+    320,
+    256
+  ],
+  "grid_cells": [
+    10,
+    8
+  ],
+  "base_tile_px": [
+    32,
+    32
+  ],
+  "view": "orthographic_top_down_square_grid",
+  "purpose": "test layer responsibility before deciding whether to increase visual unit size",
+  "layers": [
+    "base terrain",
+    "dual-grid transition edges",
+    "tall modules",
+    "decals",
+    "light and shadow overlays"
+  ],
+  "fallback_routes": [
+    {
+      "cell_px": 48,
+      "visible_cells": [
+        21,
+        12
+      ],
+      "logical_viewport_px": [
+        1008,
+        576
+      ]
+    },
+    {
+      "cell_px": 64,
+      "visible_cells": [
+        16,
+        9
+      ],
+      "logical_viewport_px": [
+        1024,
+        576
+      ]
+    }
+  ],
+  "no_downscale_final_art": true,
+  "generated_files_are_not_final_art": true
+}

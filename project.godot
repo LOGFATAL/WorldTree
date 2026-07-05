@@ -1,0 +1,36 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="World Tree MVP"
+run/main_scene="res://scenes/app/boot.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[autoload]
+
+EventBus="*res://autoload/event_bus.gd"
+DefinitionDb="*res://autoload/definition_db.gd"
+GameClockService="*res://autoload/game_clock_service.gd"
+ResourceBankService="*res://autoload/resource_bank_service.gd"
+FeedbackService="*res://autoload/feedback_service.gd"
+RuntimeInstanceIdService="*res://autoload/runtime_instance_id_service.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="disabled"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_vertices_to_pixel=true

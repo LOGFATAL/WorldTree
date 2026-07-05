@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BuildingDef" format=3 uid="uid://dsb5yysnorasb"]
+
+[ext_resource type="Script" uid="uid://cgnjdqrqyh8cs" path="res://scripts/definitions/building_def.gd" id="1_building_def"]
+[ext_resource type="Script" uid="uid://cogposhpb1jkp" path="res://scripts/definitions/resource_stack_def.gd" id="2_resource_stack_def"]
+
+[sub_resource type="Resource" id="ResourceStackDef_repair_cost_1"]
+script = ExtResource("2_resource_stack_def")
+resource_id = &"life_sprouts"
+amount = 1
+
+[resource]
+script = ExtResource("1_building_def")
+building_id = &"purification_basin_ruin_01"
+display_name = "净化池废墟"
+repair_costs = Array[Resource]([SubResource("ResourceStackDef_repair_cost_1")])
+unlocks_purifier_level = 2

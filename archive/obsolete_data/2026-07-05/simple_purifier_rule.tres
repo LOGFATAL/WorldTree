@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="PurifierRuleDef" format=3 uid="uid://ph2jllrfopn5"]
+
+[ext_resource type="Script" path="res://scripts/definitions/purifier_rule_def.gd" id="1_purifier_rule"]
+
+[resource]
+script = ExtResource("1_purifier_rule")

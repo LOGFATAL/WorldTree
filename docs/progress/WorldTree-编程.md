@@ -1,0 +1,1366 @@
+﻿# WorldTree-编程 进度文档
+
+线程名：WorldTree-编程  
+角色：Godot 4.6 游戏工程师 / GDScript 架构师 / 工具与资源管线工程师  
+最后更新：2026-06-08
+
+## 尺度重置提示
+
+2026-06-08 起，生产基础逻辑格从 `96x96` 改回 `32x32`。玩家站立帧目标已锁定为 `32x64 px`。本文档中较早出现的 `96px` cell 和 `96x160` 角色记录均视为历史记录；正式 TileMapLayer、碰撞、导入规格应以 `WORLD_TREE_TILE_SCALE_SPEC.md` 的 32px 基线为准。
+
+## 当前工程状态
+
+- 项目根目录：`C:/Users/LOGFATAL/Documents/WorldTree`
+- 旧项目来源：`C:/Users/LOGFATAL/Documents/New project 2`
+- 当前 Godot 版本目标：Godot 4.6，PC Windows / Linux，中文优先。
+- 主场景：`res://scenes/mvp_blockout.tscn`
+- 当前可玩原型仍是 MVP blockout：概念图 underlay + 绘制型地图反馈 + 简单 Node2D 玩家控制。
+- 已有第一闭环：移动、交互、采污水、净化为淡水、世界树供水、树屋睡觉推进昼夜、清晨复苏反馈、根下遗迹入口提示、F1 debug overlay、F2 HUD。
+- 当前尚未进入正式 TileMapLayer 地图阶段；新生产基线已改回 `32x32` cell，`2048x1024` 视窗目标下的镜头 framing 需要重新验证。
+
+## 本线程已读取 / 继承文件
+
+- `MIGRATION_FROM_OLD_PROJECT.md`
+- `WORLD_TREE_PROJECT_PROGRESS_SUMMARY.md`
+- `WORLD_TREE_MVP_MAP_BLOCKOUT.md`
+- `project.godot`
+- `scenes/mvp_blockout.tscn`
+- `scripts/world_tree_mvp_blockout.gd`
+- `scripts/player_controller.gd`
+- `docs/systems/RESOURCE_ECONOMY.md`
+- `docs/systems/DAY_NIGHT_SETTLEMENT_SYSTEM.md`
+- `docs/systems/WORLD_TREE_PROGRESSION.md`
+
+## 已验证内容
+
+- 文件级验证：
+  - `project.godot` 指向 `res://scenes/mvp_blockout.tscn`。
+  - `scenes/mvp_blockout.tscn` 存在。
+  - `scripts/world_tree_mvp_blockout.gd` 存在。
+  - `scripts/player_controller.gd` 存在。
+  - `assets/concepts/world_tree_mvp_opening_area_v2.png` 存在。
+  - `assets/characters/player_sapling_v2_map_readable/preview_player_sapling_v2_96x160_temp_nearest.png` 存在，但只是历史比例占位；正式玩家站立帧目标已改为 `32x64 px`，需要替换或重做资源后再验证场景 offset。
+- `project.godot` 已设置：
+  - `config/features=PackedStringArray("4.6", "Forward Plus")`
+  - 视口尺寸 `2048x1024`
+  - `window/stretch/mode="viewport"`
+  - 默认纹理过滤 nearest
+  - 2D pixel snap 开启。
+- 当前 shell 未找到 `godot` 或 `godot4` 命令，因此 Godot 编辑器级启动、运行和脚本解析验证尚未完成。
+
+## 现有脚本风险
+
+`scripts/world_tree_mvp_blockout.gd` 当前承担了过多职责：
+
+- MVP 玩法状态：天数、污水、淡水、世界树储水、复苏状态、入口状态。
+- 交互点数据：污水池、净化器、供水点、床铺、废弃净水池。
+- 交互行为：采集、净化、供水、睡觉、遗迹反馈。
+- 碰撞逻辑：硬编码 `_blocking_rects()`。
+- 地图绘制：地表、复苏区、石路、水体、树、根、树屋、净化器、废墟、HUD。
+- 引导文本和调试显示。
+
+主要风险：
+
+- 后续接入资源、建筑、小人、区域复苏、天气时会继续膨胀成巨型脚本。
+- 交互点、资源转换和复苏事件都是硬编码，不利于玩法线程输出规则后落成数据接口。
+- 碰撞矩形和视觉绘制耦合在世界脚本中，迁移到 TileMapLayer / Area2D / CollisionShape2D 时需要小心保留可玩路线。
+- 当前 `player_controller.gd` 直接询问 world 的 `get_walk_position()` 和 `try_interact()`，适合原型，但正式化时需要稳定交互接口。
+- 场景中 `Player/Visual` 位置存在异常大偏移，后续进入编辑器验证时需要确认视觉是否按预期显示。
+
+## 推荐架构
+
+短期目标不是大重构，而是用小步抽出可扩展系统骨架，保持现有 MVP 行为不变。
+
+建议拆分顺序：
+
+1. 资源与库存
+   - 新建轻量 `Inventory` / `ResourceWallet` 逻辑，先只覆盖 `polluted_water`、`clean_water`、`tree_water`。
+   - 资源 ID 使用文档中的主题资源名，避免后续再从通用金币/木石体系返工。
+2. 交互点数据
+   - 把 `_interaction_points` 从巨型脚本抽为可数据化结构。
+   - 第一阶段可用脚本常量或 Resource，后续再转成场景中的 `Area2D` + Resource 配置。
+3. 水处理与世界树供水
+   - 净化器只处理“输入资源 -> 输出资源”的转换。
+   - 世界树供水只接收淡水并记录今日/累计吸收，不直接决定全部复苏结果。
+4. 昼夜与夜晚结算
+   - 保留“睡觉触发”。
+   - 建立稳定结算入口：世界树吸收 -> 阶段/复苏判断 -> 清晨反馈。
+5. 复苏状态
+   - 把 `revived` / `root_cellar_revealed` 归入世界树进度或区域复苏状态。
+   - 后续可驱动 TileMapLayer 替换、入口显隐、资源点变化。
+
+推荐保留的原型边界：
+
+- 先不做完整实时钟。
+- 先不做复杂背包 UI。
+- 先不做天气、NPC、小人 AI。
+- 先不拆美术 underlay，除非要验证 TileMapLayer 路线。
+
+## 近期任务队列
+
+优先级 P0：
+
+- 做一次 Godot 编辑器级启动验证：确认主场景能打开、脚本无 Godot 4.6 解析错误、玩家视觉位置正确。
+- 在不改变玩法表现的前提下，为 MVP 水循环建立第一层系统边界：资源库存、交互点数据、水处理、供树、夜晚结算。
+
+优先级 P1：
+
+- 给当前闭环补最小自动化测试或可运行验证脚本：模拟采水 -> 净化 -> 供树 -> 睡觉后，断言天数、资源、复苏状态和入口状态。
+- 把硬编码交互点整理成稳定 ID 表，和 `WORLD_TREE_MVP_MAP_BLOCKOUT.md` 中的 MVP Interaction IDs 对齐。
+- 明确 `Player` 场景结构和 `32x64` sprite pivot / offset，避免资源线程替换角色图时位置漂移。
+
+优先级 P2：
+
+- 规划从绘制型 blockout 迁移到 TileMapLayer 的最小路线。
+- 为第一处建筑修复目标 `old_basin_ruin_01` 预留接口。
+- 为阶段 2 的枝管家 / 第一个嫩枝小人预留系统入口，但不提前实现 AI。
+
+## 测试 / 验收方式
+
+文件级验收：
+
+- `project.godot` 主场景路径存在。
+- 场景中所有 `res://` 外部资源存在。
+- 核心脚本路径存在。
+
+Godot 级验收：
+
+- Godot 4.6 能打开项目。
+- 主场景能运行。
+- 无脚本解析错误。
+- 玩家显示位置、缩放和碰撞需要按 `32px` cell 与 `32x64` 角色目标重新验收；临时 `96x160` 占位角色只能作为历史比例对照。
+
+玩法闭环验收：
+
+- WASD / 方向键移动有效。
+- E / Space 采集污水。
+- 净化器能把污水转成淡水。
+- 世界树供水点能接收淡水。
+- 树屋床铺能进入夜晚结算并推进天数。
+- 供水后睡觉会触发复苏反馈和根下遗迹入口提示。
+- 未供水睡觉不会错误触发复苏。
+- F1 / F2 切换仍可用。
+
+架构验收：
+
+- 拆分后原有 MVP 行为不退化。
+- 数据规则不继续散落在绘制函数里。
+- 玩法线程输出的新规则能落到 Resource / 数据表 / 场景接口，而不是继续写进巨型脚本。
+
+## 与总控线程同步点
+
+- 本线程负责 Godot 代码、脚本架构、交互接口、资源管线接入判断和验证方法。
+- 资产线程输出资源后，本线程需要检查导入设置、尺寸、pivot、碰撞/遮挡和 TileMapLayer 使用方式。
+- 玩法线程输出资源、建筑、小人、昼夜、区域复苏规则后，本线程优先转成数据/Resource/场景接口。
+- 当前最需要总控确认的工程推进点：是否先做 Godot 启动验证，再开始水循环系统骨架拆分。
+
+
+## 2026-07-03 更新：从零重建新入口
+
+用户明确决定：旧 `scenes/mvp_blockout.tscn` 不再作为新工程基础，只保留为参考资料。
+
+本次已完成：
+
+- 落盘最终目录结构蓝图：`docs/tech/项目目录结构蓝图.md`。
+- 创建 MVP 最小目录骨架：
+  - `autoload/`
+  - `data/definitions/resources/`
+  - `data/definitions/interactions/`
+  - `data/balance/`
+  - `scenes/app/`
+  - `scenes/world/root_surface/`
+  - `scenes/actors/player/`
+  - `scenes/interactables/`
+  - `scenes/ui/`
+  - `scripts/core/`
+  - `scripts/definitions/`
+  - `scripts/actors/player/`
+  - `scripts/interactables/`
+  - `scripts/world/`
+  - `scripts/ui/`
+- 新建启动入口：
+  - `scenes/app/boot.tscn`
+  - `scripts/core/boot.gd`
+  - `scenes/app/main.tscn`
+- `project.godot` 的 `run/main_scene` 已从旧 blockout 改为 `res://scenes/app/boot.tscn`。
+
+验证状态：
+
+- 文件级验证通过：新文档、新目录、新场景和新脚本都存在。
+- `project.godot` 已确认指向 `res://scenes/app/boot.tscn`。
+- `boot.tscn` 已确认引用 `res://scripts/core/boot.gd`。
+- `boot.gd` 已确认指向 `res://scenes/app/main.tscn`。
+- 当前 shell 仍未找到 `godot` / `godot4` 命令，因此尚未做 Godot 编辑器级启动验证。
+
+下一步建议：
+
+- 第 3 步：新建 `scenes/world/root_surface/root_surface_mvp.tscn`。
+- 第一版只做干净地图容器：`RootSurfaceMvp`、`Ground`、`Interactables`、`Actors`、`Debug`。
+- 暂不接旧 underlay，暂不做正式 TileMap，先让 `main.tscn` 可以挂载根部地表 MVP 场景。
+## 2026-07-03 更新：第 3 步根部地表场景容器
+
+本次已完成：
+
+- 新建 `scenes/world/root_surface/root_surface_mvp.tscn`。
+- 场景根节点为 `RootSurfaceMvp`。
+- 第一版节点结构：
+  - `Ground`
+  - `Interactables`
+  - `Actors`
+  - `CameraRig/Camera2D`
+  - `Debug`
+- 更新 `scenes/app/main.tscn`，在 `WorldRoot` 下实例化 `RootSurfaceMvp`。
+
+验证状态：
+
+- 文件级验证通过：`root_surface_mvp.tscn` 存在。
+- `main.tscn` 已确认引用 `res://scenes/world/root_surface/root_surface_mvp.tscn`。
+- `main.tscn` 中已确认存在 `WorldRoot/RootSurfaceMvp` 实例。
+- 当前 shell 仍未找到 `godot` / `godot4` 命令，因此尚未做 Godot 编辑器级启动验证。
+
+下一步建议：
+
+- 第 4 步：创建新的玩家场景 `scenes/actors/player/player.tscn`。
+- 先用 `CharacterBody2D`、`CollisionShape2D`、占位 `ColorRect` 或 `Sprite2D` 建立最小可移动玩家。
+- 再把玩家实例挂到 `RootSurfaceMvp/Actors` 下。
+## 2026-07-04 更新：第 4 步最小玩家场景
+
+本次已完成：
+
+- 新建 `scripts/actors/player/player_controller.gd`。
+- 新建 `scenes/actors/player/player.tscn`。
+- 玩家根节点为 `CharacterBody2D`。
+- 玩家场景包含：
+  - `Visual`：临时 `Polygon2D` 占位视觉。
+  - `CollisionShape2D`：临时 `CapsuleShape2D` 碰撞。
+- `player_controller.gd` 已实现最小移动：
+  - `WASD`
+  - 方向键
+  - `speed` 导出变量
+  - `facing_direction` 记录最后移动方向
+- `scenes/world/root_surface/root_surface_mvp.tscn` 已在 `Actors` 下实例化玩家，出生位置暂为 `Vector2(512, 512)`。
+
+验证状态：
+
+- 红灯检查通过：实现前玩家场景、脚本和地图引用均不存在。
+- 文件级绿灯验证通过：
+  - `player.tscn` 引用 `res://scripts/actors/player/player_controller.gd`。
+  - `player.tscn` 根节点为 `CharacterBody2D`。
+  - `player.tscn` 含 `Visual` 与 `CollisionShape2D`。
+  - `root_surface_mvp.tscn` 引用 `res://scenes/actors/player/player.tscn`。
+  - `root_surface_mvp.tscn` 在 `Actors` 下实例化 `Player`。
+- 当前 shell 仍未找到 `godot` / `godot4` 命令，因此尚未做 Godot 编辑器级移动验证。
+
+下一步建议：
+
+- 第 5 步：建立最小交互区域 `scenes/interactables/interaction_area.tscn` 和 `scripts/interactables/interaction_area.gd`。
+- 玩家脚本下一步再拆出 `player_interactor.gd`，让玩家能检测附近交互点并按 `E / Space` 触发。
+## 2026-07-04 更新：第 5 步最小交互区域
+
+本次已完成：
+
+- 新建 `scripts/interactables/interaction_area.gd`。
+- 新建 `scenes/interactables/interaction_area.tscn`。
+- 新建 `scripts/actors/player/player_interactor.gd`。
+- 更新 `scenes/actors/player/player.tscn`：
+  - 新增 `InteractionDetector`，类型为 `Area2D`。
+  - `InteractionDetector` 使用 `CircleShape2D` 作为临时交互检测范围。
+- 更新 `scenes/world/root_surface/root_surface_mvp.tscn`：
+  - 在 `Interactables` 下实例化 `TestInteraction`。
+  - 测试交互点使用 `debug_test_interaction` 作为 `interaction_id`。
+
+实现边界：
+
+- `InteractionArea` 只负责通用交互入口：`interaction_id`、显示名、提示文本、是否可用、触发信号。
+- `PlayerInteractor` 只负责检测附近交互点、选择最近目标，并在 `E / Space` 按下时调用目标的 `interact()`。
+- 本步不写死污水池、净化器、供树、睡觉等玩法逻辑。
+- 代码中已加入中文注释，注释只解释当前阶段的设计意图和职责边界。
+
+验证状态：
+
+- 红灯检查通过：实现前交互场景、交互脚本、玩家交互检测器和地图测试点均不存在。
+- 文件级绿灯验证通过：
+  - `interaction_area.tscn` 引用 `res://scripts/interactables/interaction_area.gd`。
+  - `player.tscn` 引用 `res://scripts/actors/player/player_interactor.gd`。
+  - `player.tscn` 存在 `InteractionDetector`。
+  - `root_surface_mvp.tscn` 引用 `res://scenes/interactables/interaction_area.tscn`。
+  - `root_surface_mvp.tscn` 存在 `Interactables/TestInteraction`。
+- 当前 shell 仍未找到 `godot` / `godot4` 命令，因此尚未做 Godot 编辑器级交互验证。
+
+下一步建议：
+
+- 第 6 步：加入最小 HUD 或 DebugLabel，用来显示当前附近交互点提示。
+- 或者先做 Godot 编辑器级启动验证，确认玩家能移动、能走到测试点、按 `E / Space` 能在输出面板看到 `[交互] debug_test_interaction triggered by Player`。
+## 2026-07-04 更新：交互初版审查修正
+
+根据用户审查反馈，本次修正：
+
+- `player.tscn` 中玩家本体碰撞节点从 `CollisionShape2D` 改名为 `BodyCollisionShape`。
+- `player.tscn` 中交互检测碰撞节点从 `CollisionShape2D` 改名为 `InteractionDetectionShape`。
+- `player_controller.gd`、`player_interactor.gd`、`interaction_area.gd` 补充中文职责注释。
+
+当前取舍说明：
+
+- 交互触发入口暂时放在 `PlayerInteractor`，不直接塞进全局 `signal_bus`。
+- 后续可以加入 `EventBus`，但建议只广播“已经发生的领域事件”，不要让它接管玩家附近目标检测这种局部行为。
+## 2026-07-04 更新：函数级中文注释补全
+
+根据用户要求，本次补充：
+
+- `player_controller.gd`：每个函数增加中文职责说明和形参说明。
+- `player_interactor.gd`：每个函数增加中文职责说明和形参说明。
+- `interaction_area.gd`：每个函数增加中文职责说明和形参说明。
+
+验证状态：
+
+- 已通过文件级检查确认所有 `func` 前方都有中文说明。
+- 已通过文件级检查确认所有函数注释包含 `形参` 说明。
+- 本次只修改注释，不改变运行逻辑。
+## 2026-07-04 更新：信号与变量中文注释补全
+
+根据用户要求，本次补充：
+
+- `player_controller.gd`：补充 `speed` 与 `facing_direction` 的中文说明。
+- `player_interactor.gd`：补充所有信号和成员变量的中文说明。
+- `interaction_area.gd`：补充信号、导出变量和交互参数含义的中文说明。
+
+验证状态：
+
+- 已通过文件级检查确认所有 `signal`、`@export`、`@export_multiline`、`var` 前方都有中文说明。
+- 本次只修改注释，不改变运行逻辑。
+## 2026-07-04 更新：第 6 步最小交互提示 UI
+
+本次已完成：
+
+- 新建 `scripts/ui/interaction_prompt_controller.gd`。
+- 新建 `scenes/ui/interaction_prompt.tscn`。
+- 新建 `scripts/world/root_surface_controller.gd`。
+- 更新 `scenes/app/main.tscn`：
+  - 在 `UiRoot` 下实例化 `InteractionPrompt`。
+- 更新 `scenes/world/root_surface/root_surface_mvp.tscn`：
+  - 为 `RootSurfaceMvp` 挂载 `root_surface_controller.gd`。
+
+实现边界：
+
+- `InteractionPrompt` 只负责显示或隐藏当前交互提示文本。
+- `RootSurfaceController` 只负责连接 `Player/InteractionDetector` 的 `active_interactable_changed` 信号到 `InteractionPrompt`。
+- 本步不接资源、水循环、任务或正式 HUD。
+
+验证状态：
+
+- 红灯检查通过：实现前提示 UI 和地图控制脚本均不存在。
+- 文件级绿灯验证通过：
+  - `interaction_prompt.tscn` 引用 `interaction_prompt_controller.gd`。
+  - `main.tscn` 在 `UiRoot` 下实例化 `InteractionPrompt`。
+  - `root_surface_mvp.tscn` 引用并挂载 `root_surface_controller.gd`。
+  - `root_surface_controller.gd` 默认连接 `Actors/Player/InteractionDetector` 与 `../../UiRoot/InteractionPrompt`。
+- 当前 shell 仍未找到 `godot` / `godot4` 命令，因此尚未做 Godot 编辑器级提示显示验证。
+
+下一步建议：
+
+- 优先做 Godot 编辑器级启动验证：确认新入口、地图、玩家、交互点和提示 UI 都能正常运行。
+- 若暂时无法运行 Godot，则下一步可继续做最小资源库存和测试交互逻辑，但风险会高于先验证场景。
+## 2026-07-04 更新：RootSurfaceController 作用域报错修复
+
+问题：
+
+- Godot 报错：`Identifier "active_interactable" not declared in the current scope.`
+- 根因是 `active_interactable` 在 `if _player_interactor.has_method("get_active_interactable"):` 内声明，但调用 `_on_active_interactable_changed(active_interactable)` 的缩进落在 `if` 外，变量离开块作用域后不可见。
+
+修复：
+
+- 调整 `scripts/world/root_surface_controller.gd` 第 36 行缩进，让 `_on_active_interactable_changed(active_interactable)` 与变量声明处于同一个 `if` 块内。
+
+验证状态：
+
+- 文件级检查通过：第 35 行变量声明和第 36 行调用现在同属 `if` 块。
+- 当前 shell 仍未找到 `godot` / `godot4` 命令，因此需在 Godot 编辑器中重新运行确认解析错误消失。
+## 2026-07-04 更新：第 7 步 MVP 交互点布置
+
+本次已完成：
+
+- 更新 `scenes/world/root_surface/root_surface_mvp.tscn`。
+- 移除临时 `TestInteraction` / `debug_test_interaction`。
+- 在 `Interactables` 下布置四个 MVP 交互点：
+  - `PollutedPool01`：`polluted_pool_01`，提示“按 E / Space 采集污水”。
+  - `SimplePurifier01`：`simple_purifier_01`，提示“按 E / Space 净化污水”。
+  - `WorldTreeFeedPoint`：`world_tree_feed_point`，提示“按 E / Space 交付淡水”。
+  - `TreehouseBed`：`treehouse_bed`，提示“按 E / Space 睡觉”。
+
+实现边界：
+
+- 本步只替换交互点数据和场景实例。
+- 暂不实现污水、淡水、供树、睡觉结算的资源逻辑。
+- 四个交互点仍复用 `interaction_area.tscn` 和 `interaction_area.gd`。
+
+验证状态：
+
+- 红灯检查通过：实现前只有 `TestInteraction`，四个 MVP 交互点不存在。
+- 文件级绿灯验证通过：四个交互点 ID、显示名和提示文本均已写入场景。
+- 文件级检查确认旧 `TestInteraction` / `debug_test_interaction` 已移除。
+- 当前 shell 仍未找到 `godot` / `godot4` 命令，因此尚未做 Godot 编辑器级交互点切换验证。
+
+下一步建议：
+
+- 第 8 步：新增最小 MVP 状态控制器，监听四个交互点的 `interacted` 信号，实现采污水、净化、供树、睡觉推进天数的本地状态。
+## 2026-07-04 更新：第 8 步 MVP 水循环本地状态
+
+本次已完成：
+
+- 新建 `scripts/world/mvp_water_loop_state.gd`。
+- 更新 `scenes/world/root_surface/root_surface_mvp.tscn`：
+  - 新增 `MvpWaterLoopState` 节点。
+  - `MvpWaterLoopState` 挂载 `res://scripts/world/mvp_water_loop_state.gd`。
+- `MvpWaterLoopState` 会扫描 `Interactables` 子节点，并连接它们的 `interacted` 信号。
+- 已实现四个 MVP 交互 ID 的本地状态逻辑：
+  - `polluted_pool_01`：污水 +1。
+  - `simple_purifier_01`：污水 -1，淡水 +1；污水不足时输出提示。
+  - `world_tree_feed_point`：淡水 -1，世界树储水 +1；淡水不足时输出提示。
+  - `treehouse_bed`：天数 +1；若世界树储水大于 0，则触发复苏和根下入口显现。
+
+实现边界：
+
+- 当前状态只保存在 `MvpWaterLoopState` 节点内，尚未进入全局资源服务或存档。
+- 当前反馈通过 `print()` 和 `feedback_message_changed` 信号输出，尚未接入正式 HUD。
+- 所有信号、变量、函数均已按当前注释规范补充中文说明和形参说明。
+
+验证状态：
+
+- 红灯检查通过：实现前 `mvp_water_loop_state.gd` 和 `MvpWaterLoopState` 节点均不存在。
+- 文件级绿灯验证通过：脚本、节点、四个交互 ID 分发逻辑、信号和注释均存在。
+- 发现正在运行的 Godot 可执行文件：`D:/Godot/Godot_v4.7-stable_win64.exe`。
+- 已用 Godot 4.7 headless 执行：`--headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`，退出码为 0。
+- 注意：项目目标仍是 Godot 4.6；本次 4.7 headless 只能证明当前脚本和场景在 4.7 下可加载运行到启动阶段，不等同于 4.6 兼容验证。
+
+下一步建议：
+
+- 第 9 步：把 `MvpWaterLoopState.feedback_message_changed` 和 `inventory_changed` 接到一个简单 HUD，让玩家在画面上看到天数、污水、淡水、世界树储水和交互反馈。
+## 2026-07-04 更新：第 9 步 MVP HUD
+
+本次已完成：
+
+- 新建 `scripts/ui/mvp_hud_controller.gd`。
+- 新建 `scenes/ui/mvp_hud.tscn`。
+- 更新 `scripts/world/root_surface_controller.gd`：
+  - 新增 `water_loop_state_path`。
+  - 新增 `mvp_hud_path`。
+  - 连接 `MvpWaterLoopState.inventory_changed` 到 `MvpHud.update_inventory()`。
+  - 连接 `MvpWaterLoopState.revival_state_changed` 到 `MvpHud.update_revival_state()`。
+  - 连接 `MvpWaterLoopState.feedback_message_changed` 到 `MvpHud.update_feedback_message()`。
+- 更新 `scenes/app/main.tscn`：
+  - 在 `UiRoot` 下实例化 `MvpHud`。
+  - 保留 `InteractionPrompt`。
+
+HUD 当前显示：
+
+- 当前天数。
+- 污水数量。
+- 淡水数量。
+- 世界树储水数量。
+- 复苏状态。
+- 根下入口状态。
+- 最新中文反馈。
+
+实现边界：
+
+- 本步只做 MVP HUD，不做正式 UI 框架。
+- HUD 直接监听 MVP 本地状态，后续正式化时可改接资源服务和世界树进度服务。
+- 所有新增脚本的变量、函数、形参均已补中文注释。
+
+验证状态：
+
+- 红灯检查通过：实现前 `mvp_hud.tscn`、`mvp_hud_controller.gd` 和 HUD 连接均不存在。
+- 文件级绿灯验证通过：HUD 场景、脚本、Main 挂载和 RootSurfaceController 信号连接均存在。
+- 已用 Godot 4.7 headless 执行：`--headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`，退出码为 0。
+- 注意：项目目标仍是 Godot 4.6；本次 4.7 headless 只能证明当前脚本和场景在 4.7 下可加载运行到启动阶段，不等同于 4.6 兼容验证。
+
+下一步建议：
+
+- 做一次人工编辑器运行验证：移动到四个交互点，确认提示文本、HUD 数值和水循环反馈是否按预期变化。
+- 如果人工验证通过，再做第 10 步：为复苏状态添加最小视觉反馈，例如显示/隐藏一个 `RevivalPatch` 占位节点和 `RootCellarEntrance` 占位节点。
+## 2026-07-04 更新：建筑修复 MVP 与最小资源银行
+
+本次已完成：
+
+- 新建 `scripts/systems/resources/mvp_resource_bank.gd`。
+- `MvpResourceBank` 统一管理 MVP 当前资源：
+  - `polluted_water`：污水。
+  - `clean_water`：淡水。
+  - `tree_water`：世界树今日储水。
+  - `life_sprouts`：生命芽。
+- 更新 `scripts/world/mvp_water_loop_state.gd`：
+  - 水循环规则继续留在 `MvpWaterLoopState`。
+  - 资源数量改由 `MvpResourceBank` 读写。
+  - 第一次世界树吸收淡水并复苏后，奖励 `life_sprouts +1`。
+  - 新增交互 ID：`purification_basin_ruin_01`。
+  - 净化池废墟修复需要 `life_sprouts 1`。
+  - 修复后净化器效果从 `1 污水 -> 1 淡水` 提升为 `1 污水 -> 2 淡水`。
+- 更新 `scenes/world/root_surface/root_surface_mvp.tscn`：
+  - 新增 `MvpResourceBank` 节点。
+  - 新增 `PurificationBasinRuin01` 交互点。
+- 更新 `scripts/world/root_surface_controller.gd`：
+  - 接入新的 5 参数 `inventory_changed`。
+  - 接入 `building_state_changed`。
+  - 初始 UI 状态改为通过 `get_inventory_state()`、`get_revival_state()`、`get_building_state()` 获取。
+- 更新 `scripts/ui/mvp_hud_controller.gd` 与 `scenes/ui/mvp_hud.tscn`：
+  - HUD 显示生命芽数量。
+  - HUD 显示净化池修复状态和当前净化效率。
+
+当前可玩闭环：
+
+1. 污水池采集污水。
+2. 简易净化器把污水净化成淡水。
+3. 世界树供水点接收淡水。
+4. 树屋睡觉推进夜晚结算。
+5. 第一次成功供水后复苏并获得生命芽。
+6. 到净化池废墟交互，消耗生命芽修复。
+7. 修复后净化器产出提升为每次 2 淡水。
+
+验证状态：
+
+- 文件级检查通过：
+  - `root_surface_mvp.tscn` 已引用 `res://scripts/systems/resources/mvp_resource_bank.gd`。
+  - `root_surface_mvp.tscn` 已存在 `MvpResourceBank` 节点。
+  - `root_surface_mvp.tscn` 已存在 `PurificationBasinRuin01`，交互 ID 为 `purification_basin_ruin_01`。
+  - HUD 场景已存在 `BuildingLabel`。
+  - 新增和修改的 GDScript 中，信号、导出变量、成员变量、函数均有中文注释；函数注释包含形参说明。
+- Godot 级加载验证：
+  - 使用 `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5` 运行，退出码为 0。
+  - 注意：项目目标仍是 Godot 4.6；本次 4.7 headless 只能证明当前脚本和场景在 4.7 下可加载启动，不等同于 4.6 兼容验证。
+
+下一步建议：
+
+- 做一次人工编辑器运行验证：移动到五个交互点，确认提示、HUD 和修复后净化效率是否符合预期。
+- 验证通过后，下一步可以把交互点从“只靠 interaction_id 分发”推进到“InteractionArea 挂 Resource 定义”，让玩法规则逐步数据化。
+## 2026-07-04 更新：建筑配置 Resource、建筑状态骨架与存档接口占位
+
+本次已完成：
+
+- 新建 `scripts/definitions/building_def.gd`：
+  - 用 Resource 描述 MVP 建筑定义。
+  - 当前字段包括建筑 ID、显示名、修复消耗资源 ID、修复消耗数量、净化器淡水产出加成。
+- 新建 `data/definitions/buildings/purification_basin_ruin_01.tres`：
+  - `building_id = purification_basin_ruin_01`。
+  - 修复消耗为 `life_sprouts 1`。
+  - 修复后 `purifier_clean_water_bonus = 1`，即净化器从 `1 污水 -> 1 淡水` 变为 `1 污水 -> 2 淡水`。
+- 新建 `scripts/systems/buildings/mvp_building_state.gd`：
+  - 保存 MVP 建筑运行时状态。
+  - 当前只管理净化池废墟是否修复。
+  - 提供净化器淡水加成查询接口。
+  - 提供 `get_save_data()` / `load_save_data(data)` 存档接口占位，不写硬盘。
+- 更新 `scripts/systems/resources/mvp_resource_bank.gd`：
+  - 新增 `get_save_data()` / `load_save_data(data)`。
+  - 资源存档只保存稳定资源 ID 和整数数量。
+- 更新 `scripts/world/mvp_water_loop_state.gd`：
+  - 新增 `building_state_path`。
+  - 不再自己保存净化池修复布尔值。
+  - 净化器产出通过 `MvpBuildingState.get_purifier_clean_water_bonus()` 计算。
+  - 净化池修复消耗通过 `MvpBuildingState` 和 `BuildingDef` 读取。
+  - 新增水循环自身 `get_save_data()` / `load_save_data(data)`，只保存天数、复苏状态和根下入口状态。
+- 更新 `scenes/world/root_surface/root_surface_mvp.tscn`：
+  - 新增 `MvpBuildingState` 节点。
+  - `MvpBuildingState.purification_basin_def` 指向 `res://data/definitions/buildings/purification_basin_ruin_01.tres`。
+
+实现边界：
+
+- 本次没有做正式 `BuildingBase` 节点基类；当前只有一个建筑，先用状态节点和 Resource 配置承接。
+- 本次没有做真实硬盘存档；只预留各状态节点的序列化接口，等待后续 SaveService 统一调用。
+- 玩法表现应保持不变：第一次复苏获得生命芽，修复净化池后净化器每次产出 2 淡水。
+
+验证状态：
+
+- 文件级检查通过：
+  - `root_surface_mvp.tscn` 已引用 `mvp_building_state.gd` 与 `purification_basin_ruin_01.tres`。
+  - `root_surface_mvp.tscn` 已存在 `MvpBuildingState` 节点。
+  - `mvp_water_loop_state.gd` 已通过 `building_state_path` 读取建筑状态。
+  - `MvpResourceBank`、`MvpBuildingState`、`MvpWaterLoopState` 均提供存档接口占位。
+- Godot 级加载验证：
+  - 使用 `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5` 运行，退出码为 0。
+  - 注意：项目目标仍是 Godot 4.6；本次 4.7 headless 只能证明当前脚本和场景在 4.7 下可加载启动，不等同于 4.6 兼容验证。
+
+下一步建议：
+
+- 人工运行验证完整闭环，确认修复后净化器实际产出 2 淡水。
+- 下一步可以把 `InteractionArea` 也改成挂交互定义 Resource，逐步减少 `match interaction_id` 的硬编码。
+## 2026-07-04 更新：工程占位像素资源包
+
+本次已完成：
+
+- 新建工程占位资源目录：`assets/art/placeholder/`。
+- 生成 14 张临时 PNG 占位资源和 1 张联系表：
+  - 地形 tile：6 张，均为 `32x32 px`。
+  - 玩家占位：1 张，`32x64 px`。
+  - 交互物件占位：6 张，包含污水池、净化器、供水点、床、净化池废墟、根下入口。
+  - 世界树根占位：1 张，`192x128 px`。
+  - 联系表：`previews/placeholder_contact_sheet.png`。
+- 新建资源清单：`assets/art/placeholder/PLACEHOLDER_ASSET_MANIFEST.md`。
+
+当前资源定位：
+
+- 这些资源是编程线程生成的工程占位图，不是最终美术。
+- 第三步正式地图骨架可以直接使用这些资源验证 TileMapLayer、地图尺度、碰撞、交互点摆放、摄像机边界和 Y 排序。
+- 最终美术、AI 概念图、风格统一和正式像素绘制建议交给 `WorldTree-资产` 线程；资产线程替换时应保持用途、尺寸基线、pivot 和碰撞需求。
+
+验证状态：
+
+- 使用 PIL 检查 PNG 尺寸和格式：
+  - `tiles/terrain_moss_32.png` 为 `32x32 RGBA`。
+  - `actors/player_placeholder_32x64.png` 为 `32x64 RGBA`。
+  - `interactables/purification_basin_ruin_placeholder_96x64.png` 为 `96x64 RGBA`。
+  - `set_pieces/world_tree_root_placeholder_192x128.png` 为 `192x128 RGBA`。
+- 资源清单已按 UTF-8 写入，中文显示正常。
+
+下一步建议：
+
+- 使用这些占位资源开始搭建正式根部地表地图骨架。
+- 优先建立 `scenes/world/root_surface/root_surface_layers.tscn` 或直接扩展 `root_surface_mvp.tscn` 的地图层结构。
+- 地形使用 32px TileMapLayer；大型建筑和世界树根保持独立 Sprite2D/Node2D 场景。
+## 2026-07-04 更新：正式根部地表地图骨架第一版
+
+本次已完成：
+
+- 新建 `scripts/world/root_surface_layers.gd`。
+- 新建 `scenes/world/root_surface/root_surface_layers.tscn`。
+- `RootSurfaceLayers` 运行时创建：
+  - `TileSet`：使用 `assets/art/placeholder/tiles/` 下的 32px 占位地形 PNG。
+  - `TerrainBase`：基础地形 `TileMapLayer`。
+  - `TerrainOverlay`：石路、水体、污染、复苏预览等覆盖地形 `TileMapLayer`。
+  - `MapBoundsGuide`：地图边界参考节点，后续可接摄像机边界或调试绘制。
+- 地图第一版尺寸为 `64 x 32` 个 tile，即 `2048 x 1024 px`，匹配当前设计视口。
+- 更新 `scenes/world/root_surface/root_surface_mvp.tscn`：
+  - `Ground` 改为实例化 `root_surface_layers.tscn`。
+  - 新增 `SetPieces/WorldTreeRoot`，使用世界树根占位图。
+  - 给污水池、净化器、世界树供水点、床、净化池废墟接入占位 Sprite2D。
+
+实现边界：
+
+- 本次是正式地图骨架第一版，不是最终地图。
+- TileSet 当前由 `root_surface_layers.gd` 运行时创建，优点是简单稳定、便于快速迭代；等地形布局稳定后，再改为编辑器内 `.tres` TileSet 和可手工编辑的 TileMapLayer。
+- 大型物件继续保持独立 Sprite2D/Node2D，不进入 tile。
+- 本次只接视觉层，不改变水循环、建筑修复、资源库存等玩法逻辑。
+
+验证状态：
+
+- 文件级检查通过：
+  - `root_surface_mvp.tscn` 已引用 `root_surface_layers.tscn`。
+  - `root_surface_layers.gd` 中所有常量、导出变量、成员变量和函数均有中文注释，函数注释包含形参说明。
+  - 五个交互点和世界树根已挂载占位 Sprite2D。
+- Godot 级加载验证：
+  - 使用 `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5` 运行，退出码为 0。
+  - 注意：项目目标仍是 Godot 4.6；本次 4.7 headless 只能证明当前脚本和场景在 4.7 下可加载启动，不等同于 4.6 兼容验证。
+
+下一步建议：
+
+- 人工编辑器运行验证：确认地图地表、占位物件、玩家、HUD 和交互提示在画面中相对位置合理。
+- 下一步可做玩家占位 Sprite 替换与摄像机边界/地图边界限制。
+- 再下一步可开始把交互点视觉和碰撞拆成独立场景，逐步替代通用黄色 debug 交互菱形。
+## 2026-07-04 更新：像素整数视口与相机跟随 MVP
+
+本次完成内容：
+
+- `project.godot` 内部设计视口从 `2048x1024` 调整为 `1024x576`。
+- 显示拉伸继续使用 `viewport`，并新增：
+  - `window/stretch/aspect="keep"`
+  - `window/stretch/scale_mode="integer"`
+- `RootSurfaceLayers` 地图尺寸从 `64 x 32` 个 32px tile 扩大为 `96 x 48`，即 `3072 x 1536 px`。
+- `RootSurfaceLayers` 新增 `get_map_size_pixels()`，供相机或调试系统读取地图像素尺寸。
+- 新增 `scripts/world/pixel_camera_follow.gd`：
+  - 挂在 `RootSurfaceMvp/CameraRig`。
+  - 默认跟随 `../Actors/Player`。
+  - 默认读取 `../Ground.get_map_size_pixels()` 作为地图边界。
+  - `Camera2D` 保持在 `CameraRig` 原点，由 `CameraRig` 移动。
+  - 相机中心按整数像素取整，避免像素风移动时发虚。
+  - 相机中心限制在地图范围内，避免看到地图外黑边。
+- 调整 UI 适配 `1024x576` 设计视口：
+  - `InteractionPrompt` 从旧的 1024 高度底部移动到 576 高度底部。
+  - `MvpHud` 宽度与字体缩小，避免在新视口中过宽。
+
+当前实现边界：
+
+- 这一步没有强制启动 `2048x1152` 的 2 倍窗口，避免默认窗口大到超出部分显示器。
+- 当前策略是：游戏内部按 `1024x576` 运行；窗口放大或全屏时，由 Godot 的整数缩放模式处理显示放大。
+- 相机暂时不开平滑，优先保证像素清晰和行为可预测。
+- `project.godot` 的 `config/features` 当前仍由现有工程保持为 `4.7`；项目目标仍按 Godot 4.6 管理，后续需要用 4.6 编辑器复验。
+
+验证状态：
+
+- 已使用 Godot 4.7 headless 加载验证：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码为 `0`。
+- 注意：本次验证证明当前脚本和场景可在本机 Godot 4.7 加载启动，不等同于 Godot 4.6 最终兼容验证。
+
+下一步建议：
+
+- 人工运行一次窗口模式，确认玩家移动时相机确实跟随、地图边缘不会露黑边、HUD 与交互提示在 `1024x576` 视口内可读。
+- 若相机运动确认无误，下一步可做玩家占位 Sprite 的 pivot / Y-sort 基线整理，避免后续正式角色和大型建筑替换时出现脚底漂移。
+## 2026-07-04 更新：Godot 4.7 版本确认与脚底基线 / Y 排序整理
+
+版本决策：
+
+- 用户已确认当前项目正式更新并使用 Godot 4.7。
+- `project.godot` 当前 `config/features=PackedStringArray("4.7", "Forward Plus")`，后续编程线程按 Godot 4.7 作为实际验证版本推进。
+- 早期文档中关于 Godot 4.6 的描述视为历史迁移记录；新实现和验证以 Godot 4.7 为准。
+
+本次完成内容：
+
+- 更新 `scenes/actors/player/player.tscn`：
+  - 玩家占位视觉从 `Polygon2D` 改为 `assets/art/placeholder/actors/player_placeholder_32x64.png`。
+  - 新增 `VisualSprite`，位置为 `Vector2(0, -32)`，让 32x64 贴图底部落在玩家节点原点。
+  - 新增 `FootAnchor`，明确玩家节点原点就是脚底 / 排序点。
+  - `BodyCollisionShape` 调整到 `Vector2(0, -12)`，碰撞集中在角色下半身区域。
+- 更新 `scenes/world/root_surface/root_surface_mvp.tscn`：
+  - 新增并使用 `WorldObjects` 作为世界对象 Y 排序父节点。
+  - `WorldObjects.y_sort_enabled = true`。
+  - 世界树根、五个交互物、玩家都作为 `WorldObjects` 的直接子节点，确保它们进入同一个 Y 排序队列。
+  - 保持所有占位 Sprite 底部对齐节点原点。
+- 更新默认 NodePath：
+  - `RootSurfaceController.player_interactor_path` 指向 `WorldObjects/Player/InteractionDetector`。
+  - `MvpWaterLoopState.interactions_root_path` 指向 `../WorldObjects`，并只连接带有 `interacted` 信号的交互对象。
+  - `PixelCameraFollow.target_path` 指向 `../WorldObjects/Player`。
+- 新增说明文档：`docs/tech/脚底基准与Y排序规范.md`。
+
+验证状态：
+
+- 静态检查确认旧的 `Actors/Player`、`Interactables` 场景路径已替换为 `WorldObjects` 结构。
+- 已使用 Godot 4.7 headless 加载验证：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码为 `0`。
+
+下一步建议：
+
+- 人工运行验证：让玩家绕着世界树根、净化器、床、净化池废墟上下移动，确认前后遮挡符合脚底 y 坐标排序。
+- 若 Y 排序确认无误，下一步可做第一版地形/物件碰撞边界，至少限制玩家不要走出地图边缘或穿过大型树根底部。
+## 2026-07-04 更新：星露谷式可变窗口相机
+
+本次完成内容：
+
+- `project.godot` 显示策略从固定内部视口拉伸改为可变窗口视口：
+  - 默认窗口尺寸改为 `1280x720`。
+  - `window/stretch/mode` 改为 `disabled`。
+  - 移除固定视口整数拉伸相关设置。
+- `scripts/world/pixel_camera_follow.gd` 改为按真实窗口尺寸计算可见世界范围：
+  - 新增 `pixel_zoom`，默认值为 `2`。
+  - `Camera2D.zoom` 由脚本设置为整数缩放。
+  - 相机边界不再使用写死的 `1024x576`，而是使用 `get_viewport_rect().size / pixel_zoom`。
+  - 窗口越大，可见地图越多；玩家仍作为相机中心跟随目标。
+- `scenes/world/root_surface/root_surface_mvp.tscn` 中 `Camera2D.zoom` 同步为 `Vector2(2, 2)`。
+- `scenes/ui/interaction_prompt.tscn` 改为底部锚定，适配可变窗口高度。
+- 新增技术文档：`docs/tech/摄像机与显示基线.md`。
+
+当前显示口径：
+
+- 这不是“固定 `1024x576` 后整体放大”的模式。
+- 当前模式是：世界像素保持整数缩放，窗口变大时显示更多地图内容。
+- 在默认 `pixel_zoom = 2` 下，`1280x720` 窗口约显示 `640x360` 世界像素；`1920x1080` 窗口约显示 `960x540` 世界像素。
+
+验证状态：
+
+- 已使用 Godot 4.7 headless 加载验证：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码为 `0`。
+
+下一步建议：
+
+- 人工运行并拖动窗口大小，确认窗口越大显示的地图越多，玩家附近仍是相机中心。
+- 如果默认画面太近，可以把 `PixelCameraFollow.pixel_zoom` 从 `2` 调成 `1`；如果太远，可以考虑 `3`，但建议保持整数。
+## 2026-07-04 更新：第一批正式美术资源规格与接入清单
+
+本次完成内容：
+
+- 新增 `docs/art_direction/MVP首批正式资产规格.md`：
+  - 记录 Godot 4.7、32px tile、`32x64` 玩家、`pixel_zoom = 2`、脚底 pivot、Y 排序等当前工程基线。
+  - 明确第一批必须资源：6 张地形 tile、玩家朝下站立图、污水池、净化器、供水点、床铺、净化池废墟、世界树根。
+  - 明确每个资源的建议尺寸、目标路径、pivot / 接地点、当前占位图来源。
+  - 标记根下入口、玩家四方向动画、地形过渡、复苏特效为可延后资源。
+- 新增 `docs/art_direction/资产接入检查表.md`：
+  - 记录 PNG 文件级检查、Godot 导入设置检查、场景接入检查和运行验收方式。
+  - 当前阶段明确不验收精细碰撞、完整动画、自动地形过渡、正式 UI 等内容。
+- 新增 `docs/art_direction/给资产线程的交付说明.md`：
+  - 给 `WorldTree-资产` 线程的简短交付说明。
+  - 明确生产优先级和关键约束，便于资产线程直接开始第一批正式资源。
+
+当前决策：
+
+- 碰撞、当前目标引导、清晨结算、正式存档、嫩枝小人和建筑链扩展继续暂缓。
+- 当前工程优先冻结不会轻易返工的生产接口：尺寸、命名、pivot、相机显示、导入验收。
+- 第一批正式美术只用于替换 MVP 占位图和验证资源管线，不要求一次性完成最终美术全量。
+
+验证状态：
+
+- 文件级验证通过：
+  - `docs/art_direction/MVP首批正式资产规格.md` 存在。
+  - `docs/art_direction/资产接入检查表.md` 存在。
+  - `docs/art_direction/给资产线程的交付说明.md` 存在。
+  - 规格文档中已包含 `terrain_moss_32`、`player_idle_down_32x64`、`world_tree_root_192x128`、`Godot 4.7` 和 `pixel_zoom`。
+  - 验收清单中已包含 `Nearest`、`Mipmaps`、`WorldObjects`、`1280x720` 和 headless 验证命令。
+- 本次没有修改 Godot 场景或脚本，因此未额外运行 Godot headless。
+
+下一步建议：
+
+- 将 `docs/art_direction/给资产线程的交付说明.md` 交给资产线程，开始第一批正式资源生产。
+- 编程线程下一步可做“资源替换接入准备”：创建正式资源目标目录和一个最小替换记录表，等资产文件到位后按清单逐项替换占位图。
+## 2026-07-04 更新：MVP 交互物独立场景化
+
+本次完成内容：
+
+- 新增 5 个具体交互物场景：
+  - `scenes/interactables/polluted_pool.tscn`
+  - `scenes/interactables/simple_purifier.tscn`
+  - `scenes/interactables/world_tree_feed_point.tscn`
+  - `scenes/interactables/treehouse_bed.tscn`
+  - `scenes/interactables/purification_basin_ruin.tscn`
+- 这些具体场景全部复用 `scenes/interactables/interaction_area.tscn` 作为基础交互区域。
+- 每个具体场景只配置：
+  - `interaction_id`
+  - `display_name`
+  - `prompt_text`
+  - 当前占位 `PlaceholderSprite`
+- 更新 `scenes/world/root_surface/root_surface_mvp.tscn`：
+  - 主地图不再内联 5 个交互物的 ID、提示文本和 Sprite。
+  - 主地图只实例化 5 个具体交互物场景，并保留原始位置。
+  - 5 个交互物仍作为 `WorldObjects` 的直接子节点参与 Y 排序。
+- 新增技术文档：`docs/tech/交互物场景模式.md`。
+- 更新 `docs/art_direction/资产接入检查表.md`，说明正式资源替换优先发生在对应的 `scenes/interactables/*.tscn` 小场景中。
+
+保持不变：
+
+- 不修改水循环逻辑。
+- 不修改交互 ID。
+- 不修改资源、建筑和昼夜结算规则。
+- 不做精细碰撞。
+- 不新增独立交互物脚本。
+
+验证状态：
+
+- 文件级检查通过：
+  - 5 个新交互物场景均存在。
+  - 每个场景均实例化 `interaction_area.tscn`。
+  - 每个场景均保留对应的 `interaction_id`、中文显示名、中文提示文本和占位 Sprite。
+  - `root_surface_mvp.tscn` 已引用 5 个具体交互物场景。
+  - `root_surface_mvp.tscn` 中不再内联 5 个交互物的 `interaction_id` / `display_name` / `prompt_text`。
+- Godot 4.7 headless 加载验证通过：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码为 `0`。
+
+下一步建议：
+
+- 可以继续做“正式资源目标目录 + 替换记录表”，为资产到位后的替换做准备。
+- 或者开始第一步轻量数据化：把交互物的 ID、显示名、提示文本迁移到 Resource 定义，具体场景引用 Resource，而不是直接写在场景属性上。
+## 2026-07-04 更新：资源目录、交互/资源/净化规则数据化与世界树根场景化
+
+本次一次完成 5 个工程地基任务：
+
+1. 正式资源目标目录 + 替换记录表
+   - 创建正式资源目标目录：
+     - `assets/art/tiles/root_surface/`
+     - `assets/art/characters/player/`
+     - `assets/art/interactables/root_surface/`
+     - `assets/art/set_pieces/world_tree/`
+   - 新增 `docs/art_direction/资产替换映射表.md`，记录当前占位资源到未来正式资源的替换关系和接入位置。
+
+2. 交互定义 Resource 化
+   - 新增 `scripts/definitions/interaction_def.gd`。
+   - 新增 5 个交互定义 `.tres`：
+     - `data/definitions/interactions/polluted_pool_01.tres`
+     - `data/definitions/interactions/simple_purifier_01.tres`
+     - `data/definitions/interactions/world_tree_feed_point.tres`
+     - `data/definitions/interactions/treehouse_bed.tres`
+     - `data/definitions/interactions/purification_basin_ruin_01.tres`
+   - 更新 `scripts/interactables/interaction_area.gd`，优先从 `interaction_def` 读取 ID、显示名、提示文本和默认启用状态。
+   - 更新 5 个具体交互物场景，让它们引用对应的 `InteractionDef`。
+
+3. 资源定义 Resource 化
+   - 新增 `scripts/definitions/resource_def.gd`。
+   - 新增 4 个资源定义 `.tres`：
+     - `data/definitions/resources/polluted_water.tres`
+     - `data/definitions/resources/clean_water.tres`
+     - `data/definitions/resources/tree_water.tres`
+     - `data/definitions/resources/life_sprouts.tres`
+   - 更新 `scripts/systems/resources/mvp_resource_bank.gd`，启动时加载资源定义，并提供 `get_resource_def()` 和 `get_resource_display_name()`。
+
+4. 净化规则配置化
+   - 新增 `scripts/definitions/purifier_rule_def.gd`。
+   - 新增 `data/balance/simple_purifier_rule.tres`，配置基础规则：`1 污水 -> 1 淡水`。
+   - 更新 `scripts/world/mvp_water_loop_state.gd`，净化器输入/输出改为读取 `PurifierRuleDef`。
+   - 净化池修复后的额外 `+1 淡水` 继续来自建筑定义 `purifier_clean_water_bonus = 1`。
+   - 当前表现保持不变：未修复 `1 污水 -> 1 淡水`；修复后 `1 污水 -> 2 淡水`。
+
+5. 主地图场景再清理一层
+   - 新增 `scenes/world/root_surface/world_tree_root.tscn`。
+   - 更新 `scenes/world/root_surface/root_surface_mvp.tscn`，主地图只实例化世界树根场景并设置位置，不再内联世界树根 Sprite。
+   - `WorldTreeRoot` 仍作为 `WorldObjects` 的直接子节点参与 Y 排序。
+
+新增 / 更新文档：
+
+- `docs/tech/数据定义基线.md`
+- `docs/tech/交互物场景模式.md`
+- `docs/art_direction/资产替换映射表.md`
+- `docs/progress/WorldTree-编程.md`
+
+验证状态：
+
+- 文件级检查通过：正式资源目录、交互定义、资源定义、净化规则、世界树根场景均存在。
+- 主地图已引用：
+  - 5 个具体交互物场景。
+  - `world_tree_root.tscn`。
+  - `simple_purifier_rule.tres`。
+- 5 个具体交互物场景已改为 `interaction_def = ExtResource(...)`。
+- Godot 4.7 headless 加载验证通过：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码为 `0`。
+
+当前边界：
+
+- 本次没有做自动测试。
+- 本次没有做碰撞。
+- 本次没有做正式存档。
+- 本次没有扩展目标引导、清晨结算、嫩枝小人或建筑链。
+- 数据化只推进到当前不会明显返工的交互定义、资源定义和净化基础规则。
+## 2026-07-04 更新：第一批去 MVP 命名
+
+本次完成内容：
+
+- 将稳定的 Resource 定义脚本从 MVP 命名改为正式命名：
+  - `scripts/definitions/mvp_interaction_def.gd` -> `scripts/definitions/interaction_def.gd`
+  - `scripts/definitions/mvp_resource_def.gd` -> `scripts/definitions/resource_def.gd`
+  - `scripts/definitions/mvp_purifier_rule_def.gd` -> `scripts/definitions/purifier_rule_def.gd`
+  - `scripts/definitions/mvp_building_def.gd` -> `scripts/definitions/building_def.gd`
+- 同步移动对应 `.gd.uid` 文件，保持 Godot 4.x 资源 UID 连续。
+- 将 class_name 更新为：
+  - `InteractionDef`
+  - `ResourceDef`
+  - `PurifierRuleDef`
+  - `BuildingDef`
+- 更新所有 `.tres`、`.tscn` 和 `.gd` 引用：
+  - 交互定义资源现在引用 `interaction_def.gd`。
+  - 资源定义资源现在引用 `resource_def.gd`。
+  - 建筑定义资源现在引用 `building_def.gd`。
+  - 净化规则资源现在引用 `purifier_rule_def.gd`。
+  - `InteractionArea`、`MvpResourceBank`、`MvpWaterLoopState`、`MvpBuildingState` 的类型标注已同步改名。
+- 将早期 MVP 数据定义基线文档整理为 `docs/tech/数据定义基线.md`，并更新内容。
+- 新增 `docs/tech/命名策略.md`，记录当前去 MVP 命名策略和后续批次建议。
+
+当前边界：
+
+- 本次只处理稳定的 Resource 定义类。
+- 运行时节点仍保留 MVP 命名，例如 `MvpResourceBank`、`MvpWaterLoopState`、`MvpBuildingState`、`MvpHud`。
+- 这些运行时对象会在系统边界更稳定后分批重命名，避免一次性大改造成断引用。
+
+验证状态：
+
+- `rg` 检查确认 `scripts/`、`data/`、`scenes/` 中旧的 `MvpInteractionDef`、`MvpResourceDef`、`MvpPurifierRuleDef`、`MvpBuildingDef` 和旧脚本路径没有残留；旧名字仅在命名策略和进度文档中作为历史对照出现。
+- `.tres` 文件已确认引用新脚本路径和新 `script_class`。
+## 2026-07-04 净化器定义与升级结构调整
+
+本次调整把旧的“净化规则”命名替换为更贴近正式生产的“净化器设备定义”：
+
+- 新增 `scripts/definitions/purifier_def.gd`：描述一种净化器设备。
+- 新增 `scripts/definitions/purifier_level_def.gd`：描述净化器某一级的输入输出。
+- 新增 `data/definitions/purifiers/simple_purifier.tres`：当前简易净化器配置，包含 1 级和 2 级。
+- 移除旧的 `scripts/definitions/purifier_rule_def.gd`、`data/balance/simple_purifier_rule.tres`。
+- `data/definitions/interactions/simple_purifier.tres` 现在使用行为 ID `simple_purifier`，不再使用实例感较强的 `simple_purifier_01`。
+- `InteractionArea` 新增 `runtime_instance_id` 和 `interacted_with_instance` 信号，为以后运行时建造多个同类交互物预留实例识别方式。
+- `BuildingDef` 的净化器效果字段改为 `unlocks_purifier_level`，当前净化池废墟修复后解锁简易净化器 2 级。
+- `MvpWaterLoopState` 改为通过 `PurifierDef` 按等级读取净化器输入输出；当前效果仍保持：未修复 `1 污水 -> 1 淡水`，修复后 `1 污水 -> 2 淡水`。
+
+验证：Godot 4.7 headless 启动 `res://scenes/app/boot.tscn` 通过。
+## 2026-07-05 数据表生成需求记录
+
+用户明确希望后期 `.tres` 数据可以通过 CSV 或 Excel 表格生成，而不是长期手写大量 Resource 文本。
+
+当前记录为中后期工具管线目标：
+- 短期继续用 `.tres` 验证 Resource 结构和玩法闭环。
+- 等净化器等级、建筑升级、世界树阶段等数据模型稳定后，再在 `tools/import/` 中制作表格转 `.tres` 的生成工具。
+- 代码层保持读取 Resource，不直接依赖 CSV / Excel，避免运行时和编辑数据源耦合。
+## 2026-07-05 净化器等级数组结构落地
+
+本次完成净化器等级数据结构升级：
+
+- 新增 `ResourceStackDef`，统一表示“资源 ID + 数量”。
+- 新增 `PurifierEffectDef`，作为特殊等级效果的数据占位。
+- `PurifierLevelDef` 改为使用 `inputs`、`outputs`、`upgrade_costs`、`effects` 四组数组。
+- `PurifierDef` 新增数组读取接口，同时保留第一个输入/输出的兼容查询函数。
+- `simple_purifier.tres` 已改为数组配置，不再直接写 `input_resource_id/input_amount/output_resource_id/output_amount`。
+- `MvpWaterLoopState` 现在执行多输入、多输出净化：先检查所有输入是否足够，再统一扣除并发放所有输出。
+- 当前特殊效果只读取为数据，不执行玩法逻辑，避免过早扩展系统复杂度。
+
+验证：Godot 4.7 headless 启动 `res://scenes/app/boot.tscn` 通过。
+## 2026-07-05 供水/建筑消耗数据化与运行时命名整理
+
+本次完成用户选择的第 1、3、5 步，暂不做夜晚结算数据化和设施实例状态：
+
+- 新增 `WorldTreeFeedDef` 与 `data/definitions/world_tree/root_surface_feed.tres`，世界树供水改为读取 `ResourceStackDef` 数组：`clean_water x1 -> tree_water x1`。
+- `BuildingDef` 的修复消耗从 `repair_cost_resource_id + repair_cost_amount` 改为 `repair_costs: Array[ResourceStackDef]`。
+- `purification_basin_ruin_01.tres` 当前修复消耗为 `life_sprouts x1`，修复后仍解锁净化器 2 级。
+- 核心运行时脚本去掉 `Mvp` 前缀：`ResourceBank`、`BuildingState`、`WaterLoopState`、`HudController`。
+- 场景节点同步改名为 `ResourceBank`、`BuildingState`、`WaterLoopState`、`Hud`。
+- `root_surface_mvp.tscn` 暂时保留 MVP 命名，因为它表示当前测试地图，而不是正式系统类名。
+
+验证：Godot 4.7 headless 启动 `res://scenes/app/boot.tscn` 通过。
+## 2026-07-05 采集规则、DefinitionDb、交互路由与 HUD 动态规则
+
+本次按用户选择执行第 2、3、4、5 步，夜晚结算/复苏奖励继续跳过：
+
+- 新增 `GatheringRuleDef` 与 `data/definitions/gathering/polluted_pool_basic.tres`，污水池采集改为数据化规则：`polluted_water x1`。
+- 新增 `autoload/definition_db.gd` 并在 `project.godot` 注册为 Autoload `DefinitionDb`。
+- `DefinitionDb` 当前集中加载资源、交互、采集、建筑、净化器和世界树供水定义。
+- 新增 `InteractionRouter`，负责把 `interaction_id` 翻译成 `action_id`，不直接执行玩法。
+- `WaterLoopState` 改为通过 `InteractionRouter` 获取 action，再执行采集、净化、供水、睡觉或修复。
+- `HudController` 新增规则显示行，动态读取 `WaterLoopState.get_gathering_state()`、`get_purifier_state()`、`get_world_tree_feed_state()`，不再写死净化效率文本。
+- `root_surface_mvp.tscn` 新增 `InteractionRouter` 节点，并为 `WaterLoopState` 挂接采集规则资源。
+
+验证：Godot 4.7 headless 启动 `res://scenes/app/boot.tscn` 通过。
+## 2026-07-05 DefinitionDb ID 驱动接入与规则文本格式化
+
+本次按用户选择完成第 1、2、3、4 项，继续跳过第 5 项调试定义面板，也没有推进夜晚结算数据化、正式存档、碰撞或美术相关工作。
+
+完成内容：
+
+- `ResourceBank` 改为只负责运行时资源数量；资源定义和中文显示名统一通过 `DefinitionDb` 查询。
+- `BuildingState` 改为保存 `purification_basin_id`，运行时从 `DefinitionDb` 解析 `BuildingDef`，不再要求场景直接拖入建筑 `.tres`。
+- `WaterLoopState` 改为保存以下稳定 ID：
+  - `polluted_pool_gathering_rule_id = &"polluted_pool_basic"`
+  - `purifier_id = &"simple_purifier"`
+  - `world_tree_feed_id = &"root_surface_basic_feed"`
+- `root_surface_mvp.tscn` 已移除采集、净化器、供水、建筑定义 `.tres` 的显式 ExtResource 引用，场景现在只配置稳定 ID。
+- 新增 `scripts/ui/rule_text_formatter.gd`，统一格式化 HUD / 面板可能共用的规则文本。
+- `HudController` 改为调用 `RuleTextFormatter`，不再自己维护一套资源堆叠格式化函数。
+- `docs/tech/数据定义基线.md` 已更新为当前架构：场景保存 ID，`DefinitionDb` 解析 `.tres`，后期可接 CSV / Excel 生成管线。
+
+当前结构结论：
+
+- `.gd` 负责定义数据结构。
+- `.tres` 负责保存具体配置值。
+- 场景节点负责保存当前选择的稳定 ID。
+- `DefinitionDb` 负责从 ID 找到对应 `.tres`。
+- 运行时状态和未来存档只保存数量、等级、布尔值和稳定 ID，不保存 Resource / Node 引用。
+
+验证状态：
+
+- Godot 版本：`D:/Godot/Godot_v4.7-stable_win64.exe`。
+- Headless 启动验证通过：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码：`0`。
+
+当前仍未做：
+
+- 第 5 项调试定义面板。
+- 夜晚结算 / 复苏奖励进一步数据化。
+- 正式存档落盘。
+- 正式碰撞、遮挡和美术资源接入。
+- 自动化玩法测试。
+## 2026-07-05 启动链、Autoload 服务与正式生产前工程基线
+
+本次根据用户选择执行 1、2、3、4、5、6、7、9，跳过第 8 项 Debug 命令入口和第 10 项正式生产切片扩张。
+
+完成内容：
+
+1. 启动链整理
+   - 新增 `docs/tech/启动链说明.md`。
+   - 明确当前启动顺序：`project.godot -> boot.tscn -> boot.gd -> main.tscn -> root_surface_mvp.tscn`。
+   - 明确 `boot.gd` 只负责进入 `main.tscn`，不直接加载具体地图。
+
+2. EventBus Autoload
+   - 新增 `autoload/event_bus.gd`。
+   - 注册 Autoload：`EventBus`。
+   - 当前只广播已发生事件，不保存状态、不执行玩法。
+   - 当前事件包括：日期变化、资源变化、建筑修复、复苏状态变化、反馈文本变化。
+
+3. GameClockService Autoload
+   - 新增 `autoload/game_clock_service.gd`。
+   - 注册 Autoload：`GameClockService`。
+   - 当前只管理 `day`，暂不做小时、昼夜段、天气或夜晚结算规则。
+   - `WaterLoopState` 睡觉时通过 `GameClockService.advance_day()` 推进天数。
+
+4. ResourceBankService 全局资源服务
+   - 新增 `autoload/resource_bank_service.gd`，继承现有 `ResourceBank`。
+   - 注册 Autoload：`ResourceBankService`。
+   - `root_surface_mvp.tscn` 已移除局部 `ResourceBank` 节点。
+   - `WaterLoopState` 优先使用 `/root/ResourceBankService`，只在局部测试场景中回退到 `resource_bank_path`。
+   - `ResourceBank` 资源变化时会同步广播到 `EventBus`。
+
+5. WaterLoopState 职责轻整理
+   - `WaterLoopState` 不再作为资源数量来源；资源由 `ResourceBankService` 保存。
+   - `WaterLoopState` 不再作为全局日期来源；日期由 `GameClockService` 保存。
+   - 当前仍保留采集、净化、供水、睡觉、首次复苏、净化池修复调用，避免在 MVP 闭环短的时候过早大拆分。
+
+6. 正式交互执行接口
+   - 新增 `scripts/systems/interactions/interaction_action_executor.gd`。
+   - `WaterLoopState` 继承 `InteractionActionExecutor`。
+   - 新增 `get_supported_interaction_actions()` 与 `execute_interaction_action(action_id, interaction_id, interactor)`。
+   - `InteractionRouter` 继续只负责 `interaction_id -> action_id`，不执行玩法。
+
+7. 当前运行时架构文档
+   - 新增 `docs/tech/当前运行时架构.md`。
+   - 记录 Autoload、Main 场景容器、地图局部系统和 Resource 数据定义之间的关系。
+
+9. 正式生产前检查表
+   - 新增 `docs/tech/正式生产检查清单.md`。
+   - 记录入口、全局服务、数据定义、交互系统和进入正式生产切片前建议达成项。
+
+验证状态：
+
+- Godot 版本：`D:/Godot/Godot_v4.7-stable_win64.exe`。
+- Headless 启动验证通过：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码：`0`。
+
+当前仍未做：
+
+- Debug 命令入口。
+- 正式生产切片扩张。
+- 正式存档落盘。
+- 夜晚结算进一步数据化。
+- 自动化玩法测试。
+## 2026-07-05 交互上下文、结果对象、反馈服务与净化器运行态整理
+
+本次根据用户选择执行 1、2、4、5、6、7、8、9、10，明确跳过第 3 项“把首次复苏状态抽成 RestorationState”。
+
+完成内容：
+
+1. 交互上下文
+   - 新增 `scripts/systems/interactions/interaction_context.gd`。
+   - `InteractionArea` 可以生成 `InteractionContext`，包含 `interaction_id`、`runtime_instance_id`、`interactor`、`target_node` 和 `action_id`。
+   - 这样后续动态建造出来的交互物不需要靠手写唯一行为脚本来传递上下文。
+
+2. 交互动作分发器
+   - 新增 `scripts/systems/interactions/interaction_action_dispatcher.gd`。
+   - `InteractionRouter` 继续负责 `interaction_id -> action_id`，分发器负责把 `action_id` 交给支持该动作的执行器。
+   - `WaterLoopState` 当前注册为一个执行器，后续采集、净化、建筑修复都可以逐步拆成独立执行器。
+
+4. 净化器运行时状态
+   - 新增 `scripts/systems/facilities/purifier_runtime_state.gd`。
+   - `root_surface_mvp.tscn` 新增 `PurifierRuntimeState` 节点。
+   - 当前净化器等级从 `WaterLoopState` 内部变量过渡到独立运行时节点保存；静态数值仍由 `PurifierDef` / `.tres` 提供。
+
+5. 建筑状态边界
+   - `BuildingState` 保留净化池便捷接口，同时内部改为按 `building_id` 管理修复状态。
+   - 新增通用接口：`is_building_repaired()`、`repair_building()`、`get_repair_cost_stacks()`、`get_unlocked_purifier_level_for_building()`。
+   - 这为后续多建筑扩展留出入口，但没有把修复支付逻辑提前拆成新系统。
+
+6. 操作结果对象
+   - 新增 `scripts/core/system_result.gd` 和 `scripts/core/action_result.gd`。
+   - `InteractionActionExecutor.execute_interaction_action()` 现在返回 `ActionResult`，为未来 UI、任务、音效和失败原因处理预留统一返回格式。
+
+7. FeedbackService
+   - 新增 `autoload/feedback_service.gd` 并注册 Autoload：`FeedbackService`。
+   - `WaterLoopState` 仍发本地 `feedback_message_changed` 供当前 HUD 使用，同时把最新反馈同步给 `FeedbackService`。
+   - `FeedbackService` 只缓存最近一条反馈，不承担任务目标或玩法判断。
+
+8. 稳定 ID 常量
+   - 新增 `scripts/core/game_ids.gd`。
+   - 资源 ID、当前 MVP 交互 ID、采集规则 ID、净化器 ID 和世界树供水规则 ID 已集中到 `GameIds`。
+   - `WaterLoopState` 和 `ResourceBank` 不再直接依赖 `ResourceBank.POLLUTED_WATER` 这类旧资源常量调用。
+
+9. 系统拆分路线图
+   - 新增并维护 `docs/tech/系统拆分路线图.md`。
+   - 记录后续可拆出的 `GatheringSystem`、`PurifierSystem`、`WorldTreeFeedSystem`、`BuildingRepairSystem`、`Guidance / Feedback`。
+   - `RestorationSystem` 因用户本轮选择跳过，文档中只记录为后续建议。
+
+10. 注释与中文显示体检
+   - 新增并维护 `docs/tech/注释风格审计.md`。
+   - 修复 `scripts/world/water_loop_state.gd` 与 `scripts/systems/resources/resource_bank.gd` 中“注释和代码被挤到同一行”的编码污染问题。
+   - 两个脚本已重写为 UTF-8 无 BOM，并补齐信号、变量、函数和形参中文说明。
+
+验证状态：
+
+- Godot 版本：`D:/Godot/Godot_v4.7-stable_win64.exe`。
+- Headless 启动验证通过：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码：`0`。
+- 文本级检查通过：
+  - 未发现 `# ... func/@export/signal/var/const` 形式的注释吞代码残留。
+  - 未发现旧式 `ResourceBank.POLLUTED_WATER / CLEAN_WATER / TREE_WATER / LIFE_SPROUTS` 调用残留。
+
+当前仍未做：
+
+- 首次复苏状态独立 `RestorationState`，本轮按用户要求跳过。
+- 正式存档落盘。
+- 自动化玩法测试。
+- 正式美术、碰撞、遮挡和 TileMapLayer 生产接入。
+## 2026-07-05 执行器拆分、DefinitionDb 校验与正式命名整理
+
+本次根据用户选择执行第 1-8 项，明确跳过第 9 项“手动验收清单”和第 10 项“正式生产切片定义”。
+
+完成内容：
+
+1. MVP 命名整理
+   - `scenes/world/root_surface/root_surface_mvp.tscn` 已改名为 `scenes/world/root_surface/root_surface.tscn`。
+   - `scenes/app/main.tscn` 中实例节点名从 `RootSurfaceMvp` 改为 `RootSurface`。
+   - `root_surface_controller.gd` 和 `water_loop_state.gd` 中相关中文注释同步改为 `RootSurface`。
+
+2. 交互点读取 InteractionDef
+   - `InteractionArea` 原本已支持直接挂 `InteractionDef`。
+   - 本次新增 `interaction_def_id` fallback：未来动态交互物只要填稳定 ID，也可以从 `DefinitionDb.get_interaction_def()` 自动读取显示名和提示文本。
+   - 当前五个交互物场景仍保留显式 `.tres` 引用，适合编辑器直观看配置。
+
+3. DefinitionDb 数据校验
+   - `autoload/definition_db.gd` 新增 `validate_definitions()`。
+   - 校验范围包括：资源、交互、采集规则、世界树供水、建筑、净化器等级、资源堆叠引用和重复 ID。
+   - `validate_on_ready` 默认开启；没有错误时保持安静，有错误或警告时输出到 Godot 警告面板。
+
+4. 资源支付 / 发放工具函数
+   - 新增 `scripts/systems/resources/resource_transaction_helper.gd`。
+   - 集中处理：创建兜底资源堆叠、查找缺失资源、批量扣资源、批量加资源、格式化资源文本、转换字典快照。
+   - 新拆出的采集、净化、供水、修复执行器都改用这个工具。
+
+5. 净化器行为拆出
+   - 新增 `scripts/systems/facilities/purifier_action_executor.gd`。
+   - 负责 `ACTION_USE_SIMPLE_PURIFIER`。
+   - 输入输出从 `PurifierDef` / `PurifierLevelDef` 读取，当前等级从 `PurifierRuntimeState` 读取。
+
+6. 采集行为拆出
+   - 新增 `scripts/systems/gathering/gathering_action_executor.gd`。
+   - 负责 `ACTION_COLLECT_POLLUTED_POOL`。
+   - 当前读取 `GatheringRuleDef`，未来可扩展第二种采集点。
+
+7. 世界树供水行为拆出
+   - 新增 `scripts/systems/world_tree/world_tree_feed_action_executor.gd`。
+   - 负责 `ACTION_FEED_WORLD_TREE`。
+   - 只处理“淡水 -> 世界树储水”的资源交付；夜晚吸收和首次复苏仍留在 `WaterLoopState`。
+
+8. 建筑修复行为拆出
+   - 新增 `scripts/systems/buildings/building_repair_action_executor.gd`。
+   - 负责 `ACTION_REPAIR_PURIFICATION_BASIN`。
+   - 修复消耗从 `BuildingDef` 读取，资源支付走 `ResourceTransactionHelper`，修复后通过 `PurifierRuntimeState.unlock_level()` 解锁净化器等级。
+   - 由于本轮跳过 RestorationState，修复前置条件仍临时从 `WaterLoopState.get_revival_state()` 读取。
+
+场景接入：
+
+- `scenes/world/root_surface/root_surface.tscn` 已新增四个执行器节点：
+  - `GatheringActionExecutor`
+  - `PurifierActionExecutor`
+  - `WorldTreeFeedActionExecutor`
+  - `BuildingRepairActionExecutor`
+- `WaterLoopState` 现在只注册处理 `ACTION_SLEEP_AND_RESOLVE_NIGHT`。
+- `RootSurfaceController` 现在监听 `/root/FeedbackService`，拆出去的执行器反馈也能更新 HUD。
+
+验证状态：
+
+- Godot 版本：`D:/Godot/Godot_v4.7-stable_win64.exe`。
+- Headless 启动验证通过：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码：`0`。
+- 文本级检查通过：
+  - `root_surface_mvp` / `RootSurfaceMvp` 在 `scenes/ scripts/ autoload/ project.godot` 中无残留。
+  - 新执行器、`ResourceTransactionHelper`、`validate_definitions()` 和 `interaction_def_id` 均已被引用。
+
+当前仍未做：
+
+- 第 9 项：手动验收清单，按用户要求跳过。
+- 第 10 项：正式生产切片定义，按用户要求跳过。
+- RestorationState 拆分仍未做；建筑修复前置条件暂时继续读取 `WaterLoopState`。
+## 2026-07-05 路由表、复苏状态、规则快照和动态实例 ID
+
+本轮根据用户选择执行除第 6、10 项以外的内容：第 1、2、3、4、5、7、8、9 项已完成。
+
+完成内容：
+
+1. `WaterLoopState` 职责继续收窄：不再提供采集/净化/供水规则快照，只保留交互接入、睡觉和夜晚吸收结算。
+2. 新增 `RuleStateProvider`：HUD 规则显示改由该节点读取采集、净化器、世界树供水定义和净化器当前等级。
+3. `InteractionRouter` 支持数据化路由表：根地表当前使用 `data/definitions/interactions/root_surface_route_table.tres`。
+4. `BuildingRepairActionExecutor` 改为按 `building_id` 泛化，不再只把逻辑写死给净化池废墟一个对象。
+5. 新增 `RuntimeInstanceIdService` Autoload：动态对象实例 ID 采用按类型自增模式，例如 `simple_purifier_0001`、`simple_purifier_0002`，不是手写固定后缀。
+6. 新增 `RestorationState`：首次复苏和根下入口显现状态独立保存，并向 HUD / EventBus 广播。
+7. 建筑修复前置条件改为读取 `RestorationState`，不再回头询问 `WaterLoopState`。
+8. 清理过期净化器规则文件：`data/balance/simple_purifier_rule.tres` 已移动到 `archive/obsolete_data/2026-07-05/simple_purifier_rule.tres`。
+9. 修正 HUD 注释：规则快照来源已从 `WaterLoopState` 更新为 `RuleStateProvider`。
+
+本轮明确未做：
+
+- 第 6 项 `BuildableRuntimeState`，因为正式建造系统还未进入实现阶段。
+- 第 10 项 CSV/Excel 到 `.tres` 的数据生成管线设计；仅保留长期方向：后期希望 `.tres` 数据可以由 CSV 或 Excel 表格生成。
+
+动态实例 ID 结论：
+
+- `0001` 后缀不建议写死在配置或文件名里。
+- 动态建造时应由 `RuntimeInstanceIdService.allocate_instance_id(type_id)` 自动生成。
+- 未来读档时要恢复计数器，或对已有实例调用 `reserve_instance_id(existing_id)`，避免重新生成重复 ID。
+
+验证方式：
+
+- 代码级检查：确认 `root_surface.tscn` 已引用 `root_surface_route_table.tres`、`RestorationState`、`RuleStateProvider` 和 `RuntimeInstanceIdService`。
+- Godot 级检查：继续使用 Godot 4.7 headless 启动验证。
+- 本轮验证结果：`D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`，退出码 `0`。
+## 2026-07-05 需求池文档
+
+根据用户要求，停止按“每轮 10 个步骤”推进，改为维护可选择的需求文档。
+
+新增文档：
+
+- `docs/requirements/WorldTree_MVP需求池.md`
+
+文档用途：
+
+- 把后续工程事项按 P0 / P1 / P2 / P3 分类。
+- 每条需求提供编号、目的、交付物、验收方式和依赖。
+- 后续用户可以直接指定需求编号，例如“做 REQ-CORE-03”。
+
+当前没有修改玩法代码，因此本轮不需要 Godot 启动验证。
+## 2026-07-05 Git 忽略规则基线
+
+根据用户准备将项目上传到 GitHub 私密仓库的计划，补充 `.gitignore`。
+
+完成内容：
+
+- 忽略 Godot 4.x 生成缓存：`.godot/`、`.import/`。
+- 保留 Godot 资源导入 sidecar：`*.import` 不被忽略，确保贴图导入设置可以进入版本控制。
+- 忽略导出包和构建产物：`exports/`、`builds/`、`*.pck`、`*.exe`、移动端包等。
+- 忽略 Python / Node 工具缓存、本地 IDE 设置、系统临时文件和 Codex 本地 scratch 状态。
+
+验证状态：
+
+- `git status --ignored` 显示 `.godot/` 和 `tools/__pycache__/` 已被忽略。
+- `git check-ignore -v` 确认 `413bf9bf-0238-4177-964a-68b140170f14.png.import` 被 `!*.import` 保留为可追踪文件。
+- 本轮只修改版本控制配置和文档，不需要 Godot 启动验证。
+## 2026-07-05 GitHub 首次提交准备
+
+用户确认准备将项目推送到 GitHub 私密仓库：
+
+- 远程仓库：`git@github.com:LOGFATAL/WorldTree.git`
+- 分支名：`main`
+- 根目录临时图片处理：移动到 `assets/`
+
+已完成准备：
+
+- 已向总控线程发送请求：首次提交前，请总控线程将 `docs/` 下用户常查阅的英文 Markdown 文档改为中文文件名，并同步修正文档引用。
+- 已将根目录临时图片移动到 `assets/art/imported/`：
+  - `assets/art/imported/413bf9bf-0238-4177-964a-68b140170f14.png`
+  - `assets/art/imported/413bf9bf-0238-4177-964a-68b140170f14.png.import`
+- 已修正该 `.import` 文件内的 `source_file` 路径。
+
+验证状态：
+
+- Godot 4.7 headless 启动验证通过：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码：`0`。
+
+当前暂未执行：
+
+- 暂未 commit。
+- 暂未 push。
+- 等总控线程完成文档中文命名后，再统一执行第一次提交和推送。
+
+
+## 2026-07-05 首次 GitHub 提交执行记录
+
+用户确认开始执行第一次版本提交。
+
+提交前检查：
+
+- 文档命名：总控线程已将常用 Markdown 文档改为中文文件名。
+- 分支策略：本地分支将从 `master` 改为 `main`。
+- 远程仓库：`git@github.com:LOGFATAL/WorldTree.git`。
+- 资源体积：当前最大单文件小于 5MB，未发现 GitHub 单文件 100MB 限制风险。
+- 临时根目录图片已移动到 `assets/art/imported/`。
+
+提交前验证：
+
+- Godot 4.7 headless 启动验证通过：
+  - `D:/Godot/Godot_v4.7-stable_win64.exe --headless --path C:/Users/LOGFATAL/Documents/WorldTree --scene res://scenes/app/boot.tscn --quit-after 5`
+  - 退出码：`0`。
+提交前补充整理：
+
+- 发现 `scenes/world/root_surface/root_surface_mvp.tscn` 仍作为旧副本存在，且内容落后于当前 `root_surface.tscn`。
+- 当前工程没有任何运行时代码或场景引用该旧副本。
+- 为避免第一次提交中出现两个根地表主场景，已移动到 `archive/obsolete_scenes/2026-07-05/root_surface_mvp.tscn` 作为历史备份。

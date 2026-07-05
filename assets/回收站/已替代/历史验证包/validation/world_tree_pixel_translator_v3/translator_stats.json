@@ -1,0 +1,63 @@
+{
+  "status": "experimental translated draft / not final art",
+  "original_source_size": [
+    971,
+    1619
+  ],
+  "normalized_source_size": [
+    971,
+    1619
+  ],
+  "mask_source": "white-background",
+  "target_size": [
+    96,
+    160
+  ],
+  "ordinary_nearest_colors": 5290,
+  "ordinary_lanczos_colors": 5169,
+  "translated_draft_colors": 48,
+  "translated_draft_opaque_bbox": [
+    6,
+    1,
+    90,
+    159
+  ],
+  "translated_draft_opaque_pixels": 10879,
+  "translated_draft_rgb_mean_on_white": [
+    119.59,
+    102.37,
+    86.98
+  ],
+  "v3_palette_variants": {
+    "32": {
+      "colors": 32,
+      "opaque_bbox": [
+        6,
+        1,
+        90,
+        159
+      ],
+      "opaque_pixels": 10879
+    },
+    "48": {
+      "colors": 48,
+      "opaque_bbox": [
+        6,
+        1,
+        90,
+        159
+      ],
+      "opaque_pixels": 10879
+    },
+    "64": {
+      "colors": 64,
+      "opaque_bbox": [
+        6,
+        1,
+        90,
+        159
+      ],
+      "opaque_pixels": 10879
+    }
+  }
+}

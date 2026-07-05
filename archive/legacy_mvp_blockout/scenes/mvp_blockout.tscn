@@ -1,0 +1,30 @@
+﻿[gd_scene format=3 uid="uid://c1yoxeyerwp6h"]
+
+[ext_resource type="Script" uid="uid://dm3ekk4dpim0s" path="res://scripts/world_tree_mvp_blockout.gd" id="1_world"]
+[ext_resource type="Script" uid="uid://betx4ial4fsiv" path="res://scripts/player_controller.gd" id="2_player"]
+[ext_resource type="Texture2D" uid="uid://s230475jp5fd" path="res://assets/concepts/world_tree_mvp_opening_area_v2.png" id="3_concept"]
+[ext_resource type="Texture2D" path="res://assets/characters/player_sapling_v2_map_readable/preview_player_sapling_v2_96x160_temp_nearest.png" id="4_player"]
+
+[node name="MvpBlockout" type="Node2D" unique_id=40749524]
+script = ExtResource("1_world")
+
+[node name="ConceptUnderlay" type="Sprite2D" parent="." unique_id=1813764489]
+z_index = -100
+position = Vector2(2304, 1536)
+scale = Vector2(3, 3)
+texture = ExtResource("3_concept")
+
+[node name="Player" type="Node2D" parent="." unique_id=3160842]
+position = Vector2(1430, 2141)
+script = ExtResource("2_player")
+world_path = NodePath("..")
+
+[node name="Visual" type="Sprite2D" parent="Player" unique_id=808365690]
+position = Vector2(0, -80)
+texture = ExtResource("4_player")
+
+[node name="PlayerSaplingV296x160Temp" type="Sprite2D" parent="." unique_id=22233769]
+visible = false
+position = Vector2(96, 160)
+texture = ExtResource("4_player")
+

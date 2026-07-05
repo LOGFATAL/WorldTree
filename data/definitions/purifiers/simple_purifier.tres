@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="PurifierDef" format=3 uid="uid://b335cwlmfrdx2"]
+
+[ext_resource type="Script" uid="uid://7yrr5x700lau" path="res://scripts/definitions/purifier_def.gd" id="1_purifier_def"]
+[ext_resource type="Script" uid="uid://dark8ax58fp74" path="res://scripts/definitions/purifier_level_def.gd" id="2_purifier_level_def"]
+[ext_resource type="Script" uid="uid://cogposhpb1jkp" path="res://scripts/definitions/resource_stack_def.gd" id="3_resource_stack_def"]
+
+[sub_resource type="Resource" id="ResourceStackDef_level_1_input_1"]
+script = ExtResource("3_resource_stack_def")
+resource_id = &"polluted_water"
+amount = 1
+
+[sub_resource type="Resource" id="ResourceStackDef_level_1_output_1"]
+script = ExtResource("3_resource_stack_def")
+resource_id = &"clean_water"
+amount = 1
+
+[sub_resource type="Resource" id="PurifierLevelDef_level_1"]
+script = ExtResource("2_purifier_level_def")
+inputs = Array[Resource]([SubResource("ResourceStackDef_level_1_input_1")])
+outputs = Array[Resource]([SubResource("ResourceStackDef_level_1_output_1")])
+
+[sub_resource type="Resource" id="ResourceStackDef_level_2_input_1"]
+script = ExtResource("3_resource_stack_def")
+resource_id = &"polluted_water"
+amount = 1
+
+[sub_resource type="Resource" id="ResourceStackDef_level_2_output_1"]
+script = ExtResource("3_resource_stack_def")
+resource_id = &"clean_water"
+amount = 2
+
+[sub_resource type="Resource" id="PurifierLevelDef_level_2"]
+script = ExtResource("2_purifier_level_def")
+level = 2
+display_name = "2级"
+inputs = Array[Resource]([SubResource("ResourceStackDef_level_2_input_1")])
+outputs = Array[Resource]([SubResource("ResourceStackDef_level_2_output_1")])
+
+[resource]
+script = ExtResource("1_purifier_def")
+levels = Array[Resource]([SubResource("PurifierLevelDef_level_1"), SubResource("PurifierLevelDef_level_2")])

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="InteractionRouteTableDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/definitions/interaction_route_table_def.gd" id="1_route_table"]
+[ext_resource type="Script" path="res://scripts/definitions/interaction_route_def.gd" id="2_route"]
+
+[sub_resource type="Resource" id="InteractionRouteDef_polluted_pool"]
+script = ExtResource("2_route")
+interaction_id = &"polluted_pool_01"
+action_id = &"collect_polluted_pool"
+
+[sub_resource type="Resource" id="InteractionRouteDef_simple_purifier"]
+script = ExtResource("2_route")
+interaction_id = &"simple_purifier"
+action_id = &"use_simple_purifier"
+
+[sub_resource type="Resource" id="InteractionRouteDef_world_tree_feed"]
+script = ExtResource("2_route")
+interaction_id = &"world_tree_feed_point"
+action_id = &"feed_world_tree"
+
+[sub_resource type="Resource" id="InteractionRouteDef_treehouse_bed"]
+script = ExtResource("2_route")
+interaction_id = &"treehouse_bed"
+action_id = &"sleep_and_resolve_night"
+
+[sub_resource type="Resource" id="InteractionRouteDef_purification_basin"]
+script = ExtResource("2_route")
+interaction_id = &"purification_basin_ruin_01"
+action_id = &"repair_purification_basin"
+
+[resource]
+script = ExtResource("1_route_table")
+routes = Array[Resource]([SubResource("InteractionRouteDef_polluted_pool"), SubResource("InteractionRouteDef_simple_purifier"), SubResource("InteractionRouteDef_world_tree_feed"), SubResource("InteractionRouteDef_treehouse_bed"), SubResource("InteractionRouteDef_purification_basin")])
