@@ -23,6 +23,7 @@ ResourceBankService="*res://autoload/resource_bank_service.gd"
 FeedbackService="*res://autoload/feedback_service.gd"
 RuntimeInstanceIdService="*res://autoload/runtime_instance_id_service.gd"
 InteractionRegistryService="*res://autoload/interaction_registry_service.gd"
+SaveService="*res://autoload/save_service.gd"
 
 [display]
 
