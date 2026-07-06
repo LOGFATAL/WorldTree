@@ -1560,3 +1560,32 @@ HUD 当前显示：
 
 - 本次为文档整理，不改 Godot 运行时代码。
 - 该教程后续应随架构变化持续维护，尤其是正式存档、目标面板、夜晚结算和更多世界树阶段落地后。
+
+## 2026-07-07 P1 核心需求收尾
+
+用户要求把 P1 中未完成的部分都做掉。本轮对 `PROD-SAVE-01`、`PROD-BUILD-01`、`PROD-UI-01`、`PROD-NPC-01` 做了第一版实现，并对 `PROD-ART-01` 做了工程占位接入记录。
+
+本次完成：
+
+- 新增 `autoload/save_service.gd` 并注册到 `project.godot`，支持一个 `user://save_slot_1.json` 存档槽。
+- `RootSurfaceController` 注册正式根部地表的局部状态节点给 `SaveService`，并提供 `F5` 保存、`F9` 读取、`F6` 新游戏入口。
+- `SaveService` 当前保存日期、资源、运行时实例 ID、复苏状态、建筑修复状态、净化器等级和世界树阶段。
+- `HudController` 和 `hud.tscn` 新增当前目标显示，目标会根据资源、复苏、建筑和世界树阶段推进自动变化。
+- `BuildingDef` 新增修复反馈模板字段，`purification_basin_ruin_01.tres` 写入具体中文模板，`BuildingRepairActionExecutor` 改为读取模板。
+- 新增 `scenes/actors/twiglings/twigling_placeholder.tscn` 和 `scripts/actors/twiglings/twigling_placeholder.gd`，首片土地复苏后显示嫩枝小人占位。
+- 新增 P1 相关技术文档：正式存档 MVP、正式目标面板第一版、第一座正式建筑修复链、嫩枝小人占位第一版。
+- 新增 `docs/art_direction/PROD-ART-01工程占位接入.md`，明确正式美术仍待资产线程，当前只完成工程占位接入。
+- 更新需求池、文档入口、启动链、运行时架构和数据定义基线。
+
+验证记录：
+
+- `git diff --check` 通过。
+- Godot 4.7 console smoke check 加载 `res://scenes/app/boot.tscn` 通过，退出码 `0`。
+- Godot 4.7 无头模式加载 `res://scenes/world/root_surface/root_surface_formal.tscn` 通过，退出码 `0`。
+- 输出中仍有既有 `.tres` UID fallback warning；单独加载地图场景时仍有缺少 HUD / 交互提示的预期 warning。
+
+当前边界：
+
+- `PROD-ART-01` 不能在没有正式美术资源的情况下宣称最终完成；本轮完成的是工程占位接入和替换原则记录。
+- 存档当前只有一个槽位，没有标题界面和存档选择界面。
+- 嫩枝小人当前是无碰撞占位表现，不包含任务系统或复杂 AI。
