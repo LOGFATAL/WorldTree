@@ -1,0 +1,126 @@
+[gd_scene load_steps=24 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/polluted_pool.tscn" id="2_polluted_pool"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/simple_purifier.tscn" id="3_simple_purifier"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/world_tree_feed_point.tscn" id="4_feed_point"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/treehouse_bed.tscn" id="5_bed"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/purification_basin_ruin.tscn" id="6_basin_ruin"]
+[ext_resource type="PackedScene" path="res://scenes/world/root_surface/world_tree_root.tscn" id="7_world_tree_root"]
+[ext_resource type="Script" path="res://scripts/world/root_surface_controller.gd" id="8_controller"]
+[ext_resource type="Script" path="res://scripts/world/water_loop_state.gd" id="9_water_loop_state"]
+[ext_resource type="Script" path="res://scripts/systems/buildings/building_state.gd" id="11_building_state"]
+[ext_resource type="PackedScene" path="res://scenes/world/root_surface/root_surface_layers.tscn" id="13_surface_layers"]
+[ext_resource type="Script" path="res://scripts/world/pixel_camera_follow.gd" id="14_camera_follow"]
+[ext_resource type="Script" path="res://scripts/systems/interactions/interaction_router.gd" id="17_interaction_router"]
+[ext_resource type="Script" path="res://scripts/systems/interactions/interaction_action_dispatcher.gd" id="18_interaction_action_dispatcher"]
+[ext_resource type="Script" path="res://scripts/systems/facilities/purifier_runtime_state.gd" id="19_purifier_runtime_state"]
+[ext_resource type="Script" path="res://scripts/systems/gathering/gathering_action_executor.gd" id="20_gathering_action_executor"]
+[ext_resource type="Script" path="res://scripts/systems/facilities/purifier_action_executor.gd" id="21_purifier_action_executor"]
+[ext_resource type="Script" path="res://scripts/systems/world_tree/world_tree_feed_action_executor.gd" id="22_world_tree_feed_action_executor"]
+[ext_resource type="Script" path="res://scripts/systems/buildings/building_repair_action_executor.gd" id="23_building_repair_action_executor"]
+[ext_resource type="Resource" path="res://data/definitions/interactions/root_surface_route_table.tres" id="24_route_table"]
+[ext_resource type="Script" path="res://scripts/systems/restoration/restoration_state.gd" id="25_restoration_state"]
+[ext_resource type="Script" path="res://scripts/systems/rules/rule_state_provider.gd" id="26_rule_state_provider"]
+
+[node name="RootSurfaceFormal" type="Node2D"]
+script = ExtResource("8_controller")
+player_interactor_path = NodePath("Actors/Player/InteractionDetector")
+water_loop_state_path = NodePath("Systems/WaterLoopState")
+restoration_state_path = NodePath("Systems/RestorationState")
+rule_state_provider_path = NodePath("Systems/RuleStateProvider")
+
+[node name="MapLayers" parent="." instance=ExtResource("13_surface_layers")]
+
+[node name="SetPieces" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="WorldTreeRoot" parent="SetPieces" instance=ExtResource("7_world_tree_root")]
+position = Vector2(512, 448)
+
+[node name="Interactables" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="PollutedPool01" parent="Interactables" instance=ExtResource("2_polluted_pool")]
+position = Vector2(384, 512)
+
+[node name="SimplePurifier01" parent="Interactables" instance=ExtResource("3_simple_purifier")]
+position = Vector2(640, 512)
+
+[node name="WorldTreeFeedPoint" parent="Interactables" instance=ExtResource("4_feed_point")]
+position = Vector2(512, 448)
+
+[node name="TreehouseBed" parent="Interactables" instance=ExtResource("5_bed")]
+position = Vector2(512, 640)
+
+[node name="PurificationBasinRuin01" parent="Interactables" instance=ExtResource("6_basin_ruin")]
+position = Vector2(768, 576)
+
+[node name="Actors" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="PlayerSpawnPoint" type="Marker2D" parent="Actors"]
+position = Vector2(512, 512)
+
+[node name="Player" parent="Actors" instance=ExtResource("1_player")]
+position = Vector2(512, 512)
+
+[node name="Systems" type="Node" parent="."]
+
+[node name="InteractionRouter" type="Node" parent="Systems"]
+script = ExtResource("17_interaction_router")
+route_table = ExtResource("24_route_table")
+
+[node name="InteractionActionDispatcher" type="Node" parent="Systems"]
+script = ExtResource("18_interaction_action_dispatcher")
+
+[node name="BuildingState" type="Node" parent="Systems"]
+script = ExtResource("11_building_state")
+purification_basin_id = &"purification_basin_ruin_01"
+
+[node name="PurifierRuntimeState" type="Node" parent="Systems"]
+script = ExtResource("19_purifier_runtime_state")
+purifier_id = &"simple_purifier"
+current_level = 1
+
+[node name="RestorationState" type="Node" parent="Systems"]
+script = ExtResource("25_restoration_state")
+
+[node name="RuleStateProvider" type="Node" parent="Systems"]
+script = ExtResource("26_rule_state_provider")
+gathering_rule_id = &"polluted_pool_basic"
+purifier_id = &"simple_purifier"
+world_tree_feed_id = &"root_surface_basic_feed"
+
+[node name="WaterLoopState" type="Node" parent="Systems"]
+script = ExtResource("9_water_loop_state")
+interactions_root_path = NodePath("../../Interactables")
+
+[node name="GatheringActionExecutor" type="Node" parent="Systems"]
+script = ExtResource("20_gathering_action_executor")
+gathering_rule_id = &"polluted_pool_basic"
+
+[node name="PurifierActionExecutor" type="Node" parent="Systems"]
+script = ExtResource("21_purifier_action_executor")
+purifier_id = &"simple_purifier"
+
+[node name="WorldTreeFeedActionExecutor" type="Node" parent="Systems"]
+script = ExtResource("22_world_tree_feed_action_executor")
+world_tree_feed_id = &"root_surface_basic_feed"
+
+[node name="BuildingRepairActionExecutor" type="Node" parent="Systems"]
+script = ExtResource("23_building_repair_action_executor")
+default_building_id = &"purification_basin_ruin_01"
+purifier_id = &"simple_purifier"
+
+[node name="CameraRig" type="Node2D" parent="."]
+script = ExtResource("14_camera_follow")
+target_path = NodePath("../Actors/Player")
+map_layers_path = NodePath("../MapLayers")
+
+[node name="Camera2D" type="Camera2D" parent="CameraRig"]
+enabled = true
+position = Vector2(0, 0)
+zoom = Vector2(2, 2)
+
+[node name="Debug" type="Node2D" parent="."]

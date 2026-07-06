@@ -1448,3 +1448,22 @@ HUD 当前显示：
 
 - `docs/README.md` 已指向第一正式生产切片和 Git 版本节奏文档。
 - `docs/requirements/WorldTree_正式生产需求池.md` 已更新 P0 状态与下一步推荐。
+## 2026-07-06 PROD-MAP-01 第一正式根部地表场景入口
+
+用户确认开始 `PROD-MAP-01 创建第一正式根部地表场景`。
+
+本次完成：
+
+- 新增 `scenes/world/root_surface/root_surface_formal.tscn`。
+- `main.tscn` 当前改为加载 `RootSurfaceFormal`，正式生产内容优先进入该场景。
+- 旧 `scenes/world/root_surface/root_surface.tscn` 保留为原型验证场景，不删除。
+- 正式场景分层为：`MapLayers`、`SetPieces`、`Interactables`、`Actors`、`Systems`、`CameraRig`、`Debug`。
+- `Actors` 下新增 `PlayerSpawnPoint`，当前玩家出生点与该标记一致。
+- 局部系统集中到 `Systems` 下，并通过导出 NodePath 接回现有控制器和执行器。
+- 新增 `docs/tech/根部地表正式场景入口.md`，说明正式场景与原型场景的关系。
+- 更新 `docs/README.md`、`docs/tech/启动链说明.md`、`docs/tech/当前运行时架构.md` 和 `docs/requirements/WorldTree_正式生产需求池.md`。
+
+当前保留：
+
+- `MapLayers` 仍实例化运行时生成地图层，后续由 `PROD-MAP-02` 推进正式 TileMapLayer / TileSet 工作流。
+- 美术仍为工程占位资源。
