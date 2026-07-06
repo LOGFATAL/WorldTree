@@ -15,6 +15,9 @@ signal building_repaired(building_id: StringName)
 # 世界复苏状态变化后广播；revived 表示首片土地是否复苏，root_cellar_revealed 表示根下入口是否显现。
 signal revival_state_changed(revived: bool, root_cellar_revealed: bool)
 
+# 世界树阶段变化后广播；stage_id 是新阶段稳定 ID，stage_index 和 display_name 用于 UI 或调试显示。
+signal world_tree_stage_changed(stage_id: StringName, stage_index: int, display_name: String)
+
 # 玩法反馈文本变化后广播；message 是可显示给 UI 或调试层的中文文本。
 signal feedback_message_changed(message: String)
 
@@ -41,6 +44,12 @@ func emit_building_repaired(building_id: StringName) -> void:
 # 形参 revived：首片土地是否复苏；root_cellar_revealed：根下入口是否显现。
 func emit_revival_state_changed(revived: bool, root_cellar_revealed: bool) -> void:
 	revival_state_changed.emit(revived, root_cellar_revealed)
+
+
+# 广播世界树阶段变化事件。
+# 形参 stage_id：新阶段 ID；stage_index：新阶段序号；display_name：新阶段显示名。
+func emit_world_tree_stage_changed(stage_id: StringName, stage_index: int, display_name: String) -> void:
+	world_tree_stage_changed.emit(stage_id, stage_index, display_name)
 
 
 # 广播反馈文本变化事件。

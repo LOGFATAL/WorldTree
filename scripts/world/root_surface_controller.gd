@@ -11,8 +11,11 @@ extends Node2D
 # 复苏状态节点路径；当前用于 HUD 复苏状态显示。
 @export var restoration_state_path := NodePath("RestorationState")
 
-# 规则状态提供器路径；当前用于 HUD 采集、净化和供水规则显示。
+# 规则状态提供器路径；当前用于 HUD 采集、净化、供水和世界树阶段规则显示。
 @export var rule_state_provider_path := NodePath("RuleStateProvider")
+
+# 世界树阶段状态节点路径；当前用于 HUD 阶段显示。
+@export var world_tree_stage_state_path := NodePath("WorldTreeStageState")
 
 # 交互提示 UI 路径；RootSurface 被挂在 Main/WorldRoot 下，因此默认向上找到 UiRoot。
 @export var interaction_prompt_path := NodePath("../../UiRoot/InteractionPrompt")
@@ -32,6 +35,9 @@ var _restoration_state: RestorationState = null
 # 已解析到的规则状态提供器；运行时由 rule_state_provider_path 查找得到。
 var _rule_state_provider: RuleStateProvider = null
 
+# 已解析到的世界树阶段状态节点。
+var _world_tree_stage_state: Node = null
+
 # 已解析到的交互提示 Label；运行时由 interaction_prompt_path 查找得到。
 var _interaction_prompt: Label = null
 
@@ -49,6 +55,7 @@ func _ready() -> void:
 	_connect_player_interactor()
 	_connect_water_loop_state()
 	_connect_restoration_state()
+	_connect_world_tree_stage_state()
 	_connect_feedback_service()
 	_push_initial_ui_state()
 
@@ -60,6 +67,7 @@ func _resolve_nodes() -> void:
 	_water_loop_state = get_node_or_null(water_loop_state_path)
 	_restoration_state = get_node_or_null(restoration_state_path) as RestorationState
 	_rule_state_provider = get_node_or_null(rule_state_provider_path) as RuleStateProvider
+	_world_tree_stage_state = get_node_or_null(world_tree_stage_state_path)
 	_interaction_prompt = get_node_or_null(interaction_prompt_path) as Label
 	_hud = get_node_or_null(hud_path) as Control
 	_feedback_service = get_node_or_null("/root/FeedbackService")
@@ -72,6 +80,8 @@ func _resolve_nodes() -> void:
 		push_warning("RootSurfaceController: restoration_state_path not found: %s" % restoration_state_path)
 	if _rule_state_provider == null:
 		push_warning("RootSurfaceController: rule_state_provider_path not found: %s" % rule_state_provider_path)
+	if _world_tree_stage_state == null:
+		push_warning("RootSurfaceController: world_tree_stage_state_path not found: %s" % world_tree_stage_state_path)
 	if _interaction_prompt == null:
 		push_warning("RootSurfaceController: interaction_prompt_path not found: %s" % interaction_prompt_path)
 	if _hud == null:
@@ -103,6 +113,14 @@ func _connect_restoration_state() -> void:
 	if _restoration_state == null:
 		return
 	_connect_signal_if_exists(_restoration_state, "revival_state_changed", "_on_revival_state_changed")
+
+
+# 连接世界树阶段状态信号到 HUD。
+# 形参：无。
+func _connect_world_tree_stage_state() -> void:
+	if _world_tree_stage_state == null:
+		return
+	_connect_signal_if_exists(_world_tree_stage_state, "world_tree_stage_changed", "_on_world_tree_stage_changed")
 
 
 # 连接全局反馈服务；拆出去的执行器会通过它推送反馈文本。
@@ -174,7 +192,7 @@ func _on_inventory_changed(day: int, polluted_water: int, clean_water: int, tree
 
 
 # 复苏状态变化时，刷新 HUD 的复苏状态文本。
-# 形参 revived：首片土地是否复苏；root_cellar_revealed：根下入口是否打开。
+# 形参 revived：首片土地是否复苏；root_cellar_revealed：根下入口是否显现。
 func _on_revival_state_changed(revived: bool, root_cellar_revealed: bool) -> void:
 	if _hud == null:
 		return
@@ -192,6 +210,12 @@ func _on_building_state_changed(purification_basin_repaired: bool) -> void:
 	_push_rule_state_to_hud()
 
 
+# 世界树阶段变化时，刷新 HUD 的阶段与规则显示。
+# 形参 _stage_id：新阶段 ID；_stage_index：新阶段序号；_display_name：新阶段显示名。
+func _on_world_tree_stage_changed(_stage_id: StringName, _stage_index: int, _display_name: String) -> void:
+	_push_rule_state_to_hud()
+
+
 # 水循环反馈文本变化时，刷新 HUD 的反馈行。
 # 形参 message：最新中文反馈文本。
 func _on_feedback_message_changed(message: String) -> void:
@@ -201,11 +225,14 @@ func _on_feedback_message_changed(message: String) -> void:
 		_hud.call("update_feedback_message", message)
 
 
-# 把当前采集、净化器、供水规则状态推给 HUD。
+# 把当前采集、净化器、供水规则和世界树阶段状态推给 HUD。
 # 形参：无。
 func _push_rule_state_to_hud() -> void:
 	if _hud == null or _rule_state_provider == null:
 		return
+
+	if _hud.has_method("update_world_tree_stage_state"):
+		_hud.call("update_world_tree_stage_state", _rule_state_provider.get_world_tree_stage_state())
 
 	if _hud.has_method("update_gathering_state"):
 		_hud.call("update_gathering_state", _rule_state_provider.get_gathering_state())

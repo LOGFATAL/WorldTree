@@ -1,10 +1,13 @@
 extends VBoxContainer
 class_name HudController
 
-# HUD 控制器：显示当前天数、核心水资源、生命芽、复苏状态、建筑状态、规则状态和最新反馈。
+# HUD 控制器：显示当前天数、核心水资源、生命芽、世界树阶段、复苏状态、建筑状态、规则状态和最新反馈。
 
 # 资源状态标签路径；默认指向本场景的 ResourceLabel。
 @export var resource_label_path: NodePath = NodePath("ResourceLabel")
+
+# 世界树阶段标签路径；默认指向本场景的 StageLabel。
+@export var stage_label_path: NodePath = NodePath("StageLabel")
 
 # 复苏状态标签路径；默认指向本场景的 RevivalLabel。
 @export var revival_label_path: NodePath = NodePath("RevivalLabel")
@@ -20,6 +23,9 @@ class_name HudController
 
 # 已解析到的资源状态标签。
 var _resource_label: Label = null
+
+# 已解析到的世界树阶段标签。
+var _stage_label: Label = null
 
 # 已解析到的复苏状态标签。
 var _revival_label: Label = null
@@ -47,12 +53,14 @@ var _world_tree_feed_state: Dictionary = {}
 # 形参：无。
 func _ready() -> void:
 	_resource_label = get_node_or_null(resource_label_path) as Label
+	_stage_label = get_node_or_null(stage_label_path) as Label
 	_revival_label = get_node_or_null(revival_label_path) as Label
 	_building_label = get_node_or_null(building_label_path) as Label
 	_rule_label = get_node_or_null(rule_label_path) as Label
 	_feedback_label = get_node_or_null(feedback_label_path) as Label
 
 	update_inventory(1, 0, 0, 0, 0)
+	update_world_tree_stage_state({})
 	update_revival_state(false, false)
 	update_building_state(false)
 	_update_rule_label()
@@ -72,6 +80,36 @@ func update_inventory(day: int, polluted_water: int, clean_water: int, tree_wate
 		life_sprouts,
 	]
 
+
+
+# 更新世界树阶段显示。
+# 形参 world_tree_stage_state：由 RuleStateProvider.get_world_tree_stage_state() 提供的阶段快照。
+func update_world_tree_stage_state(world_tree_stage_state: Dictionary) -> void:
+	if _stage_label == null:
+		return
+
+	var current_stage: Dictionary = _get_dictionary(world_tree_stage_state, "current_stage")
+	if current_stage.is_empty():
+		_stage_label.text = "世界树阶段：未配置"
+		return
+
+	var stage_index: int = int(current_stage.get("stage_index", 1))
+	var stage_name: String = str(current_stage.get("display_name", "未知阶段"))
+	var has_next_stage: bool = bool(world_tree_stage_state.get("has_next_stage", false))
+	if not has_next_stage:
+		_stage_label.text = "世界树阶段：%d级 %s  |  当前切片最高阶段" % [stage_index, stage_name]
+		return
+
+	var next_stage: Dictionary = _get_dictionary(world_tree_stage_state, "next_stage")
+	var next_name: String = str(next_stage.get("display_name", "下一阶段"))
+	var costs: Array = RuleTextFormatter.get_stack_array(next_stage, "advance_costs")
+	var costs_text: String = RuleTextFormatter.format_stack_array(costs)
+	_stage_label.text = "世界树阶段：%d级 %s  |  下一阶段：%s（需要：%s）" % [
+		stage_index,
+		stage_name,
+		next_name,
+		costs_text,
+	]
 
 # 更新复苏和根下入口状态显示。
 # 形参 revived：首片土地是否复苏；root_cellar_revealed：根下入口是否打开。
@@ -131,6 +169,15 @@ func update_feedback_message(message: String) -> void:
 		return
 	_feedback_label.text = message
 
+
+
+# 从字典中安全读取子字典。
+# 形参 source：来源字典；key：要读取的字段名。
+func _get_dictionary(source: Dictionary, key: String) -> Dictionary:
+	var raw_value: Variant = source.get(key, {})
+	if raw_value is Dictionary:
+		return raw_value as Dictionary
+	return {}
 
 # 刷新当前规则标签，把采集、净化和供水的配置拼成一行。
 # 形参：无。

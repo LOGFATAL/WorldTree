@@ -415,7 +415,7 @@ func _get_fallback_action_id_for_interaction(interaction_id: StringName) -> Stri
 		GameIds.INTERACTION_SIMPLE_PURIFIER:
 			return InteractionRouter.ACTION_USE_SIMPLE_PURIFIER
 		GameIds.INTERACTION_WORLD_TREE_FEED_POINT:
-			return InteractionRouter.ACTION_FEED_WORLD_TREE
+			return InteractionRouter.ACTION_INTERACT_WORLD_TREE
 		GameIds.INTERACTION_TREEHOUSE_BED:
 			return InteractionRouter.ACTION_SLEEP_AND_RESOLVE_NIGHT
 		GameIds.INTERACTION_PURIFICATION_BASIN_RUIN:

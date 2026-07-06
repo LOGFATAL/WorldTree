@@ -16,7 +16,7 @@ action_id = &"use_simple_purifier"
 [sub_resource type="Resource" id="InteractionRouteDef_world_tree_feed"]
 script = ExtResource("2_route")
 interaction_id = &"world_tree_feed_point"
-action_id = &"feed_world_tree"
+action_id = &"interact_world_tree"
 
 [sub_resource type="Resource" id="InteractionRouteDef_treehouse_bed"]
 script = ExtResource("2_route")

@@ -5,5 +5,5 @@
 [resource]
 script = ExtResource("1_interaction_def")
 interaction_id = &"world_tree_feed_point"
-display_name = "世界树供水点"
-prompt_text = "按 E / Space 交付淡水"
+display_name = "世界树根心"
+prompt_text = "按 E / Space 供水 / 推进世界树"

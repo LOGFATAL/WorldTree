@@ -28,6 +28,12 @@ const WORLD_TREE_FEED_DEF_PATHS: Array[String] = [
 	"res://data/definitions/world_tree/root_surface_feed.tres",
 ]
 
+# 世界树阶段定义路径。
+const WORLD_TREE_STAGE_DEF_PATHS: Array[String] = [
+	"res://data/definitions/world_tree/root_surface_stage_01_dormant.tres",
+	"res://data/definitions/world_tree/root_surface_stage_02_awakened.tres",
+]
+
 # 采集规则定义路径。
 const GATHERING_RULE_DEF_PATHS: Array[String] = [
 	"res://data/definitions/gathering/polluted_pool_basic.tres",
@@ -57,6 +63,7 @@ const KNOWN_INTERACTION_ACTION_IDS: Array[StringName] = [
 	&"collect_polluted_pool",
 	&"use_simple_purifier",
 	&"feed_world_tree",
+	&"interact_world_tree",
 	&"sleep_and_resolve_night",
 	&"repair_purification_basin",
 ]
@@ -72,6 +79,9 @@ var _purifier_defs: Dictionary = {}
 
 # 已加载世界树供水定义表；键是 feed_id。
 var _world_tree_feed_defs: Dictionary = {}
+
+# 已加载世界树阶段定义表；键是 stage_id。
+var _world_tree_stage_defs: Dictionary = {}
 
 # 已加载采集规则定义表；键是 gather_id。
 var _gathering_rule_defs: Dictionary = {}
@@ -99,6 +109,7 @@ func reload_definitions() -> void:
 	_building_defs.clear()
 	_purifier_defs.clear()
 	_world_tree_feed_defs.clear()
+	_world_tree_stage_defs.clear()
 	_gathering_rule_defs.clear()
 	_restoration_rule_defs.clear()
 	_interaction_defs.clear()
@@ -107,6 +118,7 @@ func reload_definitions() -> void:
 	_load_building_defs()
 	_load_purifier_defs()
 	_load_world_tree_feed_defs()
+	_load_world_tree_stage_defs()
 	_load_gathering_rule_defs()
 	_load_restoration_rule_defs()
 	_load_interaction_defs()
@@ -122,6 +134,7 @@ func validate_definitions() -> Dictionary:
 	var interaction_ids: Dictionary = _validate_interaction_defs(errors, warnings)
 	_validate_gathering_rule_defs(resource_ids, errors, warnings)
 	_validate_world_tree_feed_defs(resource_ids, errors, warnings)
+	_validate_world_tree_stage_defs(resource_ids, errors, warnings)
 	_validate_restoration_rule_defs(resource_ids, errors, warnings)
 	_validate_building_defs(resource_ids, errors, warnings)
 	_validate_purifier_defs(resource_ids, errors, warnings)
@@ -156,6 +169,12 @@ func get_purifier_def(purifier_id: StringName) -> PurifierDef:
 # 形参 feed_id：供水规则稳定 ID。
 func get_world_tree_feed_def(feed_id: StringName) -> WorldTreeFeedDef:
 	return _world_tree_feed_defs.get(feed_id, null) as WorldTreeFeedDef
+
+
+# 查询世界树阶段定义。
+# 形参 stage_id：世界树阶段稳定 ID。
+func get_world_tree_stage_def(stage_id: StringName) -> Resource:
+	return _world_tree_stage_defs.get(stage_id, null) as Resource
 
 
 # 查询采集规则定义。
@@ -227,6 +246,17 @@ func _load_world_tree_feed_defs() -> void:
 			push_warning("DefinitionDb: missing WorldTreeFeedDef: %s" % path)
 			continue
 		_world_tree_feed_defs[feed_def.feed_id] = feed_def
+
+
+# 加载世界树阶段定义。
+# 形参：无。
+func _load_world_tree_stage_defs() -> void:
+	for path in WORLD_TREE_STAGE_DEF_PATHS:
+		var stage_def: Resource = load(path) as Resource
+		if stage_def == null:
+			push_warning("DefinitionDb: missing WorldTreeStageDef: %s" % path)
+			continue
+		_world_tree_stage_defs[StringName(str(stage_def.get("stage_id")))] = stage_def
 
 
 # 加载采集规则定义。
@@ -322,6 +352,40 @@ func _validate_world_tree_feed_defs(resource_ids: Dictionary, errors: Array[Stri
 		_validate_stack_array(feed_def.inputs, "%s.inputs" % path, resource_ids, errors)
 		_validate_stack_array(feed_def.outputs, "%s.outputs" % path, resource_ids, errors)
 
+
+# 校验世界树阶段定义。
+# 形参 resource_ids：已知资源 ID 表；errors：错误列表；warnings：警告列表。
+func _validate_world_tree_stage_defs(resource_ids: Dictionary, errors: Array[String], warnings: Array[String]) -> void:
+	var ids: Dictionary = {}
+	var stage_defs: Array[Resource] = []
+	for path in WORLD_TREE_STAGE_DEF_PATHS:
+		var stage_def: Resource = _load_validation_resource(path, "WorldTreeStageDef") as Resource
+		if stage_def == null:
+			errors.append("缺少或类型错误的世界树阶段：%s" % path)
+			continue
+		var stage_id: StringName = StringName(str(stage_def.get("stage_id")))
+		_validate_unique_id(stage_id, path, "stage_id", ids, errors)
+		if int(stage_def.get("stage_index")) < 1:
+			errors.append("世界树阶段序号不能小于 1：%s" % path)
+		if str(stage_def.get("display_name")).strip_edges() == "":
+			warnings.append("世界树阶段显示名为空：%s" % path)
+
+		var cost_stacks: Array[Resource] = []
+		var raw_costs: Variant = stage_def.get("advance_costs")
+		if raw_costs is Array:
+			for raw_cost in raw_costs:
+				var cost_resource: Resource = raw_cost as Resource
+				if cost_resource != null:
+					cost_stacks.append(cost_resource)
+		else:
+			errors.append("世界树阶段 advance_costs 不是数组：%s" % path)
+		_validate_stack_array(cost_stacks, "%s.advance_costs" % path, resource_ids, errors)
+		stage_defs.append(stage_def)
+
+	for stage_def in stage_defs:
+		var next_stage_id: StringName = StringName(str(stage_def.get("next_stage_id")))
+		if String(next_stage_id) != "" and not ids.has(next_stage_id):
+			errors.append("世界树阶段引用了未知下一阶段：%s -> %s" % [StringName(str(stage_def.get("stage_id"))), next_stage_id])
 
 # 校验复苏规则定义。
 # 形参 resource_ids：已知资源 ID 表；errors：错误列表；warnings：警告列表。
@@ -474,6 +538,7 @@ func _validate_definition_path_lists(errors: Array[String]) -> void:
 	_validate_path_list(BUILDING_DEF_PATHS, "建筑定义", errors)
 	_validate_path_list(PURIFIER_DEF_PATHS, "净化器定义", errors)
 	_validate_path_list(WORLD_TREE_FEED_DEF_PATHS, "世界树供水定义", errors)
+	_validate_path_list(WORLD_TREE_STAGE_DEF_PATHS, "世界树阶段定义", errors)
 	_validate_path_list(GATHERING_RULE_DEF_PATHS, "采集规则定义", errors)
 	_validate_path_list(RESTORATION_RULE_DEF_PATHS, "复苏规则定义", errors)
 	_validate_path_list(INTERACTION_DEF_PATHS, "交互定义", errors)

@@ -1,7 +1,7 @@
 extends Node
 class_name RuleStateProvider
 
-# 规则状态提供器：专门给 HUD 提供采集、净化器和世界树供水的显示快照。
+# 规则状态提供器：专门给 HUD 提供采集、净化器、世界树供水和世界树阶段的显示快照。
 # 执行器负责执行玩法，本节点只负责读取静态定义和运行时等级。
 
 # 是否优先使用全局资源服务来解析资源显示名。
@@ -22,11 +22,17 @@ class_name RuleStateProvider
 # 世界树供水规则 ID。
 @export var world_tree_feed_id: StringName = GameIds.WORLD_TREE_FEED_ROOT_SURFACE_BASIC
 
+# 世界树阶段状态节点路径。
+@export var world_tree_stage_state_path: NodePath = NodePath("../WorldTreeStageState")
+
 # 已解析到的资源银行。
 var _resource_bank: ResourceBank = null
 
 # 已解析到的净化器运行时状态。
 var _purifier_runtime_state: PurifierRuntimeState = null
+
+# 已解析到的世界树阶段状态。
+var _world_tree_stage_state: Node = null
 
 
 # 场景就绪后解析依赖。
@@ -34,6 +40,7 @@ var _purifier_runtime_state: PurifierRuntimeState = null
 func _ready() -> void:
 	_resolve_resource_bank()
 	_resolve_purifier_runtime_state()
+	_resolve_world_tree_stage_state()
 
 
 # 返回当前采集规则快照。
@@ -114,6 +121,28 @@ func get_world_tree_feed_state() -> Dictionary:
 	}
 
 
+
+# 返回当前世界树阶段状态快照。
+# 形参：无。
+func get_world_tree_stage_state() -> Dictionary:
+	if _world_tree_stage_state == null:
+		_resolve_world_tree_stage_state()
+
+	var current_stage_def: Resource = null
+	var next_stage_def: Resource = null
+	if _world_tree_stage_state != null and _world_tree_stage_state.has_method("get_current_stage_def"):
+		var raw_current_stage: Variant = _world_tree_stage_state.call("get_current_stage_def")
+		current_stage_def = raw_current_stage as Resource
+	if _world_tree_stage_state != null and _world_tree_stage_state.has_method("get_next_stage_def"):
+		var raw_next_stage: Variant = _world_tree_stage_state.call("get_next_stage_def")
+		next_stage_def = raw_next_stage as Resource
+
+	return {
+		"current_stage": _stage_def_to_dictionary(current_stage_def),
+		"next_stage": _stage_def_to_dictionary(next_stage_def),
+		"has_next_stage": next_stage_def != null,
+	}
+
 # 解析资源银行。
 # 形参：无。
 func _resolve_resource_bank() -> void:
@@ -129,6 +158,12 @@ func _resolve_resource_bank() -> void:
 func _resolve_purifier_runtime_state() -> void:
 	_purifier_runtime_state = get_node_or_null(purifier_runtime_state_path) as PurifierRuntimeState
 
+
+
+# 解析世界树阶段状态。
+# 形参：无。
+func _resolve_world_tree_stage_state() -> void:
+	_world_tree_stage_state = get_node_or_null(world_tree_stage_state_path)
 
 # 返回采集规则 ID。
 # 形参：无。
@@ -202,6 +237,98 @@ func _get_world_tree_feed_def() -> WorldTreeFeedDef:
 func _get_definition_db() -> Node:
 	return get_node_or_null("/root/DefinitionDb")
 
+
+
+# 把世界树阶段定义转换成 HUD 可读字典。
+# 形参 stage_def：世界树阶段定义，可为空。
+func _stage_def_to_dictionary(stage_def: Resource) -> Dictionary:
+	if stage_def == null:
+		return {}
+
+	var cost_stacks: Array[ResourceStackDef] = _get_stage_advance_cost_stacks(stage_def)
+	return {
+		"stage_id": StringName(str(stage_def.get("stage_id"))),
+		"stage_index": _get_stage_index(stage_def),
+		"display_name": str(stage_def.get("display_name")),
+		"description": str(stage_def.get("description")),
+		"next_stage_id": StringName(str(stage_def.get("next_stage_id"))),
+		"advance_costs": ResourceTransactionHelper.resource_stacks_to_dictionaries(cost_stacks, _resource_bank, _get_definition_db()),
+		"requires_first_revival": bool(stage_def.get("requires_first_revival")),
+		"unlock_labels": _get_stage_unlock_labels(stage_def),
+		"unlock_text": _get_stage_unlock_text(stage_def),
+	}
+
+
+# 返回世界树阶段的安全序号。
+# 形参 stage_def：世界树阶段定义。
+func _get_stage_index(stage_def: Resource) -> int:
+	if stage_def == null:
+		return 1
+	if stage_def.has_method("get_safe_stage_index"):
+		var raw_stage_index: Variant = stage_def.call("get_safe_stage_index")
+		return int(raw_stage_index)
+	var stage_index: int = int(stage_def.get("stage_index"))
+	if stage_index < 1:
+		return 1
+	return stage_index
+
+
+# 返回世界树阶段升级消耗数组。
+# 形参 stage_def：世界树阶段定义。
+func _get_stage_advance_cost_stacks(stage_def: Resource) -> Array[ResourceStackDef]:
+	if stage_def == null:
+		return []
+	if stage_def.has_method("get_advance_cost_stacks"):
+		var raw_costs_from_method: Variant = stage_def.call("get_advance_cost_stacks")
+		return _collect_resource_stack_defs(raw_costs_from_method)
+	return _collect_resource_stack_defs(stage_def.get("advance_costs"))
+
+
+# 从 Variant 转成有效资源堆叠数组。
+# 形参 raw_stacks：配置或方法返回的原始数组。
+func _collect_resource_stack_defs(raw_stacks: Variant) -> Array[ResourceStackDef]:
+	var valid_stacks: Array[ResourceStackDef] = []
+	if not raw_stacks is Array:
+		return valid_stacks
+	for raw_stack in raw_stacks:
+		var stack_def: ResourceStackDef = raw_stack as ResourceStackDef
+		if stack_def == null:
+			continue
+		if not stack_def.is_valid_stack():
+			continue
+		valid_stacks.append(stack_def)
+	return valid_stacks
+
+
+# 返回世界树阶段解锁标签数组。
+# 形参 stage_def：世界树阶段定义。
+func _get_stage_unlock_labels(stage_def: Resource) -> Array[String]:
+	var labels: Array[String] = []
+	if stage_def == null:
+		return labels
+	var raw_labels: Variant = stage_def.get("unlock_labels")
+	if raw_labels is PackedStringArray:
+		var packed_labels: PackedStringArray = raw_labels as PackedStringArray
+		for label in packed_labels:
+			labels.append(label)
+	return labels
+
+
+# 返回世界树阶段解锁说明文本。
+# 形参 stage_def：世界树阶段定义。
+func _get_stage_unlock_text(stage_def: Resource) -> String:
+	if stage_def == null:
+		return "暂无新的解锁项。"
+	if stage_def.has_method("get_unlock_text"):
+		var raw_text: Variant = stage_def.call("get_unlock_text")
+		return str(raw_text)
+	var labels: Array[String] = _get_stage_unlock_labels(stage_def)
+	if labels.is_empty():
+		return "暂无新的解锁项。"
+	var packed_labels_for_join: PackedStringArray = PackedStringArray()
+	for label in labels:
+		packed_labels_for_join.append(label)
+	return "解锁：" + "、".join(packed_labels_for_join)
 
 # 把特殊效果数组转换成字典数组。
 # 形参 effects：需要转换的特殊效果数组。

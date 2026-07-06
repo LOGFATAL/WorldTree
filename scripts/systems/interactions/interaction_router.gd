@@ -10,8 +10,11 @@ const ACTION_COLLECT_POLLUTED_POOL: StringName = &"collect_polluted_pool"
 # 使用简易净化器动作。
 const ACTION_USE_SIMPLE_PURIFIER: StringName = &"use_simple_purifier"
 
-# 世界树供水动作。
+# 世界树供水动作；保留给低层供水执行器和旧场景兼容。
 const ACTION_FEED_WORLD_TREE: StringName = &"feed_world_tree"
+
+# 世界树综合交互动作；正式场景中会先尝试推进阶段，不满足时再供水。
+const ACTION_INTERACT_WORLD_TREE: StringName = &"interact_world_tree"
 
 # 睡觉并结算夜晚动作。
 const ACTION_SLEEP_AND_RESOLVE_NIGHT: StringName = &"sleep_and_resolve_night"
@@ -35,7 +38,7 @@ const ACTION_REPAIR_PURIFICATION_BASIN: StringName = &"repair_purification_basin
 @export var route_action_ids: Array[StringName] = [
 	ACTION_COLLECT_POLLUTED_POOL,
 	ACTION_USE_SIMPLE_PURIFIER,
-	ACTION_FEED_WORLD_TREE,
+	ACTION_INTERACT_WORLD_TREE,
 	ACTION_SLEEP_AND_RESOLVE_NIGHT,
 	ACTION_REPAIR_PURIFICATION_BASIN,
 ]

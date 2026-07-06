@@ -22,7 +22,7 @@ const INTERACTION_POLLUTED_POOL: StringName = &"polluted_pool_01"
 # 简易净化器交互 ID。
 const INTERACTION_SIMPLE_PURIFIER: StringName = &"simple_purifier"
 
-# 世界树供水点交互 ID。
+# 世界树供水 / 成长交互点 ID。
 const INTERACTION_WORLD_TREE_FEED_POINT: StringName = &"world_tree_feed_point"
 
 # 树屋床交互 ID。
@@ -42,3 +42,9 @@ const WORLD_TREE_FEED_ROOT_SURFACE_BASIC: StringName = &"root_surface_basic_feed
 
 # 根部地表首次复苏规则 ID。
 const RESTORATION_RULE_ROOT_SURFACE_FIRST_REVIVAL: StringName = &"root_surface_first_revival"
+
+# 根部地表世界树 1 阶段：根须沉睡。
+const WORLD_TREE_STAGE_ROOT_DORMANT: StringName = &"root_surface_stage_01_dormant"
+
+# 根部地表世界树 2 阶段：根须苏醒。
+const WORLD_TREE_STAGE_ROOT_AWAKENED: StringName = &"root_surface_stage_02_awakened"

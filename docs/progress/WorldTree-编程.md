@@ -1514,3 +1514,34 @@ HUD 当前显示：
 - 修改首次复苏奖励时，优先改 `root_surface_first_revival.tres` 的 `rewards`。
 - 修改首次复苏反馈时，优先改同一个 `.tres` 的反馈文本字段。
 - `WaterLoopState` 和 `DefinitionDb` 对复苏规则使用 `Resource` 弱类型读取，用来避开 Godot 首次扫描新 `class_name` 前 Autoload 找不到类型的问题。
+
+## 2026-07-06 PROD-GAME-02 世界树阶段系统第一版
+
+用户要求把 `PROD-GAME-02` 做掉。
+
+本次完成：
+
+- 新增 `scripts/definitions/world_tree_stage_def.gd`，定义世界树阶段 Resource。
+- 新增 `data/definitions/world_tree/root_surface_stage_01_dormant.tres` 和 `root_surface_stage_02_awakened.tres`，当前正式切片至少有 2 个阶段。
+- 新增 `scripts/systems/world_tree/world_tree_stage_state.gd`，保存当前世界树阶段并广播阶段变化。
+- 新增 `scripts/systems/world_tree/world_tree_action_executor.gd`，世界树交互点现在先尝试推进阶段，条件不足时回退为供水。
+- `DefinitionDb` 新增世界树阶段路径、加载、查询和校验。
+- `root_surface_formal.tscn` 和保留验证用的 `root_surface.tscn` 接入 `WorldTreeStageState` 与 `WorldTreeActionExecutor`。
+- HUD 新增世界树阶段显示，`RuleStateProvider` 负责提供当前阶段与下一阶段消耗快照。
+- 新增 `docs/tech/世界树阶段系统第一版.md`，同步更新需求池、架构文档和文档入口。
+
+当前规则：
+
+- 1 阶段：`root_surface_stage_01_dormant`，根须沉睡，起始阶段。
+- 2 阶段：`root_surface_stage_02_awakened`，根须苏醒，要求首次复苏并消耗淡水 x2。
+
+验证记录：
+
+- Godot 4.7 无头模式加载 `res://scenes/app/boot.tscn` 通过，退出码 `0`。
+- 输出中仅保留既有 `.tres` UID fallback warning，未出现本轮新增解析错误。
+
+补充验证：
+- `tools/debug/run_headless_smoke_check.ps1` 使用 Godot 4.7 console 版通过，退出码 `0`。
+- Godot 4.7 无头模式加载 `res://scenes/world/root_surface/root_surface_formal.tscn` 通过，退出码 `0`。
+- Godot 4.7 无头模式加载 `res://scenes/world/root_surface/root_surface.tscn` 通过，退出码 `0`。
+- 单独加载地图场景时出现的 HUD / 交互提示路径 warning 属于预期情况；从 `main.tscn` 进入时这些 UI 节点由主场景提供。

@@ -6,7 +6,7 @@
 offset_left = 16.0
 offset_top = 16.0
 offset_right = 1248.0
-offset_bottom = 250.0
+offset_bottom = 280.0
 theme_override_constants/separation = 8
 script = ExtResource("1_hud")
 
@@ -14,6 +14,11 @@ script = ExtResource("1_hud")
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "第 1 天  污水：0  淡水：0  世界树储水：0  生命芽：0"
+
+[node name="StageLabel" type="Label" parent="."]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "世界树阶段：未配置"
 
 [node name="RevivalLabel" type="Label" parent="."]
 layout_mode = 2
