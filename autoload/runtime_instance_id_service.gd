@@ -1,5 +1,4 @@
 extends Node
-class_name RuntimeInstanceIdService
 
 # 运行时实例 ID 服务：按对象类型自增生成稳定实例 ID。
 # 示例：simple_purifier -> simple_purifier_0001、simple_purifier_0002。

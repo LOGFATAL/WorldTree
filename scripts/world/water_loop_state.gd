@@ -19,6 +19,9 @@ signal feedback_message_changed(message: String)
 # 交互点父节点路径；本节点挂在 RootSurface 下，因此默认指向 WorldObjects。
 @export var interactions_root_path: NodePath = NodePath("../WorldObjects")
 
+# 是否使用 InteractionRegistryService 接收运行时新注册的交互物。
+@export var use_interaction_registry: bool = true
+
 # 交互行为路由节点路径；它把 interaction_id 翻译为 action_id。
 @export var interaction_router_path: NodePath = NodePath("../InteractionRouter")
 
@@ -49,11 +52,14 @@ var _interaction_router: InteractionRouter = null
 # 已解析到的交互动作分发器。
 var _interaction_action_dispatcher: InteractionActionDispatcher = null
 
+# 已解析到的交互注册服务。
+var _interaction_registry: Node = null
+
 # 已解析到的全局或局部资源银行节点。
 var _resource_bank: ResourceBank = null
 
 # 已解析到的全局时间服务节点。
-var _game_clock: GameClockService = null
+var _game_clock: Node = null
 
 # 已解析到的建筑状态节点。
 var _building_state: BuildingState = null
@@ -62,7 +68,7 @@ var _building_state: BuildingState = null
 var _restoration_state: RestorationState = null
 
 
-# 场景就绪后解析依赖、扫描交互点，并推送初始状态。
+# 场景就绪后解析依赖、接入交互注册服务、扫描交互点，并推送初始状态。
 # 形参：无。
 func _ready() -> void:
 	_resolve_interaction_router()
@@ -71,6 +77,7 @@ func _ready() -> void:
 	_resolve_building_state()
 	_resolve_restoration_state()
 	_resolve_interaction_action_dispatcher()
+	_resolve_interaction_registry()
 	_connect_interactables()
 	_emit_inventory_changed()
 	_emit_revival_state_changed()
@@ -169,12 +176,38 @@ func _resolve_interaction_action_dispatcher() -> void:
 	_interaction_action_dispatcher.register_executor(self)
 
 
+# 解析交互注册服务，并接入已经注册或之后动态注册的交互物。
+# 形参：无。
+func _resolve_interaction_registry() -> void:
+	_interaction_registry = null
+	if not use_interaction_registry:
+		return
+	_interaction_registry = get_node_or_null("/root/InteractionRegistryService")
+	if _interaction_registry == null:
+		return
+
+	var registered_callable: Callable = Callable(self, "_on_interactable_registered")
+	if _interaction_registry.has_signal("interactable_registered") and not _interaction_registry.is_connected("interactable_registered", registered_callable):
+		_interaction_registry.connect("interactable_registered", registered_callable)
+
+	var unregistered_callable: Callable = Callable(self, "_on_interactable_unregistered")
+	if _interaction_registry.has_signal("interactable_unregistered") and not _interaction_registry.is_connected("interactable_unregistered", unregistered_callable):
+		_interaction_registry.connect("interactable_unregistered", unregistered_callable)
+
+	if _interaction_registry.has_method("get_registered_interactables"):
+		var raw_interactables: Variant = _interaction_registry.call("get_registered_interactables")
+		if raw_interactables is Array:
+			for raw_interactable in raw_interactables:
+				var interactable: Node = raw_interactable as Node
+				_connect_interactable(interactable)
+
+
 # 解析全局时间服务，并同步当前天数。
 # 形参：无。
 func _resolve_game_clock() -> void:
 	_game_clock = null
 	if use_global_game_clock:
-		_game_clock = get_node_or_null("/root/GameClockService") as GameClockService
+		_game_clock = get_node_or_null("/root/GameClockService")
 
 	if _game_clock == null:
 		return
@@ -230,7 +263,7 @@ func _resolve_restoration_state() -> void:
 		_restoration_state.connect("revival_state_changed", callable)
 
 
-# 扫描场景中的交互点，并连接交互信号。
+# 扫描场景中的交互点，并连接交互信号；这是交互注册服务之外的兜底机制。
 # 形参：无。
 func _connect_interactables() -> void:
 	var interactions_root: Node = get_node_or_null(interactions_root_path)
@@ -238,13 +271,24 @@ func _connect_interactables() -> void:
 		push_warning("WaterLoopState: interactions_root_path not found: %s" % interactions_root_path)
 		return
 
-	for child in interactions_root.get_children():
-		_connect_interactable(child)
+	_connect_interactable_tree(interactions_root)
+
+
+# 递归扫描一个节点及其子节点里的交互物。
+# 形参 node：要扫描的节点。
+func _connect_interactable_tree(node: Node) -> void:
+	if node == null:
+		return
+	_connect_interactable(node)
+	for child in node.get_children():
+		_connect_interactable_tree(child)
 
 
 # 将一个交互点接入水循环状态机。
 # 形参 node：候选交互节点，通常是 InteractionArea 实例。
 func _connect_interactable(node: Node) -> void:
+	if node == null:
+		return
 	if node.has_signal("interacted_with_context"):
 		var context_callable: Callable = Callable(self, "_on_interaction_context_created")
 		if not node.is_connected("interacted_with_context", context_callable):
@@ -263,6 +307,36 @@ func _connect_interactable(node: Node) -> void:
 	var callable: Callable = Callable(self, "_on_interacted")
 	if not node.is_connected("interacted", callable):
 		node.connect("interacted", callable)
+
+
+# 将一个交互点从水循环状态机断开。
+# 形参 node：即将注销或离开场景树的交互节点。
+func _disconnect_interactable(node: Node) -> void:
+	if node == null:
+		return
+	var context_callable: Callable = Callable(self, "_on_interaction_context_created")
+	if node.has_signal("interacted_with_context") and node.is_connected("interacted_with_context", context_callable):
+		node.disconnect("interacted_with_context", context_callable)
+
+	var instance_callable: Callable = Callable(self, "_on_interacted_with_instance")
+	if node.has_signal("interacted_with_instance") and node.is_connected("interacted_with_instance", instance_callable):
+		node.disconnect("interacted_with_instance", instance_callable)
+
+	var callable: Callable = Callable(self, "_on_interacted")
+	if node.has_signal("interacted") and node.is_connected("interacted", callable):
+		node.disconnect("interacted", callable)
+
+
+# 交互物主动注册时，立即连接它的交互信号。
+# 形参 interactable：刚注册到 InteractionRegistryService 的交互节点。
+func _on_interactable_registered(interactable: Node) -> void:
+	_connect_interactable(interactable)
+
+
+# 交互物注销时，断开它的交互信号。
+# 形参 interactable：刚从 InteractionRegistryService 注销的交互节点。
+func _on_interactable_unregistered(interactable: Node) -> void:
+	_disconnect_interactable(interactable)
 
 
 # 根据交互上下文补齐 action_id，再交给正式 action 执行入口处理。
@@ -311,7 +385,7 @@ func _get_action_id_for_interaction(interaction_id: StringName) -> StringName:
 	return _get_fallback_action_id_for_interaction(interaction_id)
 
 
-# 返回保底动作 ID，避免路由节点缺失时整个 MVP 闭环失效。
+# 返回保底动作 ID，避免路由节点缺失时整个闭环失效。
 # 形参 interaction_id：InteractionArea 发出的行为类型 ID。
 func _get_fallback_action_id_for_interaction(interaction_id: StringName) -> StringName:
 	match interaction_id:

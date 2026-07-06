@@ -1,5 +1,4 @@
 extends Node
-class_name GameClockService
 
 # 游戏时间服务：当前只管理“第几天”，先不做时分秒、昼夜段、天气或夜晚结算。
 # 未来睡觉、天气、NPC 作息、作物和结算系统都应以它作为日期来源。

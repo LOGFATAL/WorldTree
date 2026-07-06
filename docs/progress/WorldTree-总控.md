@@ -1,4 +1,4 @@
-﻿# WorldTree 总控进度
+# WorldTree 总控进度
 
 最后更新：2026-07-04
 
@@ -96,7 +96,7 @@
 
 - `docs/tech/`：技术文档中文命名。
 - `docs/art_direction/`：美术方向与资产接入文档中文命名。
-- `docs/requirements/`：MVP 需求池中文命名。
+- `docs/requirements/`：正式生产需求池中文命名。
 
 未处理范围：
 

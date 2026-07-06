@@ -1,4 +1,4 @@
-﻿# WorldTree-编程 进度文档
+# WorldTree-编程 进度文档
 
 线程名：WorldTree-编程  
 角色：Godot 4.6 游戏工程师 / GDScript 架构师 / 工具与资源管线工程师  
@@ -1364,3 +1364,63 @@ HUD 当前显示：
 - 发现 `scenes/world/root_surface/root_surface_mvp.tscn` 仍作为旧副本存在，且内容落后于当前 `root_surface.tscn`。
 - 当前工程没有任何运行时代码或场景引用该旧副本。
 - 为避免第一次提交中出现两个根地表主场景，已移动到 `archive/obsolete_scenes/2026-07-05/root_surface_mvp.tscn` 作为历史备份。
+## 2026-07-05 需求文档转为正式生产视角
+
+用户指出上一版需求文档仍以 MVP 为出发点，不符合当前已经进入正式生产的判断。
+
+本次调整：
+
+- 将 `docs/requirements/WorldTree_MVP需求池.md` 改名为 `docs/requirements/WorldTree_正式生产需求池.md`。
+- 文档定位从“继续补 MVP”改为“第一正式生产切片需求池”。
+- 当前原型闭环被记录为“已验证基线”，不再作为后续目标本身。
+- 新需求编号改为 `PROD-*` 系列，例如 `PROD-SLICE-01`、`PROD-MAP-01`、`PROD-SAVE-01`。
+- 文档明确当前最推荐下一步是先定义第一正式生产切片，再建立正式地图入口和验证脚本。
+
+本轮只改文档，不改 Godot 玩法代码，因此不需要 Godot 启动验证。
+## 2026-07-05 正式生产 P0 工程项：验证脚本、文档索引、交互注册
+
+用户要求保留原 `REQ-CORE` 中值得做的部分，并明确跳过数据定义校验升级。本轮完成除 `PROD-CHECK-02` 以外的四项：
+
+1. `PROD-CHECK-01 一键启动验证脚本`
+   - 新增 `tools/debug/run_headless_smoke_check.ps1`。
+   - 脚本使用 Godot 4.7 无头模式加载 `res://scenes/app/boot.tscn`。
+
+2. `PROD-DOC-01 正式生产文档索引`
+   - 新增 `docs/README.md`。
+   - 列出需求、技术、资产、进度文档入口。
+
+3. `PROD-INTERACT-01 运行时实例 ID 接入交互物`
+   - `InteractionArea` 新增实例 ID 来源模式：节点名兜底 / 自动分配。
+   - 动态对象可启用自动分配并调用 `RuntimeInstanceIdService.allocate_instance_id()`。
+   - 显式实例 ID 会调用 `reserve_instance_id()`，避免后续编号冲突。
+
+4. `PROD-INTERACT-02 交互注册流程整理`
+   - 新增 `autoload/interaction_registry_service.gd`。
+   - `InteractionArea` 进入场景树时主动注册，离开场景树时注销。
+   - `WaterLoopState` 监听注册服务，动态连接交互物，同时保留场景扫描作为兜底。
+
+额外整理：
+
+- `project.godot` 项目名从 `World Tree MVP` 调整为 `World Tree`。
+- `docs/requirements/WorldTree_正式生产需求池.md` 补入 `PROD-INTERACT-01/02`。
+- `docs/tech/当前运行时架构.md` 和 `docs/tech/启动链说明.md` 同步记录 `InteractionRegistryService`。
+
+本轮明确未做：
+
+- `PROD-CHECK-02 数据定义校验升级`。
+## 2026-07-06 Godot 4.7 Autoload 同名 class_name 修复
+
+用户在 Godot 编辑器中看到解析错误：`Class "EventBus" hides an autoload singleton`。
+
+原因：Godot 4.7 会把 Autoload 单例名和 GDScript `class_name` 都注册到全局命名空间。`project.godot` 中已经有 `EventBus`、`GameClockService` 等 Autoload 名称时，对应脚本不能再声明同名 `class_name`。
+
+本次修复：
+
+- 移除 `autoload/event_bus.gd`、`game_clock_service.gd`、`resource_bank_service.gd`、`feedback_service.gd`、`runtime_instance_id_service.gd`、`interaction_registry_service.gd` 中与 Autoload 同名的 `class_name`。
+- 将 `WaterLoopState` 中 `_game_clock` 的类型从 `GameClockService` 改为 `Node`，继续通过 `/root/GameClockService` 使用单例。
+- 更新 `docs/tech/启动链说明.md`，记录 Autoload 脚本不声明同名单例类名的规则。
+
+验证：
+
+- Godot 4.7 headless 加载 `res://scenes/app/boot.tscn` 通过，退出码 `0`。
+- Godot 4.7 headless editor 打开项目通过，退出码 `0`。

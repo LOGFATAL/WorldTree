@@ -1,5 +1,4 @@
 extends Node
-class_name FeedbackService
 
 # 反馈文本服务：缓存最近一次玩法反馈，并把反馈变化广播出去。
 # 它不判断玩法是否成功，也不直接操作 HUD；HUD 仍可继续监听具体系统或未来改为监听本服务。
