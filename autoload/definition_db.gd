@@ -42,6 +42,20 @@ const INTERACTION_DEF_PATHS: Array[String] = [
 	"res://data/definitions/interactions/purification_basin_ruin_01.tres",
 ]
 
+# 交互路由表定义路径。
+const INTERACTION_ROUTE_TABLE_DEF_PATHS: Array[String] = [
+	"res://data/definitions/interactions/root_surface_route_table.tres",
+]
+
+# 当前已知的交互动作 ID；新增动作执行器时需要同步扩展这里。
+const KNOWN_INTERACTION_ACTION_IDS: Array[StringName] = [
+	&"collect_polluted_pool",
+	&"use_simple_purifier",
+	&"feed_world_tree",
+	&"sleep_and_resolve_night",
+	&"repair_purification_basin",
+]
+
 # 已加载资源定义表；键是 resource_id。
 var _resource_defs: Dictionary = {}
 
@@ -93,12 +107,14 @@ func reload_definitions() -> void:
 func validate_definitions() -> Dictionary:
 	var errors: Array[String] = []
 	var warnings: Array[String] = []
+	_validate_definition_path_lists(errors)
 	var resource_ids: Dictionary = _validate_resource_defs(errors, warnings)
-	_validate_interaction_defs(errors, warnings)
+	var interaction_ids: Dictionary = _validate_interaction_defs(errors, warnings)
 	_validate_gathering_rule_defs(resource_ids, errors, warnings)
 	_validate_world_tree_feed_defs(resource_ids, errors, warnings)
 	_validate_building_defs(resource_ids, errors, warnings)
 	_validate_purifier_defs(resource_ids, errors, warnings)
+	_validate_interaction_route_table_defs(interaction_ids, errors, warnings)
 
 	return {
 		"valid": errors.is_empty(),
@@ -233,9 +249,9 @@ func _validate_resource_defs(errors: Array[String], warnings: Array[String]) -> 
 	return ids
 
 
-# 校验交互定义。
+# 校验交互定义，并返回已知交互 ID 表。
 # 形参 errors：错误列表；warnings：警告列表。
-func _validate_interaction_defs(errors: Array[String], warnings: Array[String]) -> void:
+func _validate_interaction_defs(errors: Array[String], warnings: Array[String]) -> Dictionary:
 	var ids: Dictionary = {}
 	for path in INTERACTION_DEF_PATHS:
 		var interaction_def: InteractionDef = _load_validation_resource(path, "InteractionDef") as InteractionDef
@@ -247,6 +263,7 @@ func _validate_interaction_defs(errors: Array[String], warnings: Array[String]) 
 			warnings.append("交互显示名为空：%s" % path)
 		if interaction_def.prompt_text.strip_edges() == "":
 			warnings.append("交互提示文本为空：%s" % path)
+	return ids
 
 
 # 校验采集规则定义。
@@ -305,6 +322,42 @@ func _validate_purifier_defs(resource_ids: Dictionary, errors: Array[String], wa
 		_validate_unique_id(purifier_def.purifier_id, path, "purifier_id", ids, errors)
 		_validate_purifier_levels(purifier_def, path, resource_ids, errors, warnings)
 
+# 校验交互路由表定义。
+# 形参 interaction_ids：已知交互 ID 表；errors：错误列表；warnings：警告列表。
+func _validate_interaction_route_table_defs(interaction_ids: Dictionary, errors: Array[String], warnings: Array[String]) -> void:
+	for path in INTERACTION_ROUTE_TABLE_DEF_PATHS:
+		var route_table: InteractionRouteTableDef = _load_validation_resource(path, "InteractionRouteTableDef") as InteractionRouteTableDef
+		if route_table == null:
+			errors.append("缺少或类型错误的交互路由表：%s" % path)
+			continue
+		_validate_interaction_routes(route_table.routes, path, interaction_ids, errors, warnings)
+
+
+# 校验交互路由数组中的类型、重复项、交互 ID 和动作 ID。
+# 形参 raw_routes：原始路由数组；owner_path：路由表路径；interaction_ids：已知交互 ID 表；errors：错误列表；warnings：警告列表。
+func _validate_interaction_routes(raw_routes: Array[Resource], owner_path: String, interaction_ids: Dictionary, errors: Array[String], warnings: Array[String]) -> void:
+	var route_ids: Dictionary = {}
+	if raw_routes.is_empty():
+		errors.append("交互路由表没有配置任何路由：%s" % owner_path)
+		return
+
+	for raw_route in raw_routes:
+		var route_def: InteractionRouteDef = raw_route as InteractionRouteDef
+		if route_def == null:
+			errors.append("交互路由不是 InteractionRouteDef：%s" % owner_path)
+			continue
+		if not route_def.is_valid_route():
+			errors.append("交互路由缺少 interaction_id 或 action_id：%s" % owner_path)
+			continue
+		_validate_unique_id(route_def.interaction_id, owner_path, "route.interaction_id", route_ids, errors)
+		if not interaction_ids.has(route_def.interaction_id):
+			errors.append("交互路由引用了未知交互 ID：%s -> %s" % [owner_path, route_def.interaction_id])
+		if not KNOWN_INTERACTION_ACTION_IDS.has(route_def.action_id):
+			errors.append("交互路由引用了未知动作 ID：%s -> %s" % [owner_path, route_def.action_id])
+
+	for interaction_id in interaction_ids.keys():
+		if not route_ids.has(interaction_id):
+			warnings.append("交互定义没有对应路由：%s -> %s" % [owner_path, interaction_id])
 
 # 校验单个净化器的等级数组。
 # 形参 purifier_def：净化器定义；owner_path：定义来源路径；resource_ids：已知资源 ID 表；errors：错误列表；warnings：警告列表。
@@ -355,6 +408,32 @@ func _validate_effect_array(raw_effects: Array[Resource], owner_label: String, e
 		if String(effect_def.effect_id) == "":
 			warnings.append("净化器效果没有 effect_id：%s" % owner_label)
 
+# 校验所有定义路径清单自身是否有重复项或缺失文件。
+# 形参 errors：错误列表。
+func _validate_definition_path_lists(errors: Array[String]) -> void:
+	_validate_path_list(RESOURCE_DEF_PATHS, "资源定义", errors)
+	_validate_path_list(BUILDING_DEF_PATHS, "建筑定义", errors)
+	_validate_path_list(PURIFIER_DEF_PATHS, "净化器定义", errors)
+	_validate_path_list(WORLD_TREE_FEED_DEF_PATHS, "世界树供水定义", errors)
+	_validate_path_list(GATHERING_RULE_DEF_PATHS, "采集规则定义", errors)
+	_validate_path_list(INTERACTION_DEF_PATHS, "交互定义", errors)
+	_validate_path_list(INTERACTION_ROUTE_TABLE_DEF_PATHS, "交互路由表", errors)
+
+
+# 校验单个路径清单。
+# 形参 paths：待检查路径数组；label：中文类型名；errors：错误列表。
+func _validate_path_list(paths: Array[String], label: String, errors: Array[String]) -> void:
+	var seen_paths: Dictionary = {}
+	for path in paths:
+		if path.strip_edges() == "":
+			errors.append("%s路径为空" % label)
+			continue
+		if seen_paths.has(path):
+			errors.append("%s路径重复：%s" % [label, path])
+			continue
+		seen_paths[path] = true
+		if not ResourceLoader.exists(path):
+			errors.append("%s路径不存在：%s" % [label, path])
 
 # 加载校验用 Resource；路径不存在或类型错误时返回 null。
 # 形参 path：资源路径；kind：错误显示用类型名。

@@ -1424,3 +1424,27 @@ HUD 当前显示：
 
 - Godot 4.7 headless 加载 `res://scenes/app/boot.tscn` 通过，退出码 `0`。
 - Godot 4.7 headless editor 打开项目通过，退出码 `0`。
+## 2026-07-06 正式生产 P0 收尾：切片、Git 节奏与数据校验
+
+用户要求直接完成三个 P0 项：`PROD-SLICE-01`、`PROD-GIT-01`、`PROD-CHECK-02`。
+
+本次完成：
+
+1. `PROD-SLICE-01 定义第一正式生产切片`
+   - 新增 `docs/requirements/第一正式生产切片.md`。
+   - 明确第一切片目标、开始状态、完成状态、地图范围、资源、交互物、建筑、世界树阶段、UI、存档范围、资产优先级和不进入第一切片的内容。
+
+2. `PROD-GIT-01 建立正式版本节奏`
+   - 新增 `docs/tech/Git版本节奏.md`。
+   - 记录何时 commit、何时 push、何时 tag，以及中文完整 commit message 规则。
+
+3. `PROD-CHECK-02 数据定义校验升级`
+   - 扩展 `autoload/definition_db.gd`。
+   - 新增定义路径清单校验。
+   - 新增交互路由表校验，检查路由项类型、重复交互 ID、未知交互 ID、未知动作 ID。
+   - 保留正常数据安静通过的原则，校验问题只输出中文 warning，不阻止编辑器启动。
+
+文档同步：
+
+- `docs/README.md` 已指向第一正式生产切片和 Git 版本节奏文档。
+- `docs/requirements/WorldTree_正式生产需求池.md` 已更新 P0 状态与下一步推荐。
