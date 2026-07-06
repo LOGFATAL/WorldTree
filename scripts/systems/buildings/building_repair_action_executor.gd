@@ -90,17 +90,11 @@ func _repair_building(building_id: StringName, action_id: StringName, interactio
 
 	var building_name: String = _get_building_display_name(building_id)
 	if _building_state.is_building_repaired(building_id):
-		var already_message: String = "%s 已经修复。%s 当前为 %d 级：%s -> %s。" % [
-			building_name,
-			_get_purifier_display_name(),
-			_get_current_purifier_level(),
-			ResourceTransactionHelper.format_resource_stacks(_get_purifier_input_stacks(), _resource_bank, _get_definition_db()),
-			ResourceTransactionHelper.format_resource_stacks(_get_purifier_output_stacks(), _resource_bank, _get_definition_db()),
-		]
+		var already_message: String = _format_building_feedback(building_id, _get_already_repaired_feedback(building_id), {})
 		_set_feedback_message(already_message)
 		return ActionResult.make_success(already_message, action_id, interaction_id)
 	if not _is_revival_ready():
-		return _fail("废墟周围还没有复苏。先给世界树供水并睡一觉。", action_id, interaction_id)
+		return _fail(_format_building_feedback(building_id, _get_not_ready_feedback(building_id), {}), action_id, interaction_id)
 	if _resource_bank == null:
 		return _fail("资源系统尚未就绪，暂时无法修复废墟。", action_id, interaction_id)
 
@@ -110,25 +104,20 @@ func _repair_building(building_id: StringName, action_id: StringName, interactio
 
 	var missing_stack: ResourceStackDef = ResourceTransactionHelper.find_missing_resource_stack(_resource_bank, repair_costs)
 	if missing_stack != null:
-		return _fail("修复 %s 需要 %s。先完成第一次复苏。" % [
-			building_name,
-			ResourceTransactionHelper.resource_stack_to_label(missing_stack, _resource_bank, _get_definition_db()),
-		], action_id, interaction_id)
+		var missing_values: Dictionary = {
+			"missing_cost": ResourceTransactionHelper.resource_stack_to_label(missing_stack, _resource_bank, _get_definition_db()),
+		}
+		return _fail(_format_building_feedback(building_id, _get_missing_cost_feedback(building_id), missing_values), action_id, interaction_id)
 
 	ResourceTransactionHelper.spend_resource_stacks(_resource_bank, repair_costs)
 	if not _building_state.repair_building(building_id):
 		ResourceTransactionHelper.add_resource_stacks(_resource_bank, repair_costs)
-		return _fail("%s 修复失败，资源已返还。" % building_name, action_id, interaction_id)
+		return _fail(_format_building_feedback(building_id, _get_repair_failed_feedback(building_id), {}), action_id, interaction_id)
 
 	_unlock_purifier_level_from_building(building_id)
-	var message: String = "%s 已修复，消耗 %s。%s 升级到 %d 级：%s -> %s。" % [
-		building_name,
-		ResourceTransactionHelper.format_resource_stacks(repair_costs, _resource_bank, _get_definition_db()),
-		_get_purifier_display_name(),
-		_get_current_purifier_level(),
-		ResourceTransactionHelper.format_resource_stacks(_get_purifier_input_stacks(), _resource_bank, _get_definition_db()),
-		ResourceTransactionHelper.format_resource_stacks(_get_purifier_output_stacks(), _resource_bank, _get_definition_db()),
-	]
+	var message: String = _format_building_feedback(building_id, _get_repair_success_feedback(building_id), {
+		"costs": ResourceTransactionHelper.format_resource_stacks(repair_costs, _resource_bank, _get_definition_db()),
+	})
 	_set_feedback_message(message)
 	return ActionResult.make_success(message, action_id, interaction_id)
 
@@ -232,6 +221,82 @@ func _get_building_display_name(building_id: StringName) -> String:
 	if building_def == null:
 		return String(building_id)
 	return building_def.display_name
+
+
+# 格式化建筑反馈文本。
+# 形参 building_id：建筑稳定 ID；template：反馈模板；extra_values：额外模板字段。
+func _format_building_feedback(building_id: StringName, template: String, extra_values: Dictionary) -> String:
+	var values: Dictionary = {
+		"building_name": _get_building_display_name(building_id),
+		"purifier_name": _get_purifier_display_name(),
+		"purifier_level": _get_current_purifier_level(),
+		"purifier_inputs": ResourceTransactionHelper.format_resource_stacks(_get_purifier_input_stacks(), _resource_bank, _get_definition_db()),
+		"purifier_outputs": ResourceTransactionHelper.format_resource_stacks(_get_purifier_output_stacks(), _resource_bank, _get_definition_db()),
+	}
+	for key in extra_values.keys():
+		values[key] = extra_values[key]
+
+	var building_def: BuildingDef = _get_building_def(building_id)
+	if building_def != null and building_def.has_method("format_feedback"):
+		return building_def.format_feedback(template, values)
+
+	var message: String = template
+	for key in values.keys():
+		message = message.replace("{%s}" % str(key), str(values[key]))
+	return message
+
+
+# 返回建筑定义。
+# 形参 building_id：建筑稳定 ID。
+func _get_building_def(building_id: StringName) -> BuildingDef:
+	if _building_state == null:
+		return null
+	return _building_state.get_building_def(building_id)
+
+
+# 返回复苏前修复反馈模板。
+# 形参 building_id：建筑稳定 ID。
+func _get_not_ready_feedback(building_id: StringName) -> String:
+	var building_def: BuildingDef = _get_building_def(building_id)
+	if building_def == null:
+		return "废墟周围还没有复苏。先给世界树供水并睡一觉。"
+	return building_def.not_ready_feedback
+
+
+# 返回资源不足反馈模板。
+# 形参 building_id：建筑稳定 ID。
+func _get_missing_cost_feedback(building_id: StringName) -> String:
+	var building_def: BuildingDef = _get_building_def(building_id)
+	if building_def == null:
+		return "修复 {building_name} 需要 {missing_cost}。先完成第一次复苏。"
+	return building_def.missing_cost_feedback
+
+
+# 返回修复成功反馈模板。
+# 形参 building_id：建筑稳定 ID。
+func _get_repair_success_feedback(building_id: StringName) -> String:
+	var building_def: BuildingDef = _get_building_def(building_id)
+	if building_def == null:
+		return "{building_name} 已修复，消耗 {costs}。{purifier_name} 升级到 {purifier_level} 级：{purifier_inputs} -> {purifier_outputs}。"
+	return building_def.repair_success_feedback
+
+
+# 返回已修复反馈模板。
+# 形参 building_id：建筑稳定 ID。
+func _get_already_repaired_feedback(building_id: StringName) -> String:
+	var building_def: BuildingDef = _get_building_def(building_id)
+	if building_def == null:
+		return "{building_name} 已经修复。{purifier_name} 当前为 {purifier_level} 级：{purifier_inputs} -> {purifier_outputs}。"
+	return building_def.already_repaired_feedback
+
+
+# 返回修复失败反馈模板。
+# 形参 building_id：建筑稳定 ID。
+func _get_repair_failed_feedback(building_id: StringName) -> String:
+	var building_def: BuildingDef = _get_building_def(building_id)
+	if building_def == null:
+		return "{building_name} 修复失败，资源已返还。"
+	return building_def.repair_failed_feedback
 
 
 # 返回净化器类型 ID。
