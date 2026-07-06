@@ -1,4 +1,4 @@
-[gd_scene load_steps=25 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="1_player"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/polluted_pool.tscn" id="2_polluted_pool"]
@@ -23,6 +23,7 @@
 [ext_resource type="Script" path="res://scripts/systems/restoration/restoration_state.gd" id="25_restoration_state"]
 [ext_resource type="Script" path="res://scripts/systems/rules/rule_state_provider.gd" id="26_rule_state_provider"]
 [ext_resource type="Script" path="res://scripts/systems/world_tree/world_tree_stage_state.gd" id="27_world_tree_stage_state"]
+[ext_resource type="PackedScene" path="res://scenes/actors/twiglings/twigling_placeholder.tscn" id="28_twigling_placeholder"]
 
 [node name="RootSurfaceFormal" type="Node2D"]
 script = ExtResource("8_controller")
@@ -31,6 +32,9 @@ water_loop_state_path = NodePath("Systems/WaterLoopState")
 restoration_state_path = NodePath("Systems/RestorationState")
 rule_state_provider_path = NodePath("Systems/RuleStateProvider")
 world_tree_stage_state_path = NodePath("Systems/WorldTreeStageState")
+building_state_path = NodePath("Systems/BuildingState")
+purifier_runtime_state_path = NodePath("Systems/PurifierRuntimeState")
+twigling_placeholder_path = NodePath("Actors/TwiglingPlaceholder")
 
 [node name="MapLayers" parent="." instance=ExtResource("13_surface_layers")]
 
@@ -66,6 +70,11 @@ position = Vector2(512, 512)
 
 [node name="Player" parent="Actors" instance=ExtResource("1_player")]
 position = Vector2(512, 512)
+
+[node name="TwiglingPlaceholder" parent="Actors" instance=ExtResource("28_twigling_placeholder")]
+visible = false
+process_mode = 4
+position = Vector2(592, 560)
 
 [node name="Systems" type="Node" parent="."]
 

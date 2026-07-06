@@ -1,0 +1,30 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/twiglings/twigling_placeholder.gd" id="1_twigling_placeholder"]
+
+[node name="TwiglingPlaceholder" type="Node2D"]
+script = ExtResource("1_twigling_placeholder")
+
+[node name="FootAnchor" type="Marker2D" parent="."]
+
+[node name="VisualRoot" type="Node2D" parent="."]
+position = Vector2(0, -18)
+
+[node name="Stem" type="Polygon2D" parent="VisualRoot"]
+color = Color(0.365, 0.604, 0.298, 1)
+polygon = PackedVector2Array(-4, 10, 4, 10, 3, -8, -3, -8)
+
+[node name="LeafLeft" type="Polygon2D" parent="VisualRoot"]
+position = Vector2(-3, -8)
+color = Color(0.553, 0.843, 0.365, 1)
+polygon = PackedVector2Array(0, 0, -14, -8, -8, 4)
+
+[node name="LeafRight" type="Polygon2D" parent="VisualRoot"]
+position = Vector2(3, -10)
+color = Color(0.467, 0.765, 0.329, 1)
+polygon = PackedVector2Array(0, 0, 14, -7, 8, 5)
+
+[node name="FaceGlow" type="Polygon2D" parent="VisualRoot"]
+position = Vector2(0, 0)
+color = Color(0.831, 0.949, 0.553, 1)
+polygon = PackedVector2Array(-5, -5, 5, -5, 5, 5, -5, 5)
