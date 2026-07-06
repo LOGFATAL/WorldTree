@@ -9,6 +9,9 @@ class_name HudController
 # 世界树阶段标签路径；默认指向本场景的 StageLabel。
 @export var stage_label_path: NodePath = NodePath("StageLabel")
 
+# 当前目标标签路径；默认指向本场景的 GoalLabel。
+@export var goal_label_path: NodePath = NodePath("GoalLabel")
+
 # 复苏状态标签路径；默认指向本场景的 RevivalLabel。
 @export var revival_label_path: NodePath = NodePath("RevivalLabel")
 
@@ -26,6 +29,9 @@ var _resource_label: Label = null
 
 # 已解析到的世界树阶段标签。
 var _stage_label: Label = null
+
+# 已解析到的当前目标标签。
+var _goal_label: Label = null
 
 # 已解析到的复苏状态标签。
 var _revival_label: Label = null
@@ -54,6 +60,7 @@ var _world_tree_feed_state: Dictionary = {}
 func _ready() -> void:
 	_resource_label = get_node_or_null(resource_label_path) as Label
 	_stage_label = get_node_or_null(stage_label_path) as Label
+	_goal_label = get_node_or_null(goal_label_path) as Label
 	_revival_label = get_node_or_null(revival_label_path) as Label
 	_building_label = get_node_or_null(building_label_path) as Label
 	_rule_label = get_node_or_null(rule_label_path) as Label
@@ -61,6 +68,10 @@ func _ready() -> void:
 
 	update_inventory(1, 0, 0, 0, 0)
 	update_world_tree_stage_state({})
+	update_current_goal({
+		"title": "采集污染水",
+		"description": "从附近污水池取得第一份污染水。",
+	})
 	update_revival_state(false, false)
 	update_building_state(false)
 	_update_rule_label()
@@ -110,6 +121,16 @@ func update_world_tree_stage_state(world_tree_stage_state: Dictionary) -> void:
 		next_name,
 		costs_text,
 	]
+
+
+# 更新当前目标显示。
+# 形参 goal_state：由 RootSurfaceController 推导出的目标状态，包含 title 和 description。
+func update_current_goal(goal_state: Dictionary) -> void:
+	if _goal_label == null:
+		return
+	var title: String = str(goal_state.get("title", "确认当前目标"))
+	var description: String = str(goal_state.get("description", "继续推进世界树根部的复苏。"))
+	_goal_label.text = "当前目标：%s\n%s" % [title, description]
 
 # 更新复苏和根下入口状态显示。
 # 形参 revived：首片土地是否复苏；root_cellar_revealed：根下入口是否打开。
