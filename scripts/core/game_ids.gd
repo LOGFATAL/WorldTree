@@ -39,3 +39,6 @@ const PURIFIER_SIMPLE: StringName = &"simple_purifier"
 
 # 当前 MVP 世界树供水规则 ID。
 const WORLD_TREE_FEED_ROOT_SURFACE_BASIC: StringName = &"root_surface_basic_feed"
+
+# 根部地表首次复苏规则 ID。
+const RESTORATION_RULE_ROOT_SURFACE_FIRST_REVIVAL: StringName = &"root_surface_first_revival"

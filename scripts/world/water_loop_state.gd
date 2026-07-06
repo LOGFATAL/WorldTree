@@ -43,6 +43,9 @@ signal feedback_message_changed(message: String)
 # 复苏状态节点路径；用于夜晚吸收淡水后触发复苏。
 @export var restoration_state_path: NodePath = NodePath("../RestorationState")
 
+# 复苏规则 ID；用于从 DefinitionDb 读取首次复苏条件、奖励、解锁标记和反馈文本。
+@export var restoration_rule_id: StringName = GameIds.RESTORATION_RULE_ROOT_SURFACE_FIRST_REVIVAL
+
 # 当前天数缓存；启用 GameClockService 时会跟随全局服务同步。
 var day: int = 1
 
@@ -67,6 +70,9 @@ var _building_state: BuildingState = null
 # 已解析到的复苏状态节点。
 var _restoration_state: RestorationState = null
 
+# 已解析到的复苏规则定义；使用 Resource 弱类型，避免新 class_name 尚未进入 Godot 全局类缓存时 Autoload 解析失败。
+var _restoration_rule_def: Resource = null
+
 
 # 场景就绪后解析依赖、接入交互注册服务、扫描交互点，并推送初始状态。
 # 形参：无。
@@ -76,6 +82,7 @@ func _ready() -> void:
 	_resolve_resource_bank()
 	_resolve_building_state()
 	_resolve_restoration_state()
+	_resolve_restoration_rule_def()
 	_resolve_interaction_action_dispatcher()
 	_resolve_interaction_registry()
 	_connect_interactables()
@@ -263,6 +270,20 @@ func _resolve_restoration_state() -> void:
 		_restoration_state.connect("revival_state_changed", callable)
 
 
+# 解析复苏规则定义。
+# 形参：无。
+func _resolve_restoration_rule_def() -> void:
+	_restoration_rule_def = null
+	var definition_db: Node = _get_definition_db()
+	if definition_db == null or not definition_db.has_method("get_restoration_rule_def"):
+		return
+
+	var raw_rule_def: Variant = definition_db.call("get_restoration_rule_def", _get_restoration_rule_id())
+	_restoration_rule_def = raw_rule_def as Resource
+	if _restoration_rule_def == null:
+		push_warning("WaterLoopState: restoration rule not found: %s" % _get_restoration_rule_id())
+
+
 # 扫描场景中的交互点，并连接交互信号；这是交互注册服务之外的兜底机制。
 # 形参：无。
 func _connect_interactables() -> void:
@@ -415,17 +436,152 @@ func _sleep_and_resolve_night(_interactor: Node) -> void:
 
 	var absorbed_tree_water: int = _resource_bank.clear_resource(GameIds.RESOURCE_TREE_WATER)
 	if absorbed_tree_water > 0:
-		var first_revival: bool = false
-		if _restoration_state != null:
-			first_revival = _restoration_state.revive_first_patch()
+		_resolve_restoration_rule_def()
+		if _restoration_state == null:
+			_emit_inventory_changed()
+			_set_feedback_message("第 %d 天清晨：复苏系统尚未就绪，世界树储水被吸收但没有结算复苏。" % day)
+			return
+		if not _can_apply_restoration_rule(absorbed_tree_water):
+			_emit_inventory_changed()
+			_set_feedback_message(_format_restoration_feedback(_get_insufficient_water_feedback(), absorbed_tree_water, "无"))
+			return
+
+		var first_revival: bool = _apply_restoration_rule_unlocks()
+		var applied_reward_stacks: Array[ResourceStackDef] = []
 		if first_revival:
-			_resource_bank.add_resource(GameIds.RESOURCE_LIFE_SPROUTS, 1)
+			applied_reward_stacks = _get_restoration_reward_stacks()
+			ResourceTransactionHelper.add_resource_stacks(_resource_bank, applied_reward_stacks)
+
+		var rewards_text: String = ResourceTransactionHelper.format_resource_stacks(applied_reward_stacks, _resource_bank, _get_definition_db())
+		var feedback_template: String = _get_repeat_success_feedback()
+		if first_revival:
+			feedback_template = _get_first_success_feedback()
 		_emit_revival_state_changed()
-		_set_feedback_message("第 %d 天清晨：根须亮起，第一片土地复苏，并结出生命芽 +1。" % day)
+		_set_feedback_message(_format_restoration_feedback(feedback_template, absorbed_tree_water, rewards_text))
 		return
 
 	_emit_inventory_changed()
-	_set_feedback_message("第 %d 天清晨：昨夜没有淡水被吸收，土地依旧干涸。" % day)
+	_set_feedback_message(_format_restoration_feedback(_get_insufficient_water_feedback(), 0, "无"))
+
+
+# 返回复苏规则 ID；未配置时回退到根部地表首次复苏规则。
+# 形参：无。
+func _get_restoration_rule_id() -> StringName:
+	if String(restoration_rule_id) == "":
+		return GameIds.RESTORATION_RULE_ROOT_SURFACE_FIRST_REVIVAL
+	return restoration_rule_id
+
+
+# 判断当前夜晚吸收量是否满足复苏规则。
+# 形参 absorbed_tree_water：夜晚实际吸收的世界树储水数量。
+func _can_apply_restoration_rule(absorbed_tree_water: int) -> bool:
+	if _restoration_rule_def == null:
+		return absorbed_tree_water > 0
+	if _restoration_rule_def.has_method("can_apply"):
+		var raw_can_apply: Variant = _restoration_rule_def.call("can_apply", absorbed_tree_water)
+		return bool(raw_can_apply)
+	return absorbed_tree_water >= int(_restoration_rule_def.get("required_absorbed_tree_water"))
+
+
+# 应用复苏规则里的解锁标记，并返回本次是否是首次复苏。
+# 形参：无。
+func _apply_restoration_rule_unlocks() -> bool:
+	if _restoration_state == null:
+		return false
+
+	var current_state: Dictionary = _restoration_state.get_revival_state()
+	var was_revived: bool = bool(current_state.get("revived", false))
+	var next_revived: bool = was_revived
+	var next_root_cellar_revealed: bool = bool(current_state.get("root_cellar_revealed", false))
+
+	if _should_rule_revive_first_patch():
+		next_revived = true
+	if _should_rule_reveal_root_cellar():
+		next_root_cellar_revealed = true
+
+	_restoration_state.set_revival_state(next_revived, next_root_cellar_revealed)
+	return not was_revived and next_revived
+
+
+# 返回规则是否应标记首片土地复苏。
+# 形参：无。
+func _should_rule_revive_first_patch() -> bool:
+	if _restoration_rule_def == null:
+		return true
+	return bool(_restoration_rule_def.get("revive_first_patch"))
+
+
+# 返回规则是否应显现根下入口。
+# 形参：无。
+func _should_rule_reveal_root_cellar() -> bool:
+	if _restoration_rule_def == null:
+		return true
+	return bool(_restoration_rule_def.get("reveal_root_cellar"))
+
+
+# 返回本次首次复苏应发放的奖励资源数组。
+# 形参：无。
+func _get_restoration_reward_stacks() -> Array[ResourceStackDef]:
+	if _restoration_rule_def == null:
+		return ResourceTransactionHelper.make_single_resource_stack(GameIds.RESOURCE_LIFE_SPROUTS, 1)
+	if _restoration_rule_def.has_method("get_reward_stacks"):
+		var raw_reward_stacks: Variant = _restoration_rule_def.call("get_reward_stacks")
+		return _collect_resource_stack_defs(raw_reward_stacks)
+	return _collect_resource_stack_defs(_restoration_rule_def.get("rewards"))
+
+
+# 从 Variant 转成有效资源堆叠数组。
+# 形参 raw_stacks：配置或规则方法返回的原始数组。
+func _collect_resource_stack_defs(raw_stacks: Variant) -> Array[ResourceStackDef]:
+	var valid_stacks: Array[ResourceStackDef] = []
+	if not raw_stacks is Array:
+		return valid_stacks
+
+	for raw_stack in raw_stacks:
+		var stack_def: ResourceStackDef = raw_stack as ResourceStackDef
+		if stack_def == null:
+			continue
+		if not stack_def.is_valid_stack():
+			continue
+		valid_stacks.append(stack_def)
+	return valid_stacks
+
+# 返回首次复苏成功反馈文本模板。
+# 形参：无。
+func _get_first_success_feedback() -> String:
+	if _restoration_rule_def == null:
+		return "第 {day} 天清晨：根须亮起，第一片土地复苏，并结出 {rewards}。"
+	return str(_restoration_rule_def.get("first_success_feedback"))
+
+
+# 返回重复吸收成功反馈文本模板。
+# 形参：无。
+func _get_repeat_success_feedback() -> String:
+	if _restoration_rule_def == null:
+		return "第 {day} 天清晨：世界树继续吸收淡水，复苏气息在根间流动。"
+	return str(_restoration_rule_def.get("repeat_success_feedback"))
+
+
+# 返回储水不足反馈文本模板。
+# 形参：无。
+func _get_insufficient_water_feedback() -> String:
+	if _restoration_rule_def == null:
+		return "第 {day} 天清晨：昨夜没有淡水被吸收，土地依旧干涸。"
+	return str(_restoration_rule_def.get("insufficient_water_feedback"))
+
+
+# 根据复苏规则格式化反馈文本。
+# 形参 feedback_template：反馈模板；absorbed_tree_water：夜晚实际吸收量；rewards_text：已格式化的奖励文本。
+func _format_restoration_feedback(feedback_template: String, absorbed_tree_water: int, rewards_text: String) -> String:
+	if _restoration_rule_def != null and _restoration_rule_def.has_method("format_feedback"):
+		var raw_message: Variant = _restoration_rule_def.call("format_feedback", feedback_template, day, absorbed_tree_water, rewards_text)
+		return str(raw_message)
+
+	var message: String = feedback_template
+	message = message.replace("{day}", str(day))
+	message = message.replace("{absorbed_tree_water}", str(absorbed_tree_water))
+	message = message.replace("{rewards}", rewards_text)
+	return message
 
 
 # 全局时间服务天数变化时，同步本节点缓存并刷新 HUD。
@@ -528,6 +684,12 @@ func _set_feedback_message(message: String) -> void:
 	var event_bus: Node = _get_event_bus()
 	if event_bus != null and event_bus.has_method("emit_feedback_message_changed"):
 		event_bus.call("emit_feedback_message_changed", message)
+
+
+# 返回 DefinitionDb Autoload 节点；不存在时返回 null。
+# 形参：无。
+func _get_definition_db() -> Node:
+	return get_node_or_null("/root/DefinitionDb")
 
 
 # 返回 EventBus Autoload 节点；不存在时返回 null。

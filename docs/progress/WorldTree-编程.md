@@ -1494,3 +1494,23 @@ HUD 当前显示：
 - Godot 4.7 无头模式加载 `res://scenes/world/root_surface/root_surface_formal.tscn` 通过，退出码 `0`。
 - `tools/debug/run_headless_smoke_check.ps1` 通过。
 - Godot 4.7 headless editor 打开项目通过，退出码 `0`；`--quit-after` 触发的扫描线程中止 warning 不影响本次验证。
+
+## 2026-07-06 PROD-GAME-01 复苏规则数据化
+
+用户要求继续下一步，本轮选择需求池推荐项 `PROD-GAME-01`。
+
+本次完成：
+
+- 新增 `scripts/definitions/restoration_rule_def.gd`，定义复苏规则 Resource。
+- 新增 `data/definitions/restoration/root_surface_first_revival.tres`，配置根部地表首次复苏规则。
+- `DefinitionDb` 新增复苏规则路径、加载、查询和校验。
+- `WaterLoopState` 的夜晚结算改为读取复苏规则，不再写死“生命芽 +1”。
+- `root_surface_formal.tscn` 的 `WaterLoopState` 显式指定 `restoration_rule_id = root_surface_first_revival`。
+- 新增 `docs/tech/复苏规则数据化.md`，记录字段、运行时流程和修改方式。
+- 同步更新 `docs/README.md`、`docs/requirements/WorldTree_正式生产需求池.md` 和 `docs/tech/当前运行时架构.md`。
+
+当前说明：
+
+- 修改首次复苏奖励时，优先改 `root_surface_first_revival.tres` 的 `rewards`。
+- 修改首次复苏反馈时，优先改同一个 `.tres` 的反馈文本字段。
+- `WaterLoopState` 和 `DefinitionDb` 对复苏规则使用 `Resource` 弱类型读取，用来避开 Godot 首次扫描新 `class_name` 前 Autoload 找不到类型的问题。

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RestorationRuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/definitions/restoration_rule_def.gd" id="1_restoration_rule_def"]
+[ext_resource type="Script" path="res://scripts/definitions/resource_stack_def.gd" id="2_resource_stack_def"]
+
+[sub_resource type="Resource" id="ResourceStackDef_reward_1"]
+script = ExtResource("2_resource_stack_def")
+resource_id = &"life_sprouts"
+amount = 1
+
+[resource]
+script = ExtResource("1_restoration_rule_def")
+rule_id = &"root_surface_first_revival"
+display_name = "根部地表首次复苏"
+required_absorbed_tree_water = 1
+revive_first_patch = true
+reveal_root_cellar = true
+rewards = Array[Resource]([SubResource("ResourceStackDef_reward_1")])
+first_success_feedback = "第 {day} 天清晨：根须亮起，第一片土地复苏，并结出 {rewards}。"
+repeat_success_feedback = "第 {day} 天清晨：世界树继续吸收淡水，复苏气息在根间流动。"
+insufficient_water_feedback = "第 {day} 天清晨：昨夜没有淡水被吸收，土地依旧干涸。"

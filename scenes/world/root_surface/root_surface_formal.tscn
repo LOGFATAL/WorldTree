@@ -95,6 +95,7 @@ world_tree_feed_id = &"root_surface_basic_feed"
 [node name="WaterLoopState" type="Node" parent="Systems"]
 script = ExtResource("9_water_loop_state")
 interactions_root_path = NodePath("../../Interactables")
+restoration_rule_id = &"root_surface_first_revival"
 
 [node name="GatheringActionExecutor" type="Node" parent="Systems"]
 script = ExtResource("20_gathering_action_executor")

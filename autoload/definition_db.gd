@@ -33,6 +33,11 @@ const GATHERING_RULE_DEF_PATHS: Array[String] = [
 	"res://data/definitions/gathering/polluted_pool_basic.tres",
 ]
 
+# 复苏规则定义路径。
+const RESTORATION_RULE_DEF_PATHS: Array[String] = [
+	"res://data/definitions/restoration/root_surface_first_revival.tres",
+]
+
 # 交互定义路径。
 const INTERACTION_DEF_PATHS: Array[String] = [
 	"res://data/definitions/interactions/polluted_pool_01.tres",
@@ -71,6 +76,9 @@ var _world_tree_feed_defs: Dictionary = {}
 # 已加载采集规则定义表；键是 gather_id。
 var _gathering_rule_defs: Dictionary = {}
 
+# 已加载复苏规则定义表；键是 rule_id。
+var _restoration_rule_defs: Dictionary = {}
+
 # 已加载交互定义表；键是 interaction_id。
 var _interaction_defs: Dictionary = {}
 
@@ -92,6 +100,7 @@ func reload_definitions() -> void:
 	_purifier_defs.clear()
 	_world_tree_feed_defs.clear()
 	_gathering_rule_defs.clear()
+	_restoration_rule_defs.clear()
 	_interaction_defs.clear()
 
 	_load_resource_defs()
@@ -99,6 +108,7 @@ func reload_definitions() -> void:
 	_load_purifier_defs()
 	_load_world_tree_feed_defs()
 	_load_gathering_rule_defs()
+	_load_restoration_rule_defs()
 	_load_interaction_defs()
 
 
@@ -112,6 +122,7 @@ func validate_definitions() -> Dictionary:
 	var interaction_ids: Dictionary = _validate_interaction_defs(errors, warnings)
 	_validate_gathering_rule_defs(resource_ids, errors, warnings)
 	_validate_world_tree_feed_defs(resource_ids, errors, warnings)
+	_validate_restoration_rule_defs(resource_ids, errors, warnings)
 	_validate_building_defs(resource_ids, errors, warnings)
 	_validate_purifier_defs(resource_ids, errors, warnings)
 	_validate_interaction_route_table_defs(interaction_ids, errors, warnings)
@@ -157,6 +168,12 @@ func get_gathering_rule_def(gather_id: StringName) -> GatheringRuleDef:
 # 形参 interaction_id：交互稳定 ID。
 func get_interaction_def(interaction_id: StringName) -> InteractionDef:
 	return _interaction_defs.get(interaction_id, null) as InteractionDef
+
+
+# 查询复苏规则定义。
+# 形参 rule_id：复苏规则稳定 ID。
+func get_restoration_rule_def(rule_id: StringName) -> Resource:
+	return _restoration_rule_defs.get(rule_id, null) as Resource
 
 
 # 返回指定资源显示名；找不到定义时回退为 ID 字符串。
@@ -221,6 +238,17 @@ func _load_gathering_rule_defs() -> void:
 			push_warning("DefinitionDb: missing GatheringRuleDef: %s" % path)
 			continue
 		_gathering_rule_defs[gathering_rule_def.gather_id] = gathering_rule_def
+
+
+# 加载复苏规则定义。
+# 形参：无。
+func _load_restoration_rule_defs() -> void:
+	for path in RESTORATION_RULE_DEF_PATHS:
+		var restoration_rule_def: Resource = load(path) as Resource
+		if restoration_rule_def == null:
+			push_warning("DefinitionDb: missing RestorationRuleDef: %s" % path)
+			continue
+		_restoration_rule_defs[StringName(str(restoration_rule_def.get("rule_id")))] = restoration_rule_def
 
 
 # 加载交互定义。
@@ -293,6 +321,37 @@ func _validate_world_tree_feed_defs(resource_ids: Dictionary, errors: Array[Stri
 		_validate_unique_id(feed_def.feed_id, path, "feed_id", ids, errors)
 		_validate_stack_array(feed_def.inputs, "%s.inputs" % path, resource_ids, errors)
 		_validate_stack_array(feed_def.outputs, "%s.outputs" % path, resource_ids, errors)
+
+
+# 校验复苏规则定义。
+# 形参 resource_ids：已知资源 ID 表；errors：错误列表；warnings：警告列表。
+func _validate_restoration_rule_defs(resource_ids: Dictionary, errors: Array[String], warnings: Array[String]) -> void:
+	var ids: Dictionary = {}
+	for path in RESTORATION_RULE_DEF_PATHS:
+		var rule_def: Resource = _load_validation_resource(path, "RestorationRuleDef") as Resource
+		if rule_def == null:
+			errors.append("缺少或类型错误的复苏规则：%s" % path)
+			continue
+		var rule_id: StringName = StringName(str(rule_def.get("rule_id")))
+		_validate_unique_id(rule_id, path, "rule_id", ids, errors)
+		if str(rule_def.get("display_name")).strip_edges() == "":
+			warnings.append("复苏规则显示名为空：%s" % path)
+		if int(rule_def.get("required_absorbed_tree_water")) < 1:
+			errors.append("复苏规则触发水量不能小于 1：%s" % path)
+
+		var reward_stacks: Array[Resource] = []
+		var raw_rewards: Variant = rule_def.get("rewards")
+		if raw_rewards is Array:
+			for raw_reward in raw_rewards:
+				var reward_resource: Resource = raw_reward as Resource
+				if reward_resource != null:
+					reward_stacks.append(reward_resource)
+		else:
+			errors.append("复苏规则 rewards 不是数组：%s" % path)
+		_validate_stack_array(reward_stacks, "%s.rewards" % path, resource_ids, errors)
+
+		if str(rule_def.get("first_success_feedback")).strip_edges() == "":
+			warnings.append("复苏规则首次成功反馈为空：%s" % path)
 
 
 # 校验建筑定义。
@@ -416,6 +475,7 @@ func _validate_definition_path_lists(errors: Array[String]) -> void:
 	_validate_path_list(PURIFIER_DEF_PATHS, "净化器定义", errors)
 	_validate_path_list(WORLD_TREE_FEED_DEF_PATHS, "世界树供水定义", errors)
 	_validate_path_list(GATHERING_RULE_DEF_PATHS, "采集规则定义", errors)
+	_validate_path_list(RESTORATION_RULE_DEF_PATHS, "复苏规则定义", errors)
 	_validate_path_list(INTERACTION_DEF_PATHS, "交互定义", errors)
 	_validate_path_list(INTERACTION_ROUTE_TABLE_DEF_PATHS, "交互路由表", errors)
 
