@@ -1,0 +1,47 @@
+[gd_resource type="TileSet" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_moss_32.png" id="1_sma1l"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_dirt_32.png" id="2_yykf8"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_stone_path_32.png" id="3_jb0is"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_pollution_32.png" id="4_i06dm"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_water_32.png" id="5_rv82e"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_revival_32.png" id="6_jkqiu"]
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_r7i8l"]
+texture = ExtResource("1_sma1l")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_y5j65"]
+texture = ExtResource("2_yykf8")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_mvg1p"]
+texture = ExtResource("3_jb0is")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_4n1ji"]
+texture = ExtResource("4_i06dm")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_2ojpe"]
+texture = ExtResource("5_rv82e")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_ykveh"]
+texture = ExtResource("6_jkqiu")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+
+[resource]
+tile_size = Vector2i(32, 32)
+sources/0 = SubResource("TileSetAtlasSource_r7i8l")
+sources/1 = SubResource("TileSetAtlasSource_y5j65")
+sources/2 = SubResource("TileSetAtlasSource_mvg1p")
+sources/3 = SubResource("TileSetAtlasSource_4n1ji")
+sources/4 = SubResource("TileSetAtlasSource_2ojpe")
+sources/5 = SubResource("TileSetAtlasSource_ykveh")

@@ -286,6 +286,8 @@ WorldTree 当前处于：
 
 优先级：P1。
 
+状态：已完成，正式场景已接入 `root_surface_formal_map_layers.tscn`，TileSet 位于 `assets/tilesets/root_surface_formal_terrain.tres`。
+
 目的：让地图不再只依赖运行时生成 blockout，而是进入 Godot 编辑器可维护的地图生产流程。
 
 交付物：
@@ -566,9 +568,9 @@ WorldTree 当前处于：
 
 推荐优先做：
 
-1. `PROD-MAP-02 正式 TileMapLayer / TileSet 工作流`。
-2. `PROD-GAME-01 复苏规则数据化`。
-3. `PROD-UI-01 正式目标面板第一版`。
-4. `PROD-SAVE-01 正式存档 MVP`。
+1. `PROD-GAME-01 复苏规则数据化`。
+2. `PROD-UI-01 正式目标面板第一版`。
+3. `PROD-SAVE-01 正式存档 MVP`。
+4. `PROD-ART-01 第一批正式资产接入`。
 
-理由：正式场景入口已经建立，下一步要么把地图层推进到可编辑的正式 TileMapLayer 工作流，要么把第一切片的复苏、目标 UI 和存档逐步正式化。
+理由：正式地图层工作流已经建立，下一步更适合把第一切片的复苏、目标 UI、存档和正式资产接入逐步生产化。

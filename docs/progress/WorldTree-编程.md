@@ -1467,3 +1467,30 @@ HUD 当前显示：
 
 - `MapLayers` 仍实例化运行时生成地图层，后续由 `PROD-MAP-02` 推进正式 TileMapLayer / TileSet 工作流。
 - 美术仍为工程占位资源。
+
+## 2026-07-06 PROD-MAP-02 正式 TileMapLayer / TileSet 工作流
+
+用户确认在没有正式美术资源的情况下继续推进代码与工程生产流程。本轮目标不是做最终视觉，而是用工程占位资源建立正式地图生产底板。
+
+本次完成：
+
+- 新增 `assets/tilesets/root_surface_formal_terrain.tres`，作为根部地表正式 TileSet 入口。
+- 新增 `scenes/world/root_surface/root_surface_formal_map_layers.tscn`，包含 `TerrainBase`、`TerrainPath`、`TerrainWater`、`TerrainPollution`、`TerrainRevival`、`TerrainDetail` 和 `MapBoundsGuide`。
+- 新增 `scripts/world/root_surface_formal_map_layers.gd`，提供 `get_map_size_pixels()`，供像素相机读取地图边界。
+- 新增 `tools/tiles/generate_root_surface_formal_map.gd`，可用占位 tile 重新生成 TileSet 与地图层场景。
+- `root_surface_formal.tscn` 的 `MapLayers` 已从旧运行时生成层切换为正式地图层场景。
+- 新增 `docs/tech/正式TileMapLayer工作流.md`，记录资源位置、分层规则、尺寸规则、重新生成方式和正式美术替换方式。
+- 同步更新 `docs/README.md`、`docs/requirements/WorldTree_正式生产需求池.md`、`docs/tech/根部地表正式场景入口.md`、`docs/tech/当前运行时架构.md`、`docs/tech/启动链说明.md` 和 `docs/art_direction/资产替换映射表.md`。
+
+当前说明：
+
+- 正式地图层仍使用工程占位 tile，不代表最终美术。
+- 旧 `root_surface_layers.tscn/gd` 保留给原型验证场景，不再作为正式入口地图层。
+- 运行 Godot 4.7 console 生成工具时，已有部分 `.tres` 会出现 UID fallback warning；Godot 会按文本路径兜底，本次地图层生成成功。
+
+验证结果：
+
+- Godot 4.7 无头模式加载 `res://scenes/app/boot.tscn` 通过，退出码 `0`。
+- Godot 4.7 无头模式加载 `res://scenes/world/root_surface/root_surface_formal.tscn` 通过，退出码 `0`。
+- `tools/debug/run_headless_smoke_check.ps1` 通过。
+- Godot 4.7 headless editor 打开项目通过，退出码 `0`；`--quit-after` 触发的扫描线程中止 warning 不影响本次验证。

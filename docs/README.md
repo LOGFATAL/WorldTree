@@ -11,6 +11,7 @@
 
 - [当前运行时架构](tech/当前运行时架构.md)：Autoload、主场景、地图局部系统、数据定义之间的关系。
 - [根部地表正式场景入口](tech/根部地表正式场景入口.md)：正式根部地表场景与原型验证场景的关系。
+- [正式 TileMapLayer 工作流](tech/正式TileMapLayer工作流.md)：正式地表 TileSet、TileMapLayer 分层和占位生成流程。
 - [启动链说明](tech/启动链说明.md)：`project.godot -> boot.tscn -> main.tscn -> root_surface.tscn`。
 - [数据定义基线](tech/数据定义基线.md)：`.gd` 定义结构、`.tres` 保存具体数值、场景保存稳定 ID。
 - [系统拆分路线图](tech/系统拆分路线图.md)：哪些逻辑已经拆出，哪些仍留在当前系统里。
