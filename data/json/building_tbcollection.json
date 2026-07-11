@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1004,
+    "info": [
+      [
+        1,
+        {
+          "time_cost": 1,
+          "stamina_cost": 1,
+          "outputs": [
+            {
+              "id": 1000,
+              "amount": 10
+            }
+          ]
+        }
+      ]
+    ]
+  }
+]

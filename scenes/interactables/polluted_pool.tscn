@@ -1,12 +1,26 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://d1s10626kte6p"]
 
-[ext_resource type="PackedScene" path="res://scenes/interactables/interaction_area.tscn" id="1_base"]
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/interactables/polluted_pool_placeholder_64x64.png" id="2_texture"]
-[ext_resource type="Resource" path="res://data/definitions/interactions/polluted_pool_01.tres" id="3_interaction_def"]
+[ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="2_3gnwd"]
+[ext_resource type="Texture2D" uid="uid://db6rx87lukrnl" path="res://assets/art/placeholder/interactables/polluted_pool_placeholder_64x64.png" id="2_texture"]
+[ext_resource type="Script" uid="uid://b01eygegpj0r8" path="res://scripts/components/facility_comp.gd" id="4_aqg31"]
 
-[node name="PollutedPool" instance=ExtResource("1_base")]
-interaction_def = ExtResource("3_interaction_def")
+[sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
+radius = 32.0
 
-[node name="PlaceholderSprite" type="Sprite2D" parent="."]
+[node name="PollutedPool" type="Node2D" unique_id=468737657]
+
+[node name="FacilityComp" type="Node" parent="." unique_id=35412590]
+script = ExtResource("4_aqg31")
+facility_id = 1004
+instance_id = &"facility_1004_0001"
+
+[node name="MainInteractable" type="Area2D" parent="." unique_id=45278241 node_paths=PackedStringArray("facility_comp")]
+script = ExtResource("2_3gnwd")
+facility_comp = NodePath("../FacilityComp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable" unique_id=38131005]
+shape = SubResource("CircleShape2D_wxuo1")
+
+[node name="PlaceholderSprite" type="Sprite2D" parent="." unique_id=1192685961]
 position = Vector2(0, -32)
 texture = ExtResource("2_texture")

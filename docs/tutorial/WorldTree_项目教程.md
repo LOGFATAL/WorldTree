@@ -144,19 +144,31 @@ project.godot
 
 ## 3. 玩家交互从按键到结果的完整链路
 
-这是目前最重要的一条链。
+项目当前处于交互架构迁移期，因此暂时存在新旧两条链路。新功能只允许接入新链路；旧链路只为尚未迁移的净化器、世界树供水、床和修复点继续运行。
+
+已迁移的污水池使用：
 
 ```text
 玩家按 E / Space
--> PlayerInteractor 找最近的 InteractionArea
+-> PlayerInteractor 找到最近的 InteractableComp
+-> InteractableComp 创建 InteractionCtx
+-> InteractionService 从 ConfigDb 解析 action
+-> InteractionDispatcher 找到对应 InteractionHandler
+-> CollectHandler 执行采集
+-> ItemContainerComp 原子写入玩家格子背包
+-> InteractionService 统一记录结果并发出信号
+```
+
+尚未迁移的旧交互物暂时使用：
+
+```text
+玩家按 E / Space
+-> PlayerInteractor 找到 InteractionArea
 -> InteractionArea 创建 InteractionContext
--> WaterLoopState 接收交互上下文
--> InteractionRouter 把 interaction_id 转成 action_id
--> InteractionActionDispatcher 找能处理该 action 的执行器
--> 对应 ActionExecutor 执行玩法
--> ResourceBank / 状态节点改变
--> FeedbackService / 信号广播
--> RootSurfaceController 推送到 HUD
+-> WaterLoopState 接收上下文
+-> InteractionRouter 解析旧 action_id
+-> InteractionActionDispatcher 找到旧 ActionExecutor
+-> ResourceBank 或旧状态节点改变
 ```
 
 ### 第一步：PlayerInteractor 找目标
@@ -173,108 +185,85 @@ project.godot
 
 这就是分工的第一步：输入层只处理输入和目标选择。
 
-### 第二步：InteractionArea 发出上下文
+### 第二步：新交互物创建 InteractionCtx
 
-脚本：`scripts/interactables/interaction_area.gd`
+脚本：`scripts/components/interactable_comp.gd`
 
-`InteractionArea` 是通用交互点。它不写具体玩法，只描述：
+`InteractableComp` 从同一设施的 `FacilityComp` 读取：
 
-- 交互 ID 是什么。
-- 显示名是什么。
-- 提示文本是什么。
-- 运行时实例 ID 是什么。
-- 是否能交互。
+- `facility_id`：设施配置 ID。
+- `level`：当前设施等级。
+- `instance_id`：世界中的唯一实例 ID。
+- `slot`：当前交互位置，例如 `main`、`input` 或 `output`。
+- `cmd`：玩家发出的交互指令，例如 `PRIMARY`。
 
-触发时，它会创建 `InteractionContext`，里面包含：
+这些运行时信息会组成 `InteractionCtx`。上下文只携带本次请求，不保存长期游戏状态。
 
-- `interaction_id`：行为类型，例如 `simple_purifier`。
-- `runtime_instance_id`：这一台具体实例，例如未来的 `simple_purifier_0007`。
-- `interactor`：谁触发了交互，当前通常是 Player。
-- `target_node`：被交互的节点。
-- `action_id`：后续由路由补齐。
+### 第三步：InteractionService 解析配置
 
-设计思维：交互物只说“我是谁，我被谁触发了”，不在这里直接写资源增减。
+脚本：`autoload/interaction_service.gd`
 
-### 第三步：WaterLoopState 接收交互上下文
+`InteractionService` 把上下文交给 `ConfigDb.facility`，按设施 ID、slot 和 cmd 查询 Luban 配置，从而得到 `InteractAct`。因此不再需要把 `polluted_pool_01` 手工翻译成字符串 action。
 
-脚本：`scripts/world/water_loop_state.gd`
+解析完成后，`InteractionService` 把上下文交给新的 `InteractionDispatcher`。
 
-这个名字来自早期水循环原型。现在它已经不是“什么都做”的巨型脚本了，很多逻辑已经拆出去了。它目前主要负责：
+### 第四步：InteractionDispatcher 找 Handler
 
-- 连接当前地图里的交互物。
-- 监听 `InteractionRegistryService` 动态注册的新交互物。
-- 接收 `InteractionContext`。
-- 向 `InteractionRouter` 查询 action。
-- 把 action 交给 `InteractionActionDispatcher`。
-- 保留睡觉后的夜晚吸收结算。
+脚本：`scripts/systems/interactions/interaction_dispatcher.gd`
 
-换句话说，它现在更像地图交互流程的中转站，加上一个暂时还没拆出去的睡觉结算。
-
-### 第四步：InteractionRouter 做翻译
-
-脚本：`scripts/systems/interactions/interaction_router.gd`
-
-`interaction_id` 是“我点的是哪个交互物类型”。
-`action_id` 是“这次应该执行哪种玩法动作”。
-
-例子：
+新的分发器保存 `InteractAct -> InteractionHandler` 映射。例如：
 
 ```text
-polluted_pool_01 -> collect_polluted_pool
-simple_purifier -> use_simple_purifier
-world_tree_feed_point -> interact_world_tree
-treehouse_bed -> sleep_and_resolve_night
-purification_basin_ruin_01 -> repair_purification_basin
+COLLECT -> CollectHandler
 ```
 
-为什么要多一层？
+`InteractionHandler` 统一提供：
 
-因为同一种交互物以后可能根据状态执行不同动作，或者不同交互物可以共用同一个动作。路由层让“场景对象”和“玩法执行”不要绑死。
+- `can_execute(ctx)`：无副作用预检。
+- `execute(ctx)`：正式执行并返回 `SystemResult`。
 
-### 第五步：InteractionActionDispatcher 找执行器
+Handler 不直接负责日志；最终结果由 `InteractionService` 统一记录。
 
-脚本：`scripts/systems/interactions/interaction_action_dispatcher.gd`
+### 第五步：旧链路只负责尚未迁移内容
 
-分发器拿到 `action_id` 后，会遍历已注册的执行器，看谁支持这个 action。
+以下旧文件暂时继续服务净化器、世界树、床和修复点：
 
-当前执行器包括：
+- `interaction_area.gd`
+- `interaction_context.gd`
+- `interaction_router.gd`
+- `interaction_action_dispatcher.gd`
+- `interaction_action_executor.gd`
+- 各旧 `ActionExecutor`
 
-- `GatheringActionExecutor`
-- `PurifierActionExecutor`
-- `WorldTreeActionExecutor`
-- `BuildingRepairActionExecutor`
-- `WaterLoopState`
-
-每个执行器都继承 `InteractionActionExecutor`，提供自己支持的 action 列表。
-
-设计思维：系统之间通过“我能处理哪些 action”协作，而不是互相直接调用一堆具体函数。
+它们不是新功能的扩展入口。对应玩法迁移完成并通过测试后，将按 `FLOW-06` 和 `FLOW-07` 的清理门槛删除。
 
 ## 4. 当前五个主要玩法系统
 
 ### 4.1 污水采集
 
-执行器：`scripts/systems/gathering/gathering_action_executor.gd`
+处理器：`scripts/systems/gathering/collect_handler.gd`
 
 数据：
 
-- `scripts/definitions/gathering_rule_def.gd`
-- `data/definitions/gathering/polluted_pool_basic.tres`
+- `config/luban/tables/building.xlsx` 中的 collection 与 interaction 配置。
+- `data/json/` 中的 Luban 生成数据。
+- `ConfigDb.facility` 提供的运行时查询接口。
 
 流程：
 
 ```text
-collect_polluted_pool
--> GatheringActionExecutor
--> 读取 polluted_pool_basic.tres
--> 得到 outputs
--> ResourceTransactionHelper.add_resource_stacks()
--> ResourceBankService 增加污水
--> FeedbackService 写反馈
+玩家按 E
+-> InteractableComp 创建 InteractionCtx
+-> InteractionService 解析 COLLECT
+-> InteractionDispatcher 找到 CollectHandler
+-> CollectHandler 查询设施当前等级的 collection 配置
+-> ItemContainerComp 预检全部产出
+-> 全部产出原子写入玩家背包
 ```
 
-当前规则是：采集一次获得 `polluted_water x1`。
+当前测试配置是：设施 `1004` 每次采集产生物品 `1000 x 10`。
 
-重点：采集产出不是写死在执行器里，而是优先读 `.tres`。执行器只保留兜底规则。
+重点：产出、物品 ID 和数量来自 Luban；Handler 只执行通用规则。玩家背包已使用固定格子和 `max_stack`，放不下全部产出时不会产生部分写入。
 
 ### 4.2 净化器
 
@@ -600,11 +589,18 @@ scenes/app/main.tscn
 scenes/world/root_surface/root_surface_formal.tscn
 scripts/world/root_surface_controller.gd
 scripts/actors/player/player_interactor.gd
-scripts/interactables/interaction_area.gd
+scripts/components/interactable_comp.gd
+scripts/components/facility_comp.gd
+autoload/config_db.gd
+autoload/interaction_service.gd
+scripts/systems/interactions/interaction_dispatcher.gd
+scripts/systems/gathering/collect_handler.gd
+scripts/components/item_container_comp.gd
+scripts/interactables/interaction_area.gd（旧链路，迁移期间参考）
 scripts/world/water_loop_state.gd
-scripts/systems/interactions/interaction_router.gd
-scripts/systems/interactions/interaction_action_dispatcher.gd
-scripts/systems/*/*_action_executor.gd
+scripts/systems/interactions/interaction_router.gd（旧链路）
+scripts/systems/interactions/interaction_action_dispatcher.gd（旧链路）
+scripts/systems/*/*_action_executor.gd（旧链路）
 autoload/definition_db.gd
 data/definitions/**/*.tres
 ```
@@ -641,12 +637,13 @@ data/definitions/**/*.tres
 
 通常要改：
 
-1. `data/definitions/interactions/` 新增交互定义。
-2. `scenes/interactables/` 新增交互物场景，挂 `InteractionArea`。
-3. `data/definitions/interactions/root_surface_route_table.tres` 加路由。
-4. 如果是新 action，给 `InteractionRouter` 增加 action ID。
-5. 新增或复用 ActionExecutor。
-6. 在地图场景里实例化交互物。
+1. 在 Luban facility catalog 中建立设施或世界对象 ID。
+2. 在 interaction 配置中填写 slot、cmd、action 和 prompt。
+3. `scenes/interactables/` 新增场景，组合 `FacilityComp` 与 `InteractableComp`。
+4. 已有 action 直接复用 Handler；新 action 才扩展 `InteractAct` 并新增 Handler。
+5. 在 `InteractionService` 注册新 Handler。
+6. 在地图场景里实例化交互物并配置稳定实例 ID。
+7. 增加预检和正式执行集成测试。
 
 ### 新增净化器等级
 

@@ -1,11 +1,11 @@
-[gd_resource type="TileSet" format=3]
+[gd_resource type="TileSet" format=3 uid="uid://qhnqpu6hxf0v"]
 
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_moss_32.png" id="1_sma1l"]
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_dirt_32.png" id="2_yykf8"]
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_stone_path_32.png" id="3_jb0is"]
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_pollution_32.png" id="4_i06dm"]
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_water_32.png" id="5_rv82e"]
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/tiles/terrain_revival_32.png" id="6_jkqiu"]
+[ext_resource type="Texture2D" uid="uid://bk7vn02qm2ovs" path="res://assets/art/placeholder/tiles/terrain_moss_32.png" id="1_sma1l"]
+[ext_resource type="Texture2D" uid="uid://w7v0iw3eyjch" path="res://assets/art/placeholder/tiles/terrain_dirt_32.png" id="2_yykf8"]
+[ext_resource type="Texture2D" uid="uid://b38r2m22kfk3u" path="res://assets/art/placeholder/tiles/terrain_stone_path_32.png" id="3_jb0is"]
+[ext_resource type="Texture2D" uid="uid://dar2t32sarnqx" path="res://assets/art/placeholder/tiles/terrain_pollution_32.png" id="4_i06dm"]
+[ext_resource type="Texture2D" uid="uid://p5gr3eu0tgd" path="res://assets/art/placeholder/tiles/terrain_water_32.png" id="5_rv82e"]
+[ext_resource type="Texture2D" uid="uid://dry6r340g6sne" path="res://assets/art/placeholder/tiles/terrain_revival_32.png" id="6_jkqiu"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_r7i8l"]
 texture = ExtResource("1_sma1l")

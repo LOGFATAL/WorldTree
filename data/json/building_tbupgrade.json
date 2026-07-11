@@ -1,0 +1,39 @@
+[
+  {
+    "id": 1000,
+    "info": [
+      [
+        1,
+        {
+          "conds": [
+            {
+              "target_id": 1000,
+              "target_value": 20,
+              "opt": 7,
+              "type": 6
+            },
+            {
+              "target_id": 1001,
+              "target_value": 10,
+              "opt": 7,
+              "type": 6
+            }
+          ]
+        }
+      ]
+    ],
+    "desc": ""
+  },
+  {
+    "id": 1001,
+    "info": [
+      [
+        2,
+        {
+          "conds": []
+        }
+      ]
+    ],
+    "desc": ""
+  }
+]

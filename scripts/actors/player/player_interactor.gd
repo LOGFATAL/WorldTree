@@ -40,10 +40,18 @@ func _process(_delta: float) -> void:
 func try_interact() -> bool:
 	var interactable := get_active_interactable()
 	if interactable == null:
+		GameLog.debug(GameLog.INTERACTION, "玩家发起交互，但附近没有可用目标。", {
+			"actor": get_parent().name,
+			"position": global_position,
+		})
 		return false
 	if not interactable.has_method("interact"):
 		return false
 
+	GameLog.debug(GameLog.INTERACTION, "玩家向目标发起交互请求。", {
+		"actor": get_parent().name,
+		"target": interactable.name,
+	})
 	interaction_requested.emit(interactable)
 	interactable.interact(_get_interactor_actor())
 	return true

@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="InteractionRouteTableDef" format=3]
+[gd_resource type="Resource" script_class="InteractionRouteTableDef" format=3 uid="uid://cchq4q5wwnoo0"]
 
-[ext_resource type="Script" path="res://scripts/definitions/interaction_route_table_def.gd" id="1_route_table"]
-[ext_resource type="Script" path="res://scripts/definitions/interaction_route_def.gd" id="2_route"]
+[ext_resource type="Script" uid="uid://ddj0kejpqqw8p" path="res://scripts/definitions/interaction_route_table_def.gd" id="1_route_table"]
+[ext_resource type="Script" uid="uid://b22meh0sji4uc" path="res://scripts/definitions/interaction_route_def.gd" id="2_route"]
 
 [sub_resource type="Resource" id="InteractionRouteDef_polluted_pool"]
 script = ExtResource("2_route")

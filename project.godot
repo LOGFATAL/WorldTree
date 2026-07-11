@@ -16,20 +16,22 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 [autoload]
 
-EventBus="*res://autoload/event_bus.gd"
 DefinitionDb="*res://autoload/definition_db.gd"
+EventBus="*res://autoload/event_bus.gd"
 GameClockService="*res://autoload/game_clock_service.gd"
 ResourceBankService="*res://autoload/resource_bank_service.gd"
 FeedbackService="*res://autoload/feedback_service.gd"
 RuntimeInstanceIdService="*res://autoload/runtime_instance_id_service.gd"
 InteractionRegistryService="*res://autoload/interaction_registry_service.gd"
 SaveService="*res://autoload/save_service.gd"
+ConfigDb="*res://autoload/config_db.gd"
+InteractionService="*uid://bs0x4ibrj0hq"
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
-window/stretch/mode="disabled"
+window/stretch/scale_mode="integer"
 
 [rendering]
 

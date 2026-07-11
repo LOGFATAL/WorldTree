@@ -1,0 +1,64 @@
+extends Node
+class_name FacilityComp
+
+# 设施实例 ID 的分配方式。
+enum InstanceIdMode {
+	# 地图中固定摆放的设施，由开发者填写稳定 ID。
+	MANUAL,
+
+	# 游戏运行时建造的设施，由服务自动生成自增 ID。
+	AUTO_ALLOCATE,
+}
+
+# 设施实例身份组件：保存设施配置 ID 和当前等级。
+# 采集、存储、生产等系统通过这个组件定位 Luban 配置。
+
+# 对应 facility.catalog 中的设施 ID。
+@export var facility_id: int = 0
+
+# 当前设施等级，用于查询 collection、storage 等表中的等级配置。
+@export_range(1, 999, 1) var level: int = 1
+
+# 当前设施实例 ID 的分配方式。
+@export var instance_id_mode: InstanceIdMode = InstanceIdMode.MANUAL
+
+# 当前设施在游戏世界中的唯一实例 ID。
+@export var instance_id: StringName = &""
+
+
+# 节点进入场景树后检查设施配置，并准备实例 ID。
+# 形参：无。
+func _ready() -> void:
+	if facility_id <= 0 or level <= 0:
+		GameLog.error(GameLog.FACILITY, "设施身份配置无效。", {
+			"node": get_parent().name,
+			"facility_id": facility_id,
+			"level": level,
+		})
+		return
+
+	_prepare_instance_id()
+
+	if instance_id.is_empty():
+		GameLog.error(GameLog.FACILITY, "设施没有有效的实例 ID。", {
+			"node": get_parent().name,
+			"facility_id": facility_id,
+		})
+
+
+# 判断当前设施身份是否完整有效。
+# 形参：无。
+func is_valid_facility() -> bool:
+	return facility_id > 0 and level > 0 and not instance_id.is_empty()
+
+
+# 根据分配模式准备设施实例 ID。
+# 形参：无。
+func _prepare_instance_id() -> void:
+	if not instance_id.is_empty():
+		RuntimeInstanceIdService.reserve_instance_id(instance_id)
+		return
+
+	if instance_id_mode == InstanceIdMode.AUTO_ALLOCATE:
+		var type_id := StringName("facility_%d" % facility_id)
+		instance_id = RuntimeInstanceIdService.allocate_instance_id(type_id)

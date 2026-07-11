@@ -12,12 +12,12 @@
 - `WORLD_TREE_PROJECT_PROGRESS_SUMMARY.md`
 - `WORLD_TREE_PROJECT_PROPOSAL.md`
 - `WORLD_TREE_MVP_MAP_BLOCKOUT.md`
-- `docs/systems/README.md`
-- `docs/systems/RESOURCE_ECONOMY.md`
-- `docs/systems/WORLD_TREE_PROGRESSION.md`
-- `docs/systems/DAY_NIGHT_SETTLEMENT_SYSTEM.md`
-- `docs/systems/TWIGLING_SYSTEM.md`
-- `docs/buildings/README.md`
+- `docs/systems/玩法系统索引.md`
+- `docs/systems/资源经济系统.md`
+- `docs/systems/世界树复苏阶段.md`
+- `docs/systems/昼夜与夜晚结算系统.md`
+- `docs/systems/嫩枝小人系统.md`
+- `docs/buildings/建筑系统索引.md`
 
 本线程暂不修改玩法设计正文。稳定结论先记录在本进度文档，后续经用户或总控线程确认后再落盘到系统文档。
 

@@ -23,10 +23,18 @@ func setup(success_value: bool, message_value: String = "", changes_value: Dicti
 	return self
 
 
-# 判断结果是否成功。
-# 形参：无。
-func is_success() -> bool:
-	return succeeded
+# 创建成功的系统操作结果。
+# message_value：操作成功后的反馈文本。
+# changes_value：操作产生的变化数据。
+static func success(message_value: String = "", changes_value: Dictionary = {}) -> SystemResult:
+	return SystemResult.new().setup(true, message_value, changes_value)
+
+
+# 创建失败的系统操作结果。
+# message_value：操作失败后的反馈文本。
+# changes_value：操作附带的诊断数据。
+static func failure(message_value: String = "", changes_value: Dictionary = {}) -> SystemResult:
+	return SystemResult.new().setup(false, message_value, changes_value)
 
 
 # 返回可调试或未来存档查看的字典快照。

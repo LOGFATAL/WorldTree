@@ -27,9 +27,9 @@
 - `scenes/mvp_blockout.tscn`
 - `scripts/world_tree_mvp_blockout.gd`
 - `scripts/player_controller.gd`
-- `docs/systems/RESOURCE_ECONOMY.md`
-- `docs/systems/DAY_NIGHT_SETTLEMENT_SYSTEM.md`
-- `docs/systems/WORLD_TREE_PROGRESSION.md`
+- `docs/systems/资源经济系统.md`
+- `docs/systems/昼夜与夜晚结算系统.md`
+- `docs/systems/世界树复苏阶段.md`
 
 ## 已验证内容
 
@@ -1589,3 +1589,366 @@ HUD 当前显示：
 - `PROD-ART-01` 不能在没有正式美术资源的情况下宣称最终完成；本轮完成的是工程占位接入和替换原则记录。
 - 存档当前只有一个槽位，没有标题界面和存档选择界面。
 - 嫩枝小人当前是无碰撞占位表现，不包含任务系统或复杂 AI。
+
+## 2026-07-07 系统与建筑设计库驱动的新项目需求
+
+用户在 `docs/` 下新增 `systems/` 和 `buildings/` 两个设计目录，希望基于系统模块设计和建筑设计整理一份新的项目需求。
+
+本次完成：
+
+- 新增 `docs/requirements/WorldTree_项目需求总纲.md`。
+- 需求总纲把新增的系统设计库和建筑设计库整理为长期产品路线、系统需求池、建筑需求池和推荐开发顺序。
+- 更新 `docs/README.md`，在“需求与生产范围”中加入项目需求总纲入口。
+
+说明：
+
+- 旧的 `WorldTree_正式生产需求池.md` 仍作为近期工程任务池使用。
+- 新的项目需求总纲负责解释长期系统线和建筑线，后续具体开发前再拆成更小的工程任务。
+
+## 2026-07-07 建筑目录表结构规范第一版
+
+用户认可“真正进代码的字段要克制”，并提出建筑目录可以新增一行 `0 / 1` 标记字段是否导出到 `.tres`。本轮先设计建筑目录表结构，不直接改写现有 `建筑目录.tsv`。
+
+本次完成：
+
+- 新增 `docs/buildings/建筑目录表结构规范.md`。
+- 规范采用三行表头：第 1 行机器字段、第 2 行中文说明、第 3 行 `.tres` 导出标记。
+- 字段分为身份、定位、解锁、放置与场景、系统接口、升级模型、阅读与维护七组。
+- 明确第一版建议导出字段和不导出字段，并记录旧版 `建筑目录.tsv` 字段迁移关系。
+- 更新 `docs/buildings/建筑系统索引.md`，加入表结构规范入口。
+
+当前边界：
+
+- 尚未迁移 `docs/buildings/data/建筑目录.tsv`。
+- 尚未编写 `xlsx -> tsv` 或 `tsv -> tres` 导入脚本。
+- 表结构仍等待用户和玩法线程手动审阅与修改。
+
+## 2026-07-07 建筑等级表结构规范第一版
+
+用户认可所有建筑等级先放在一张总表中管理；如果后期某类建筑出现大量独有字段，再追加扩展表。本轮先生成建筑等级表规范和三行表头模板，不覆盖现有 `docs/buildings/data/建筑等级.tsv`。
+
+本次完成：
+
+- 新增 `docs/buildings/建筑等级表结构规范.md`。
+- 新增 `docs/buildings/data/建筑等级_三行表头模板.tsv`。
+- 建筑等级表采用三行表头：机器字段、中文说明、`.tres` 导出标记。
+- 字段分为身份、解锁与前置、升级方式与消耗、运行时数值、能力与规则、UI 与维护信息。
+- 明确旧版 `建筑等级.tsv` 到新版字段的迁移关系。
+- 更新 `docs/buildings/建筑系统索引.md`，加入建筑等级表规范和模板入口。
+
+当前边界：
+
+- 尚未迁移旧的 `docs/buildings/data/建筑等级.tsv`。
+- 尚未编写 `xlsx -> tsv` 或 `tsv -> tres` 导入脚本。
+- `capability_ids`、`effect_ids`、`rule_id` 等字段未来可能需要独立定义表。
+
+## 2026-07-07 建筑表管线与等级扩展表修正
+
+用户指出所有建筑等级放在一张大宽表里不合理，例如嫩枝巢庭不应该填写储水或蓄水字段；并提醒建筑数据管线应该是 `xlsx -> tsv -> tres`，不能只设计 TSV。
+
+本次修正：
+
+- 通读 `docs/buildings/categories/` 下五个类别文档：水处理建筑、嫩枝小人巢、根庭家园、根下遗迹与古代设施、天气与生态建筑。
+- 将 `docs/buildings/建筑等级表结构规范.md` 改为“建筑等级基础表 + 系统扩展表”方案。
+- 等级基础表只保留所有建筑共有字段：身份、前置、升级、通用能力、UI 摘要和维护信息。
+- 系统扩展表按真实类别拆分：水处理净化、水处理储水、水网管理、嫩枝巢庭、根庭、遗迹设施、天气生态。
+- 新增 `docs/buildings/建筑数据工作簿规范.md`，明确 XLSX 是人工编辑源，TSV 是导出中间层，`.tres` 是 Godot 运行时资源。
+- 新增 `docs/buildings/data/建筑数据工作簿模板.xlsx`，包含建筑目录、等级基础、七个系统扩展 sheet 和字段字典。
+- 新增 `docs/buildings/data/建筑等级_基础_三行表头模板.tsv`，让它只作为等级基础表模板，不再包含水处理或储水专用字段。
+- 更新 `docs/buildings/建筑系统索引.md`，修正原先“TSV 是唯一结构化数据源”的不完整表述。
+
+当前边界：
+
+- 尚未迁移旧的 `docs/buildings/data/建筑等级.tsv`。
+- 尚未编写 `xlsx -> tsv` 导出脚本。
+- 尚未编写 `tsv -> tres` 生成脚本。
+- 扩展表字段仍需用户和玩法线程审阅后再定稿。
+
+## 2026-07-07 清理旧建筑等级宽表模板
+
+用户确认保留 TSV 作为 Git 可读对比层，同时要求清理旧的 `建筑等级_三行表头模板.tsv`。
+
+本次完成：
+
+- 删除旧的 `docs/buildings/data/建筑等级_三行表头模板.tsv`。
+- 保留新的 `docs/buildings/data/建筑等级_基础_三行表头模板.tsv` 作为等级基础表模板。
+- 更新 `docs/buildings/建筑系统索引.md` 和 `docs/buildings/建筑数据工作簿规范.md`，移除旧模板引用。
+
+## 2026-07-07 建筑表四行表头与 ID 规则统一
+
+用户指出 `01_建筑目录` 之外，`02_等级基础` 和后续扩展 sheet 也存在大写短横线 ID 示例；并询问为什么 `02_等级基础` 后直接跳到 `10_水处理净化`。
+
+本次完成：
+
+- 所有导出 sheet 规范从三行表头升级为四行表头：机器字段、中文说明、数据类型、`.tres` 导出标记。
+- 机器 ID 规则统一为小写 snake_case，例如 `water_filter_01`、`water_filter_01_l1`、`tree_stage_02`。
+- 机器数组分隔符统一为英文分号 `;`，中文说明字段仍可使用中文标点。
+- 新增 `03_升级消耗明细` 和 `04_解锁条件明细` 到工作簿，承接资源消耗和复杂前置条件，避免在单元格里塞二维数据。
+- 更新 `docs/buildings/data/建筑数据工作簿模板.xlsx`，加入类型行、`03/04` sheet、lower_snake_case 示例 ID 和英文分号数组。
+- 将 `docs/buildings/data/建筑等级_基础_三行表头模板.tsv` 替换为 `docs/buildings/data/建筑等级_基础_四行表头模板.tsv`。
+- 更新 `docs/buildings/建筑数据工作簿规范.md`、`docs/buildings/建筑等级表结构规范.md`、`docs/buildings/建筑目录表结构规范.md` 和 `docs/buildings/建筑系统索引.md`。
+
+当前边界：
+
+- `docs/buildings/data/建筑目录.tsv` 和 `docs/buildings/data/建筑等级.tsv` 仍是旧版设计快照，尚未迁移。
+- 尚未编写 `xlsx -> tsv` 导出脚本。
+- 尚未编写 `tsv -> tres` 生成脚本。
+
+## 2026-07-07 升级消耗表人工录入规则修正
+
+用户明确提出 `03_升级消耗明细` 的 XLSX 人工录入需要更短、更接近数值表的结构，并要求 `id` / 分组字段可留空，由导出 TSV 和 `.tres` 时补全。
+
+本次完成：
+
+- 明确 `03_升级消耗明细` 的人工录入列为 `id`、`level`、`item_id`、`amount`、`consume_timing`、`notes`。
+- `id` 和 `level` 在 XLSX 中允许留空，导出器必须向下继承上一条非空值。
+- 导出 TSV / `.tres` 时生成 `cost_group_id = id + "_l" + level + "_cost"`。
+- 导出 TSV / `.tres` 时生成 `level_id = id + "_l" + level`。
+- `item_id` 明确使用数字，后续由 item 表统一定义显示名、类型和运行时含义。
+- 建筑配置 ID 不再为了运行时多实例追加 `01` 后缀；配置表使用 `water_filter`，运行时实例 ID 以后由场景或存档系统生成。
+- 更新 `docs/buildings/建筑数据工作簿规范.md`、`docs/buildings/建筑等级表结构规范.md`、`docs/buildings/建筑目录表结构规范.md` 和 `docs/buildings/data/建筑等级_基础_四行表头模板.tsv`。
+
+当前边界：
+
+- `docs/buildings/data/建筑数据工作簿模板.xlsx` 当前被表格软件占用，无法直接覆盖。
+- 已生成 `docs/buildings/data/建筑数据工作簿模板_待替换.xlsx`，内容已按新规则更新；关闭原工作簿后可替换正式模板文件。
+
+## 2026-07-07 建筑 JSON 源数据第一版
+
+- 根据当前讨论，建筑配置源数据开始从 `xlsx/tsv` 方案转向手写 JSON 源数据，便于表达等级、消耗、解锁条件和系统专属规则的嵌套结构。
+- 新增 `data/source/building/water_filter.json`，作为“滤根器官”的第一版建筑源配置样板。
+- 本文件采用 `id = 1000` + `building_id = water_filter` 的双标识：数字 ID 用于稳定引用和后续导表，字符串 ID 用于人工阅读和调试。
+- 源 JSON 不手写 `level_id`；建筑等级由 `id + level` 定位，导表阶段如有需要再生成调试唯一键。
+- `item_id`、`event_id` 等外部引用当前仍是占位值，正式 item / event / building catalog 表确定后需要统一回填。
+- 后续建议补 `JSON Schema`，用于校验必填字段、类型、ID 范围、枚举值和外部引用合法性。
+
+## 2026-07-07 建筑 JSON Schema 字段说明
+
+- 新增 `data/schemas/building.schema.json`，用于给 `data/source/building/*.json` 提供中文字段说明、类型提示和基础校验。
+- 已给 `data/source/building/water_filter.json` 添加 `$schema`，VS Code 打开该文件时可以通过鼠标悬停查看字段用途。
+- Schema 当前覆盖 `water_filter.json` 已使用的字段，包括建筑基础信息、运行时规则、等级数组、升级消耗、解锁条件、水处理配置、天气修正和沉渣规则。
+- 约定 JSON 源数据继续保持标准 JSON，不改成 JSONC；字段说明放在 Schema 中，避免后续导表工具还要剥离注释。
+- 本机 Python 环境未安装 `jsonschema` 包，因此命令行暂时只验证了 JSON 格式；VS Code 侧的 Schema 提示不受影响。
+
+## 2026-07-07 建筑 JSON 字段瘦身
+
+- 根据用户反馈，`water_filter.json` 顶层移除 `production_stage`、`source_doc`、`role`、`runtime`。
+- `levels` 中移除 `level_name`、`design_status`、`world_tree_stage_required`、`upgrade_method`、`requires_night_settlement`。
+- 同步更新 `data/schemas/building.schema.json`，避免 VS Code 继续提示已废弃字段。
+- 当前保留 `upgrade_days`，因为它属于可能直接影响建造/升级结算的数值字段；如果后续确认升级都即时完成，再移除。
+- 当前数据源原则调整为：JSON 只放高价值运行/导表字段，玩法说明、生产阶段、来源文档和设计状态留在 Markdown 文档或任务系统中。
+
+## 2026-07-07 回到 XLSX 建筑表工作流
+
+- 用户确认 JSON + Schema 的维护体验不适合当前手动配表阶段，建筑数据工作流回到 `building.xlsx -> TSV -> TRES`。
+- 已检查 `docs/buildings/data/building.xlsx`，当前 sheet 为 `readme`、`catalog`、`upgrade_info`、`upgrade_cost`、`upgrade_cond`。
+- 已修正 `upgrade_info` 表头拼写：`upgrda_cost` -> `upgrade_cost`，`upgrda_cond` -> `upgrade_cond`。
+- 已将 `upgrade_cond.target_id` 改为 `target`，因为该字段含义由 `condition_type` 决定，不一定是 ID。
+- 已同步 `readme`，明确 `upgrade_info.id` 引用 `catalog.id`，`upgrade_cost.id` 和 `upgrade_cond.id` 是组 ID。
+- 新增 `docs/buildings/建筑表导出规则.md`，固定四行表头、空白继承、组 ID、数组分隔、跨表引用和导出流程。
+
+## 2026-07-07 全局定义表
+
+- 用户确认 `condition_type` 长期会被建筑、任务、成就、科技树等系统复用，因此不放在 `building.xlsx` 内部。
+- 新增 `docs/definitions/data/definitions.xlsx`，当前包含 `condition_type` 和 `condition_operator` 两个数据 sheet。
+- 新增 `docs/definitions/通用定义表导出规则.md`，说明全局条件类型、操作符和业务表引用方式。
+- 更新 `docs/buildings/建筑表导出规则.md`，要求 `upgrade_cond.condition_type` 和 `upgrade_cond.operator` 引用 `definitions.xlsx`。
+- `condition_type` 当前启用 `world_tree` 与 `event`；预留但未启用 `building_level` 与 `item_owned`。
+- 尝试直接更新 `docs/buildings/data/building.xlsx` 时文件被表格软件占用，已生成 `docs/buildings/data/building_待替换.xlsx`，其中包含 `tree_level -> world_tree` 和 readme 引用全局定义表的改动。
+
+## 2026-07-07 XLSX 到 TSV 导出脚本
+
+- 用户关闭 `building.xlsx` 后，已用 `building_待替换.xlsx` 替换正式 `docs/buildings/data/building.xlsx`。
+- 新增通用脚本 `tools/data/export_xlsx_to_tsv.py`。
+- 脚本读取四行表头：字段名、中文说明、类型、导出标记；只导出第 4 行标记为 `1` 的列。
+- 当前支持 `int`、`bool`、`String`、`StringName`、`Array[...]` 的基础转换。
+- 当前支持通过 `--inherit-column SHEET:FIELD` 指定空白继承字段。
+- 已用 `docs/definitions/data/definitions.xlsx` 生成 `definitions_condition_type.tsv` 和 `definitions_condition_operator.tsv`。
+- 已用 dry-run 验证 `building.xlsx` 可导出 4 个数据 sheet，但暂未正式生成建筑 TSV。
+
+## 2026-07-07 建筑表 TSV 首次导出
+
+- 已正式导出 `docs/buildings/data/building.xlsx`：
+  - `building_catalog.tsv`：7 行。
+  - `building_upgrade_info.tsv`：8 行。
+  - `building_upgrade_cost.tsv`：6 行。
+  - `building_upgrade_cond.tsv`：3 行。
+- 导出器的空白继承生效，`upgrade_info.id`、`upgrade_cost.id`、`upgrade_cond.id` 在 TSV 中均已补全。
+- 轻量交叉检查结果：`upgrade_info.id` 均能在 `catalog.id` 中找到。
+- 当前数据仍未完整：`upgrade_info` 引用了尚未填写的消耗组 `1000103`、`1000104`、`1000105`、`1001100`、`1002100`。
+- 当前数据仍未完整：`upgrade_info` 引用了尚未填写的条件组 `1000102`、`1000103`、`1000104`、`1000105`、`1001100`、`1002100`。
+
+## 2026-07-07 building_upgrade_info TSV 转 TRES 试验
+
+- 新增 `scripts/definitions/building_upgrade_info_row_def.gd`，表示 `building_upgrade_info.tsv` 的单行资源。
+- 新增 `scripts/definitions/building_upgrade_info_table_def.gd`，表示表级资源，并提供按建筑 ID + 等级查询的方法。
+- 新增 `tools/data/export_building_upgrade_info_tsv_to_tres.py`，将 `building_upgrade_info.tsv` 转成表级 `.tres`。
+- 已生成 `data/generated/buildings/building_upgrade_info_table.tres`，当前包含 8 行升级主表数据。
+- 已新增验证脚本和验证场景：`tools/data/validate_generated_building_upgrade_info_table.gd`、`tools/data/validate_generated_building_upgrade_info_table_node.gd`、`tools/data/validate_generated_building_upgrade_info_table.tscn`。
+- Python 转换器语法检查通过，并已重跑生成 `.tres`。
+- Godot 4.7 `--check-only --script` 未报告解析错误；但当前 Windows Godot CLI 没有进入运行态 marker 验证，后续需要在编辑器或修正 CLI 调用方式后再做真正加载查询验证。
+
+## 2026-07-07 Dictionary TRES 示例
+
+- 用户询问 `.tres` 是否可以直接保存 `Dictionary`。
+- 新增 `scripts/definitions/building_upgrade_info_dictionary_example_def.gd`，只用于演示 Dictionary 字段导出，不参与正式数据流。
+- 新增 `data/generated/buildings/building_upgrade_info_dictionary_example.tres`，演示用字符串复合键 `"1000:1"` 和 `Vector2i(1000, 1)` 保存升级行资源。
+- 结论：`.tres` 可以保存 Dictionary，但可读性和与 TSV 行表的对应关系都不如 `Array[RowResource]` 清晰；更推荐正式资源用数组保存，运行时再建立 Dictionary 索引。
+
+## 2026-07-07 生成表 manifest 方案记录
+
+- 用户询问以后每新增一张表，是否都要在 `DefinitionDb.reload_definitions()` 中手动增加加载语句。
+- 已确认后续改造方向：导表脚本不直接改写 `DefinitionDb.reload_definitions()` 的函数体，而是生成或更新统一的 `data/generated/generated_table_manifest.gd`。
+- `DefinitionDb` 后续只实现一次通用加载逻辑：读取 manifest、加载表级 `.tres`、如果表提供 `build_index()` 就调用、再按 `table_id` 缓存。
+- 新增表时只更新数据源、生成 `.tres` 和 manifest，避免每张表都手动维护 DefinitionDb 路径代码。
+- 已同步记录到 `docs/tech/数据定义基线.md` 和 `docs/buildings/建筑表导出规则.md`；当前仅记录方案，尚未改造代码。
+
+## 2026-07-07 Luban 配置管线验证切片
+
+- 用户提供本机 Luban 主项目 `D:/github/luban` 和示例项目 `D:/github/luban_examples`，并确认后续大概率迁移到 Luban 方案。
+- 已运行官方 `Projects/GDScript_json` 示例，确认本机可用 Luban 预编译工具生成 GDScript + JSON。
+- 新增 WorldTree 自己的 Luban 实验入口：
+  - `data/luban/luban.conf`
+  - `data/luban/Defines/building.xml`
+  - `data/luban/Datas/building/upgrade_info.xlsx`
+  - `tools/luban/gen_gdscript_json.bat`
+- 已用当前 `building_upgrade_info.tsv` 数据生成 Luban 源表，并通过 Luban 生成：
+  - `scripts/generated/luban/schema.gd`
+  - `data/generated/luban/json/building_tbupgradeinfo.json`
+- 验证结果：
+  - Luban 生成成功。
+  - JSON 行数为 8。
+  - `id = 1001` 的 `capability_ids` 已正确导出两个能力标签。
+  - Godot 4.7 `--check-only --script res://scripts/generated/luban/schema.gd` 通过。
+- 关键发现：
+  - Luban `mode="map"` 不支持 `id+level` 联合主键，当前改用 `mode="list" index="id+level"`。
+  - GDScript 生成结果当前只提供列表访问，后续应由 `DefinitionDb` 或包装服务建立 `id + level` 查询索引。
+  - Luban 源表中的简单字符串数组使用英文逗号更稳；旧 TSV 的英文分号数组在迁移时由脚本转换。
+- 已新增 `docs/tech/Luban配置管线验证.md` 和 `data/luban/README.md` 记录方案、命令、结论和迁移边界。
+
+## 2026-07-07 Luban Schema 改为 Excel 源表
+
+- 用户明确希望以 Excel 方式维护源表，认为 Excel 比 XML 更好维护、更可读。
+- 已将 WorldTree Luban 切片从 XML schema 改为 Excel schema：
+  - 新增 `data/luban/Datas/__tables__.xlsx`。
+  - 新增 `data/luban/Datas/__beans__.xlsx`。
+  - 新增 `data/luban/Datas/__enums__.xlsx`。
+  - `data/luban/luban.conf` 改为读取上述三张 Excel schema 表。
+  - 删除不再使用的 `data/luban/Defines/building.xml`。
+- 处理了 Luban Excel schema 的细节：`__beans__.xlsx` 的 `*fields` 表头必须合并单元格，否则字段组无法正确识别。
+- 已用 Excel schema 重新生成 `scripts/generated/luban/schema.gd` 和 `data/generated/luban/json/building_tbupgradeinfo.json`。
+- 验证结果：
+  - Luban 生成成功。
+  - JSON 行数仍为 8。
+  - `id = 1001` 的 `capability_ids` 仍正确导出两个能力标签。
+  - Godot 4.7 `--check-only --script res://scripts/generated/luban/schema.gd` 通过。
+- 已更新 `docs/tech/Luban配置管线验证.md` 和 `data/luban/README.md`，明确正式路线不再手写 XML schema。
+
+## 2026-07-08 Luban 正式迁移第一、二步
+
+- 将 `D:/github/luban_examples/Tools/Luban` 的预编译工具完整复制到 `tools/luban/bin`，固定版本为 Luban `4.10.1`。
+- `tools/luban/gen_gdscript_json.bat` 已移除本机绝对路径，改为只调用项目内 `tools/luban/bin/Luban.exe`。
+- `.gitignore` 已为 `tools/luban/bin` 增加例外，确保 Luban 可随私有仓库同步到其他开发机器。
+- `data/luban/Datas/building/upgrade_info.xlsx` 已改成 `##var / ##type / ##group / ##` 四类内嵌表头，并保留原有 8 条配置数据。
+- `data/luban/Datas/__tables__.xlsx` 已将 `building.TbUpgradeInfo.read_schema_from_file` 设为 `true`。
+- `data/luban/Datas/__beans__.xlsx` 已移除重复的 `building.UpgradeInfo` 定义，后续仅用于跨表复用的复杂结构。
+- 已使用项目内 Luban 重新生成 GDScript 和 JSON；8 条数据、整数类型和 `capability_ids` 数组断言均通过。
+- Godot 4.7 对 `res://scripts/generated/luban/schema.gd` 的 `--check-only` 解析检查通过。
+- 下一同步点：把 Luban 生成结果接入 `DefinitionDb`，建立 `Vector2i(building_id, level)` 运行时索引；在此之前继续保留旧 TSV/TRES 管线。
+
+## 2026-07-08 配置管线试验文件清理
+
+- 用户决定由独立 `WorldTree-Luban` 线程重新设计正式配置表，并指定 `docs/buildings/data/building.xlsx` 为当前唯一保留的业务工作簿。
+- 已清理 JSON + Schema、XLSX -> TSV -> TRES、Luban -> JSON 三套试验链路的数据源、生成物、转换脚本和专属说明文档。
+- 已删除建筑升级表的试验 Resource 脚本、生成 TRES、验证场景和旧 TSV 文件。
+- 保留正式建筑玩法/分类文档、Godot 当前手写 Resource 系统和 `tools/luban/bin` 工具本体。
+- 已更新 `docs/buildings/建筑系统索引.md` 与 `docs/tech/数据定义基线.md`，移除旧 TSV/TRES manifest 路线。
+- 用户关闭被占用的 `upgrade_info.xlsx` 后，已删除整个残留的 `data/luban` 目录；当前业务工作簿只保留 `docs/buildings/data/building.xlsx`。
+
+## 2026-07-10 通用游戏日志工具
+
+- 新增 `scripts/core/game_log.gd`，提供无状态静态日志接口，不需要注册 Autoload。
+- 已统一定义 `DEBUG / INFO / WARN / ERROR` 四个日志级别，以及配置、交互、采集、库存、设施、建筑、世界树、存档和 UI 等常用分类。
+- 日志支持附加结构化 `Dictionary` 上下文；调试构建中的 `DEBUG / WARN / ERROR` 会通过 `get_stack()` 自动定位真实调用文件、函数和行号。
+- 底层继续使用 Godot 原生 `print()`、`push_warning()` 和 `push_error()`，文件记录与日志轮换仍交由 Godot 处理。
+- 开发构建会把全部日志级别镜像到“输出”面板，`WARN / ERROR` 同时保留 Godot 错误分类；Release 构建默认只保留 `WARN / ERROR`。
+- 当前只完成公共工具，不批量替换旧 MVP 输出；后续新正式代码优先使用 `GameLog`，旧输出随所属模块替换时逐步迁移。
+- `InteractionService` 的空上下文错误和交互拒绝警告已接入 `GameLog`；拒绝日志会附带完整 `InteractionCtx` 调试字段。
+- 已删除 `FacilityComp` 对公开字段的三个无逻辑 getter，修复其与 `Object.get_instance_id()` 的签名冲突；调用方后续直接读取设施组件字段。
+- 已删除未被调用的 `ConfigDb.get_tables()`，并将原始 Luban 表引用收为内部 `_tables`，外部继续通过领域 Repo 查询配置。
+- `SystemResult` 已增加 `success()` 与 `failure()` 工厂函数，新交互链路不再使用啰嗦的 `new().setup(...)`；为兼容旧 `ActionResult` 暂时保留 `setup()`，并避免与子类旧静态工厂重名。
+- 组件命名已统一为 `facility_comp.gd / FacilityComp`；交互目标后续采用业内常见的 `interactable_comp.gd / InteractableComp`，与发起方 `PlayerInteractor` 形成 `Interactor / Interactable` 语义对。
+- 后续命名优先采用 Godot 与常见游戏架构术语；文件使用 `snake_case`、类使用 `PascalCase`，仅保留 `id / ui / db / ctx / comp` 等清晰且常用的缩写。
+- 污水池场景已由旧 `InteractionArea` 继承结构重建为 `PollutedPool + FacilityComp + MainInteractable + CollisionShape2D`，并正确关联新 `InteractableComp`。
+- 已修复 `player.tscn` 对旧 `item_container_component.gd` 路径和 UID 的残留引用；启动场景和污水池独立加载均无红色错误。
+- 当前剩余的未使用参数提示来自旧定义校验和旧交互执行接口，暂不作为新交互链路阻塞项，待对应旧模块替换时处理。
+- Godot 4.7 编辑器级解析和现有 headless smoke check 均已通过。
+
+## 2026-07-10 新采集交互链路与工程复盘
+
+- 新增抽象 `InteractionHandler`，明确每个动作处理器必须分别实现无副作用的 `can_execute(ctx)` 与正式 `execute(ctx)`。
+- `InteractionDispatcher` 改为保存 `InteractAct -> InteractionHandler` 映射；预检和执行均直接按枚举查表，不再遍历旧执行器列表。
+- 新增 `CollectHandler` 并注册到 `InteractionService`；旧草案 `CollectionHandler` 已改为与 `COLLECT` 动作一致的命名。
+- 玩家通过 `PlayerController.get_item_container()` 暴露物品接收能力；Handler 不再扫描交互者子节点寻找 `Inventory`。
+- `InteractableComp.check_interaction()` 已提供给提示 UI 做靠近预检；预检失败会返回 `SystemResult.message`，例如“背包已满。”，且不会修改游戏状态。
+- `ItemContainerComp` 原有的总数量容量只是临时模型，已于 2026-07-11 被固定格子与单格堆叠模型替换。
+- 采集产出的 item ID、数量、等级与引用完整性已移到 `ConfigDb` 加载阶段统一验证，不再在每次按 E 时重复验证静态配置。
+- Handler 只返回 `SystemResult`，不重复输出成功/失败日志；正式执行结果由 `InteractionService` 统一记录并发送 `interaction_finished`。
+- 新增 `tests/integration/collect_interaction_test.tscn`：验证空背包预检、采集 `item 1000 x 10`、满背包提示、失败执行不改变库存。
+- Godot 4.7 console 实际运行测试通过，marker 为 `[WorldTreeTest] collect interaction passed`；主场景 smoke check 同时通过。
+
+### 后续编码约束
+
+- 新增模块前先确认领域归属、调用频率、依赖方向、失败报告者和数据校验时机，不能只因为模式常见就直接套用。
+- 静态配置错误优先在 Luban 生成或 `ConfigDb` 加载阶段检查；运行时只检查会变化的状态和执行边界。
+- `can_execute()` 必须无副作用；`execute()` 必须重新确认动态条件，不能把靠近时的预检结果当成执行保证。
+- 不允许 Handler 通过遍历场景树猜测依赖；交互者或目标应提供明确、可测试的能力接口或组件引用。
+- 不为每个 Handler 重复定义只做日志与 Result 包装的 `_fail()`；结果由 Handler 返回，日志由明确的上层边界统一记录。
+- 同一层不得把相同 message 和 changes 同时写日志并再原样塞入 Result；先确定这一层是结果生产者还是结果观察者。
+- 双遍历只能用于有明确事务理由的 `preflight + commit`；静态合法性检查不得放进高频交互热路径。
+- 修改基类静态 API 前必须检查子类同名方法；GDScript 静态方法不能依赖 C++ 风格的重载或隐藏语义。
+- 验证“运行成功”必须使用 `Godot_*_console.exe`、实际场景 marker 和结果断言；GUI 可执行文件快速返回 0 只能证明启动请求已提交，不能证明场景逻辑执行完成。
+
+## 2026-07-11 格子背包与采集原子提交
+
+- Luban 物品表已加入 `max_stack`，生成的 `GlobalConfig.Item` 可以读取每种物品的单格堆叠上限。
+- 新增 `ItemConfigRepo`，业务代码通过 `ConfigDb.item` 查询物品定义；修正初始化参数为 `_tables.Tb`，不把完整配置表误传给物品仓库。
+- 新增运行时值对象 `ItemStack`，只保存 `item_id` 和 `amount`；`max_stack` 始终来自配置，避免运行时状态和策划数据产生双重来源。
+- `ItemContainerComp` 已改为固定格子模型：空格使用 `null`，支持按物品上限堆叠、查询格子副本、原子批量加入、原子移除和只增不减的格子扩容。
+- 批量加入会先在格子深层副本中模拟，任意产出放不下时不提交任何变化，避免采集多种产出时出现一半成功、一半丢失。
+- `CollectHandler` 已删除旧 `CollectPlan` 和依赖 `assert` 保证提交正确性的逻辑，改为调用容器的 `can_add_items()` 与 `try_add_items()`。
+- 采集集成测试使用一个格子的背包验证：污水从 10 补到 `max_stack = 40` 后预检返回“背包已满”，再次执行不会改变库存；marker `[WorldTreeTest] collect interaction passed` 已通过。
+- `run_headless_smoke_check.ps1` 已改用 Godot console 可执行文件，并会检查 `SCRIPT ERROR / ERROR / [ERROR]` 输出，避免脚本解析失败时仍误报 passed。
+- 新增 `docs/requirements/物品与设施水循环链路开发需求.md`，将后续工作拆为 `FLOW-01` 至 `FLOW-07`；后续可以按编号选择执行，并以需求中的迁移门槛控制旧文件删除。
+- `FLOW-01` 已完成自动化验收：新增 `item_container_transaction_test.tscn`，验证跨格堆叠、批量加入/扣除原子性、扣空格子、变化信号和只读格子副本；专项 marker、原采集测试及主场景 smoke check 均通过。
+- 已更新 `docs/tutorial/WorldTree_项目教程.md`：明确当前处于新旧交互迁移期，将污水采集改为 `ConfigDb -> InteractionService -> CollectHandler -> ItemContainerComp` 正式链路，并把旧 Router / ActionExecutor 标记为仅服务尚未迁移内容。
+- `facility.xlsx` 已新增 `storage_copy`：使用 `level -> storage_key -> StorageInfo` 两层 Map，示例包含净水器 `input/output` 两个 BULK 存储位。
+- `__enums__.xlsx` 中已确认存在 `StorageMode(SLOT/BULK)`；`__beans__.xlsx` 已将 `StorageInfo` 更新为 `mode/slot_count/max_amount/item_ids/item_types`，并新增 `StorageLevelInfo.storages`。
+- Luban 已成功完成 Schema 加载；完整数据生成暂被 `facility.xlsx` 的 `upgrade!B8` 既有标量 ID 多行/子列错误阻断，本轮未覆盖 `scripts/config` 与 `data/json` 正式生成物。
+- 用户与编程线程后续固定分工：用户负责业务代码与配置修改；编程线程负责新增测试脚本/场景、命令行执行、回归检查和验收记录。
+- 新增 `facility_storage_config_test.tscn`，验证净水器 `input/output` 的 BULK 模式、容量、物品过滤，以及不存在的 storage key、等级和设施查询；marker `[WorldTreeTest] facility storage config passed` 已通过。
+- `FLOW-01` 容器事务测试、污水采集测试和主场景 smoke check 同时回归通过。
+
+## 2026-07-11 显式存储槽位配置
+
+- FLOW-02 存储模型从“整个容器共享一种模式和容量”调整为“每个槽位独立拥有规则和物品堆”。
+- `StorageInfo` 已改名为 `StorageSlotInfo`，字段为 `slot_id/mode/max_amount/item_ids/item_types`；旧 `slot_count` 已删除。
+- 新增 `StorageGroupInfo.slots`，用于表达 `input/output/main` 等命名存储组所包含的槽位数组。
+- `StorageLevelInfo.storages` 当前结构为 `map<string, StorageGroupInfo>`；包装层用于适配 Luban Excel 的多行数组录入，同时为存储组后续扩展访问规则保留清晰边界。
+- `facility.xlsx` 的净水器一级配置当前包含 `input/slot_id=0` 与 `output/slot_id=0` 两个 BULK 槽位，容量均为 50，分别限制物品 1000 与 1001。
+- Luban Schema 加载、数据校验、GDScript 和 JSON 生成全部通过；生成 JSON 已确认形成 `storage group -> slots[] -> slot fields` 层级。
+- 旧 `FacilityConfigRepo.get_storage_info()`、`ItemContainerComp.apply_storage_info()` 和两份存储专项测试仍引用已删除的 `GlobalConfig.StorageInfo/slot_count`，下一步必须按 `StorageGroupInfo + StorageSlotInfo` 重构，当前不应运行 Godot 回归测试。
+
+## 2026-07-12 Luban 配方与通用加工组件
+
+- Luban 正式配置已加入独立 `recipe.xlsx` 和 `facility.xlsx/processing`；配方保存基础处理时间、输入与输出，设施加工配置保存等级、配方 ID、批量倍率和速度倍率。
+- `building.TbProcessing` 已注册到 Luban 表定义，生成 `building_tbprocessing.json` 与 `GlobalConfig.BuildingTbProcessing`；净水器 `1001` 一级当前使用配方 `1000`。
+- 新增 `RecipeConfigRepo`，并通过 `ConfigDb.recipe` 查询全局配方；`FacilityConfigRepo` 新增设施等级加工配置与指定配方加工参数查询。
+- `ItemConfigRepo` 已同步 Luban 当前生成类型 `CommonTbItem/CommonItem`，`ConfigDb` 使用 `_tables.TbItem/TbRecipe/TbProcessing` 完成正式加载。
+- 新增 `ProcessingComp`，实现单次通用加工：检查设施配方支持、计算批量输入输出、预检并扣除原料、按 `recipe.speed / speed_multi` 计时、写入产物。
+- 加工状态当前包括 `IDLE/RUNNING/BLOCKED_OUTPUT`；加工期间输出仓被其他逻辑占满时保留 `_pending_outputs`，空间恢复后再完整写入，不返还或复制原料。
+- `ProcessingComp` 作为设施场景中的独立能力组件读取兄弟 `FacilityComp` 的设施 ID 与等级；`FacilityComp` 继续只承担设施身份，不反向管理所有能力组件。
+- 新增 `processing_config_test.tscn`，验证配方 `1000` 与净水器 `1001` 一级加工参数能够通过两个 Repo 正确关联。
+- 新增 `processing_comp_test.tscn`，验证原料不足、成功扣料、禁止重复启动、输出阻塞、恢复落仓、状态信号和完成信号。
+- 回归 marker `[WorldTreeTest] processing config query passed`、`[WorldTreeTest] FLOW-04 processing component passed`、FLOW-01 容器事务和污水采集测试全部通过；Godot 4.7 主场景 smoke check 通过。
+- 下一步进入加工交互与场景接入：建立对应 Handler，将净水器的 `FacilityComp/input/output/ProcessingComp` 组合到正式场景，并继续补齐玩家与设施之间的存取交互。

@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1001,
+    "recipe_infos": [
+      [
+        1,
+        {
+          "infos": [
+            {
+              "recipe_id": 1000,
+              "batch_size": 1,
+              "speed_multi": 1
+            }
+          ]
+        }
+      ]
+    ],
+    "desc": ""
+  }
+]

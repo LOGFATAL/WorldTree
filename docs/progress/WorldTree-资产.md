@@ -19,7 +19,7 @@
 - `WORLD_TREE_TILE_SCALE_SPEC.md`
 - `WORLD_TREE_PLAYER_CHARACTER_DIRECTION.md`
 - `assets/README.md`
-- `docs/buildings/README.md`
+- `docs/buildings/建筑系统索引.md`
 
 ## 当前美术状态
 

@@ -1,5 +1,5 @@
 param(
-    [string]$GodotPath = "D:\Godot\Godot_v4.7-stable_win64.exe",
+    [string]$GodotPath = "D:\Godot\Godot_v4.7-stable_win64_console.exe",
     [int]$QuitAfterSeconds = 5
 )
 
@@ -22,22 +22,26 @@ Write-Host "[WorldTree] Scene:   $BootScene"
 $global:LASTEXITCODE = $null
 Push-Location $ProjectRoot
 try {
-    & $GodotPath --headless --path $ProjectRoot --scene $BootScene --quit-after $QuitAfterSeconds
+    $GodotOutput = @(& $GodotPath --headless --path $ProjectRoot --scene $BootScene --quit-after $QuitAfterSeconds 2>&1)
     $ExitCode = $LASTEXITCODE
+    $GodotOutput | ForEach-Object { Write-Host $_ }
 }
 finally {
     Pop-Location
 }
 
-if ($null -eq $ExitCode) {
-    Write-Host "[WorldTree] Godot did not report an exit code; process returned to PowerShell."
-    Write-Host "[WorldTree] Smoke check passed."
-    exit 0
-}
-
 if ($ExitCode -ne 0) {
     Write-Error "Godot smoke check failed. Exit code: $ExitCode"
     exit $ExitCode
+}
+
+$ReportedErrors = @($GodotOutput | Where-Object {
+    $Line = $_.ToString()
+    $Line -match "SCRIPT ERROR:" -or $Line -match "(^|\s)ERROR:" -or $Line -match "\[ERROR\]"
+})
+if ($ReportedErrors.Count -gt 0) {
+    Write-Error "Godot smoke check found error output."
+    exit 1
 }
 
 Write-Host "[WorldTree] Smoke check passed."

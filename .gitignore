@@ -22,6 +22,10 @@ dist/
 *.aab
 *.ipa
 
+# Keep the pinned Luban generator available to every development machine.
+!tools/luban/bin/
+!tools/luban/bin/**
+
 # Logs, crash reports, and temporary files.
 *.log
 *.tmp

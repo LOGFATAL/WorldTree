@@ -1,0 +1,133 @@
+extends Node
+
+# 交互配置成功解析后发出。
+# ctx：已经写入最终动作的交互上下文。
+# info：从 Luban 配置中查询到的交互信息。
+signal interaction_resolved(ctx: InteractionCtx, info: GlobalConfig.InteractInfo)
+
+# 交互请求无法解析时发出。
+# ctx：解析失败的交互上下文。
+# reason：失败原因，主要用于调试。
+signal interaction_rejected(ctx: InteractionCtx, reason: String)
+
+# 一次交互执行结束后发出，无论结果成功还是失败。
+# ctx：本次交互上下文。
+# result：动作执行结果。
+signal interaction_finished(ctx: InteractionCtx, result: SystemResult)
+
+# 当前交互服务持有的动作分发器。
+var _dispatcher: InteractionDispatcher = InteractionDispatcher.new()
+
+# 处理 COLLECT 动作的采集处理器。
+var _collect_handler: CollectHandler = CollectHandler.new()
+
+
+# 服务启动时注册正式交互处理器。
+# 形参：无。
+func _ready() -> void:
+	register_handler(GlobalConfig.InteractAct.COLLECT, _collect_handler)
+
+
+# 根据设施身份、交互位置和玩家指令解析最终动作。
+# ctx：本次交互请求的完整上下文。
+func resolve(ctx: InteractionCtx) -> GlobalConfig.InteractInfo:
+	return _resolve(ctx, true)
+
+
+# 对一次交互执行无副作用预检，供提示 UI 查询失败原因。
+# ctx：需要预检的交互上下文。
+func can_execute(ctx: InteractionCtx) -> SystemResult:
+	if _resolve(ctx, false) == null:
+		return SystemResult.failure("交互配置不可用。")
+	return _dispatcher.can_execute(ctx)
+
+
+# 解析并执行一次完整交互。
+# ctx：本次交互请求的完整上下文。
+func execute(ctx: InteractionCtx) -> SystemResult:
+	var info := resolve(ctx)
+	if info == null:
+		var failed_result := SystemResult.failure("交互配置解析失败。")
+		interaction_finished.emit(ctx, failed_result)
+		return failed_result
+
+	var result := _dispatcher.dispatch(ctx)
+	_log_result(ctx, result)
+	interaction_finished.emit(ctx, result)
+	return result
+
+
+# 注册指定交互动作的处理器。
+# action：需要处理的 InteractAct 枚举值。
+# handler：负责预检和执行该动作的处理器。
+func register_handler(action: int, handler: InteractionHandler) -> bool:
+	return _dispatcher.register_handler(action, handler)
+
+
+# 注销指定交互动作的处理器。
+# action：需要注销的 InteractAct 枚举值。
+# handler：申请注销的处理器。
+func unregister_handler(action: int, handler: InteractionHandler) -> bool:
+	return _dispatcher.unregister_handler(action, handler)
+
+
+# 执行内部解析；预检模式不会发送信号或输出日志。
+# ctx：本次交互请求的完整上下文。
+# report：是否报告正式交互的解析过程和失败原因。
+func _resolve(ctx: InteractionCtx, report: bool) -> GlobalConfig.InteractInfo:
+	if ctx == null:
+		if report:
+			GameLog.error(GameLog.INTERACTION, "交互上下文不能为空。")
+		return null
+
+	if not ctx.is_valid_request():
+		if report:
+			_reject(ctx, "交互上下文缺少必要数据。")
+		return null
+
+	var info: GlobalConfig.InteractInfo = ConfigDb.facility.get_interact_info(
+		ctx.facility_id,
+		ctx.slot,
+		ctx.cmd
+	)
+	if info == null:
+		if report:
+			_reject(
+				ctx,
+				"找不到设施 %d、位置 %s、指令 %d 对应的交互配置。"
+				% [ctx.facility_id, ctx.slot, ctx.cmd]
+			)
+		return null
+
+	if info.action <= GlobalConfig.InteractAct.NONE:
+		if report:
+			_reject(ctx, "交互配置没有填写有效动作。")
+		return null
+
+	ctx.set_action(info.action)
+	if report:
+		var log_context := ctx.to_dict()
+		log_context["prompt"] = info.prompt
+		GameLog.debug(GameLog.INTERACTION, "交互配置解析成功。", log_context)
+		interaction_resolved.emit(ctx, info)
+	return info
+
+
+# 统一记录正式交互的最终执行结果。
+# ctx：本次交互上下文。
+# result：处理器返回的最终结果。
+func _log_result(ctx: InteractionCtx, result: SystemResult) -> void:
+	var log_context := ctx.to_dict()
+	log_context["changes"] = result.changes
+	if result.succeeded:
+		GameLog.info(GameLog.INTERACTION, result.message, log_context)
+	else:
+		GameLog.warn(GameLog.INTERACTION, result.message, log_context)
+
+
+# 统一处理交互解析失败。
+# ctx：解析失败的交互上下文。
+# reason：具体失败原因。
+func _reject(ctx: InteractionCtx, reason: String) -> void:
+	GameLog.warn(GameLog.INTERACTION, reason, ctx.to_dict())
+	interaction_rejected.emit(ctx, reason)

@@ -1,0 +1,44 @@
+[
+  {
+    "id": 1001,
+    "info": [
+      [
+        1,
+        {
+          "storages": [
+            [
+              "input",
+              {
+                "slots": [
+                  {
+                    "slot_id": 0,
+                    "max_stack": 50,
+                    "item_ids": [
+                      1000
+                    ],
+                    "item_types": []
+                  }
+                ]
+              }
+            ],
+            [
+              "output",
+              {
+                "slots": [
+                  {
+                    "slot_id": 0,
+                    "max_stack": 50,
+                    "item_ids": [
+                      1001
+                    ],
+                    "item_types": []
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  }
+]

@@ -1,6 +1,6 @@
 # WorldTree 总控进度
 
-最后更新：2026-07-04
+最后更新：2026-07-07
 
 ## 总控职责
 
@@ -56,8 +56,8 @@
 - 根目录旧 `WORLD_TREE_*` 文档
 - `WORLD_TREE_BUILDING_SYSTEM_MATRIX.xlsx`
 - `MIGRATION_FROM_OLD_PROJECT.md`
-- 旧 `docs/systems/`
-- 旧 `docs/buildings/`
+- 旧英文 `systems` 文档目录
+- 旧英文 `buildings` 文档目录
 - 旧 `docs/superpowers/`
 
 已移动到 `assets/回收站/已替代/`：
@@ -103,3 +103,19 @@
 - `docs/progress/WorldTree-*.md`：线程进度文档本身已带中文线程名，保留原文件名。
 - `archive/`：历史资料保持迁移后的原貌，不参与当前主线命名整理。
 - 代码、场景、资源文件：本次未修改玩法代码或 Godot 场景逻辑。
+
+## 2026-07-07 玩法与建筑文档命名整理
+
+根据用户进一步确认，`docs/` 下新增的玩法系统与建筑系统文档库采用“目录名保持英文、文件名改为中文”的命名方式，方便路径稳定，也方便在资源管理器中直接阅读文件名。
+
+最终状态：
+
+- `docs/systems/` 保留英文目录名，内部 Markdown 使用中文文件名。
+- `docs/buildings/` 保留英文目录名，内部 Markdown 使用中文文件名。
+- `docs/buildings/categories/` 保留英文目录名，分类 Markdown 使用中文文件名。
+- `docs/buildings/data/` 保留英文目录名，TSV 数据表使用中文文件名。
+- `README.md` 类入口文档改为更明确的中文索引名：`玩法系统索引.md`、`建筑系统索引.md`。
+- 建筑 TSV 数据表改名为 `建筑目录.tsv` 与 `建筑等级.tsv`。
+- `docs/README.md` 已补充“玩法与建筑设计”入口。
+
+本次只整理文档命名与引用，未修改玩法代码、Godot 场景或资源文件，也未执行 Git commit / push。

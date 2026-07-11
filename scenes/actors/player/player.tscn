@@ -1,8 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene format=3 uid="uid://bpd2igx6d2ab0"]
 
-[ext_resource type="Script" path="res://scripts/actors/player/player_controller.gd" id="1_controller"]
-[ext_resource type="Script" path="res://scripts/actors/player/player_interactor.gd" id="2_interactor"]
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/actors/player_placeholder_32x64.png" id="3_player_placeholder"]
+[ext_resource type="Script" uid="uid://dawfbi8v2kp4j" path="res://scripts/actors/player/player_controller.gd" id="1_controller"]
+[ext_resource type="Script" uid="uid://cqh3meba171us" path="res://scripts/actors/player/player_interactor.gd" id="2_interactor"]
+[ext_resource type="Texture2D" uid="uid://c570bxf8l6m8w" path="res://assets/art/placeholder/actors/player_placeholder_32x64.png" id="3_player_placeholder"]
+[ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="4_mpktj"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_player"]
 radius = 9.0
@@ -11,21 +12,25 @@ height = 28.0
 [sub_resource type="CircleShape2D" id="CircleShape2D_interaction_detector"]
 radius = 42.0
 
-[node name="Player" type="CharacterBody2D"]
+[node name="Player" type="CharacterBody2D" unique_id=1112908991 node_paths=PackedStringArray("item_container")]
 script = ExtResource("1_controller")
+item_container = NodePath("Inventory")
 
-[node name="VisualSprite" type="Sprite2D" parent="."]
+[node name="VisualSprite" type="Sprite2D" parent="." unique_id=1193444230]
 position = Vector2(0, -32)
 texture = ExtResource("3_player_placeholder")
 
-[node name="FootAnchor" type="Marker2D" parent="."]
+[node name="FootAnchor" type="Marker2D" parent="." unique_id=1022311641]
 
-[node name="BodyCollisionShape" type="CollisionShape2D" parent="."]
+[node name="BodyCollisionShape" type="CollisionShape2D" parent="." unique_id=1571952770]
 position = Vector2(0, -12)
 shape = SubResource("CapsuleShape2D_player")
 
-[node name="InteractionDetector" type="Area2D" parent="."]
+[node name="InteractionDetector" type="Area2D" parent="." unique_id=516481461]
 script = ExtResource("2_interactor")
 
-[node name="InteractionDetectionShape" type="CollisionShape2D" parent="InteractionDetector"]
+[node name="InteractionDetectionShape" type="CollisionShape2D" parent="InteractionDetector" unique_id=2123840198]
 shape = SubResource("CircleShape2D_interaction_detector")
+
+[node name="Inventory" type="Node" parent="." unique_id=837946953]
+script = ExtResource("4_mpktj")
