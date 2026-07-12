@@ -1,0 +1,84 @@
+[gd_scene format=3 uid="uid://bedesay6pj13c"]
+
+[ext_resource type="PackedScene" uid="uid://bhfyk7hyfmmui" path="res://scenes/ui/components/item_container_view.tscn" id="1_r3mph"]
+
+[node name="ProcessingView" type="VBoxContainer" unique_id=689418885]
+offset_right = 40.0
+offset_bottom = 40.0
+theme_override_constants/separation = 12
+
+[node name="FacilityHeader" type="HBoxContainer" parent="." unique_id=1384797595]
+layout_mode = 2
+
+[node name="FacilityTitle" type="Label" parent="FacilityHeader" unique_id=1154978773]
+layout_mode = 2
+text = "净水器"
+
+[node name="HeaderSpacer" type="Control" parent="FacilityHeader" unique_id=238276695]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StatusLabel" type="Label" parent="FacilityHeader" unique_id=2034985661]
+layout_mode = 2
+text = "状态：空闲"
+
+[node name="RecipeRow" type="HBoxContainer" parent="." unique_id=911170717]
+layout_mode = 2
+
+[node name="RecipeLabel" type="Label" parent="RecipeRow" unique_id=1848626210]
+layout_mode = 2
+text = "配方"
+
+[node name="RecipeOption" type="OptionButton" parent="RecipeRow" unique_id=1486273239]
+custom_minimum_size = Vector2(240, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="HeaderSeparator" type="HSeparator" parent="." unique_id=1693334065]
+layout_mode = 2
+
+[node name="StorageRow" type="HBoxContainer" parent="." unique_id=532832156]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 20
+
+[node name="InputView" parent="StorageRow" unique_id=1620436890 instance=ExtResource("1_r3mph")]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+title_text = "输入仓"
+columns = 2
+
+[node name="ActionCenter" type="CenterContainer" parent="StorageRow" unique_id=308043515]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+
+[node name="ActionVBox" type="VBoxContainer" parent="StorageRow/ActionCenter" unique_id=5897386]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ProcessLabel" type="Label" parent="StorageRow/ActionCenter/ActionVBox" unique_id=1172192518]
+layout_mode = 2
+text = "等待开始"
+
+[node name="ProgressBar" type="ProgressBar" parent="StorageRow/ActionCenter/ActionVBox" unique_id=1284907114]
+custom_minimum_size = Vector2(200, 24)
+layout_mode = 2
+max_value = 1.0
+show_percentage = false
+
+[node name="StartButton" type="Button" parent="StorageRow/ActionCenter/ActionVBox" unique_id=550103773]
+layout_mode = 2
+text = "开始加工"
+
+[node name="OutputView" parent="StorageRow" unique_id=1571381285 instance=ExtResource("1_r3mph")]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+title_text = "输出仓"
+columns = 2
+
+[node name="FeedbackLabel" type="Label" parent="." unique_id=658837987]
+layout_mode = 2
+autowrap_mode = 3

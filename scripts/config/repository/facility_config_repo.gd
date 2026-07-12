@@ -106,3 +106,9 @@ func get_processing_recipe(facility_id: int, level: int, recipe_id: int) -> Glob
 		if recipe.recipe_id == recipe_id:
 			return recipe
 	return null
+
+
+# 根据设施 ID 查询设施目录信息。
+# facility_id：设施配置 ID。
+func get_facility(facility_id: int) -> GlobalConfig.BuildingCatalog:
+	return _tables.TbCatalog.get_item(facility_id)

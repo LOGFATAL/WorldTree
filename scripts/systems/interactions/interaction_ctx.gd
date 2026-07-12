@@ -10,6 +10,9 @@ var actor: Node = null
 # 被交互的具体节点，通常是设施的 InteractionArea。
 var target: Node = null
 
+# 本次动作对应的明确执行目标，例如 ProcessingComp。
+var action_target: Node = null
+
 # 对应 facility.catalog 的设施 ID。
 var facility_id: int = 0
 
@@ -33,6 +36,7 @@ var act: int = 0
 # 写入一次交互请求的基础数据，并返回当前上下文。
 # actor_value：发起交互的对象。
 # target_value：被交互的目标节点。
+# action_target_value：本次动作对应的功能组件或设施控制器。
 # facility_id_value：设施配置 ID。
 # level_value：设施当前等级。
 # instance_id_value：具体设施实例 ID。
@@ -41,6 +45,7 @@ var act: int = 0
 func _init(
 	actor_value: Node,
 	target_value: Node,
+	action_target_value: Node,
 	facility_id_value: int,
 	level_value: int,
 	instance_id_value: StringName,
@@ -49,6 +54,7 @@ func _init(
 ) -> void:
 	actor = actor_value
 	target = target_value
+	action_target = action_target_value
 	facility_id = facility_id_value
 	level = level_value
 	instance_id = instance_id_value
@@ -92,9 +98,14 @@ func to_dict() -> Dictionary:
 	if is_instance_valid(target):
 		target_name = target.name
 
+	var action_target_name: String = ""
+	if is_instance_valid(action_target):
+		action_target_name = action_target.name
+
 	return {
 		"actor": actor_name,
 		"target": target_name,
+		"action_target": action_target_name,
 		"facility_id": facility_id,
 		"level": level,
 		"instance_id": String(instance_id),

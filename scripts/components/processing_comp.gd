@@ -35,6 +35,9 @@ var active_recipe_id: int = 0
 # 当前加工剩余秒数。
 var remaining_time: float = 0.0
 
+# 当前加工周期开始时的总持续时间。
+var active_duration: float = 0.0
+
 # 加工完成后等待写入输出仓的物品。
 var _pending_outputs: Array[ItemStack] = []
 
@@ -45,6 +48,13 @@ func _ready() -> void:
 	assert(facility_comp != null, "ProcessingComp：缺少 FacilityComp。")
 	assert(input_container != null, "ProcessingComp：缺少 input 容器。")
 	assert(output_container != null, "ProcessingComp：缺少 output 容器。")
+
+	var input_slots := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, facility_comp.level, &"input")
+	var output_slots := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, facility_comp.level, &"output")
+	assert(not input_slots.is_empty() and not output_slots.is_empty(), "ProcessingComp：缺少 input/output 存储配置。")
+	input_container.setup_configured_slots(input_slots)
+	output_container.setup_configured_slots(output_slots)
+
 	set_process(false)
 
 
@@ -54,9 +64,7 @@ func try_start(recipe_id: int) -> SystemResult:
 	if state != State.IDLE:
 		return SystemResult.failure("设施正在处理中。")
 
-	var recipe_info := ConfigDb.facility.get_processing_recipe(
-		facility_comp.facility_id, facility_comp.level, recipe_id
-	)
+	var recipe_info := ConfigDb.facility.get_processing_recipe(facility_comp.facility_id, facility_comp.level, recipe_id)
 	if recipe_info == null:
 		return SystemResult.failure("当前设施不支持该配方。")
 
@@ -76,11 +84,21 @@ func try_start(recipe_id: int) -> SystemResult:
 	assert(removed, "ProcessingComp：原料预检通过后扣除失败。")
 
 	active_recipe_id = recipe_id
-	remaining_time = recipe.speed / recipe_info.speed_multi
+	active_duration = recipe.speed / recipe_info.speed_multi
+	remaining_time = active_duration
 	_pending_outputs = outputs
 	_set_state(State.RUNNING)
 	set_process(true)
 	return SystemResult.success("开始加工。")
+
+
+# 返回当前加工周期的完成比例。
+# 形参：无。
+func get_progress_ratio() -> float:
+	if active_duration <= 0.0:
+		return 0.0
+
+	return clampf(1.0 - remaining_time / active_duration, 0.0, 1.0)
 
 
 # 每帧推进加工时间，或重试写入被阻塞的产物。
@@ -107,6 +125,7 @@ func _try_complete() -> void:
 
 	var completed_recipe_id := active_recipe_id
 	active_recipe_id = 0
+	active_duration = 0.0
 	remaining_time = 0.0
 	_pending_outputs.clear()
 	_set_state(State.IDLE)

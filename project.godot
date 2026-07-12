@@ -26,6 +26,7 @@ InteractionRegistryService="*res://autoload/interaction_registry_service.gd"
 SaveService="*res://autoload/save_service.gd"
 ConfigDb="*res://autoload/config_db.gd"
 InteractionService="*uid://bs0x4ibrj0hq"
+UiStateService="*uid://cn41e2lvaxqgl"
 
 [display]
 

@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://bewt5ml1lylc4"]
+
+[node name="ProcessingPanel" type="Control" unique_id=996119019]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dimmer" type="ColorRect" parent="." unique_id=1913406060]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 0.549)
+
+[node name="Center" type="CenterContainer" parent="." unique_id=447858762]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="WindowPanel" type="PanelContainer" parent="Center" unique_id=1305755669]
+custom_minimum_size = Vector2(1000, 600)
+layout_mode = 2
+
+[node name="PanelMargin" type="MarginContainer" parent="Center/WindowPanel" unique_id=150240596]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 24
+
+[node name="RootVBox" type="VBoxContainer" parent="Center/WindowPanel/PanelMargin" unique_id=1188809746]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderSpacer" type="Control" parent="Center/WindowPanel/PanelMargin" unique_id=967357966]
+layout_mode = 2

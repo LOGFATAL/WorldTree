@@ -210,6 +210,209 @@ func get_all_item_amounts() -> Dictionary[int, int]:
 	return totals
 
 
+# 尝试把指定源槽中的物品转移到指定目标槽。
+# target：目标物品容器；可以是当前容器本身。
+# source_slot_id：源槽的稳定 ID。
+# target_slot_id：目标槽的稳定 ID。
+# item_id：鼠标选择时记录的物品 ID，用于防止源槽物品已经变化。
+# requested_amount：本次请求转移的最大数量。
+func try_transfer_slot_to_slot(
+	target: ItemContainerComp,
+	source_slot_id: int,
+	target_slot_id: int,
+	item_id: int,
+	requested_amount: int
+) -> SystemResult:
+	if not is_instance_valid(target):
+		return SystemResult.failure("目标容器已经失效。")
+	if requested_amount <= 0:
+		return SystemResult.failure("转移数量必须大于零。")
+	if source_slot_id < 0 or source_slot_id >= _slots.size():
+		return SystemResult.failure("源槽不存在。")
+	if target_slot_id < 0 or target_slot_id >= target._slots.size():
+		return SystemResult.failure("目标槽不存在。")
+	if target == self and source_slot_id == target_slot_id:
+		return SystemResult.failure("源槽和目标槽不能相同。")
+
+	var source_stack := self.get_stack(source_slot_id)
+	if source_stack == null:
+		return SystemResult.failure("源槽已经为空。")
+	if source_stack.item_id != item_id:
+		return SystemResult.failure("源槽中的物品已经发生变化。")
+
+	var selected_amount := mini(requested_amount, source_stack.amount)
+	var source_next_slots := _copy_slots()
+	var target_next_slots := source_next_slots if target == self else target._copy_slots()
+	var source_slot := source_next_slots[source_slot_id]
+	var target_slot := target_next_slots[target_slot_id]
+	var target_stack := target_slot.get_item()
+
+	if target_stack != null and not source_stack.can_merge_with(target_stack):
+		if target != self:
+			return SystemResult.failure("不同容器之间不能交换不同物品。")
+		if selected_amount != source_stack.amount:
+			return SystemResult.failure("只有完整物品堆才能交换。")
+
+		var affected_items: Array[ItemStack] = [source_stack, target_stack]
+		if not source_slot.try_set_item(target_stack):
+			return SystemResult.failure("源槽不能接收目标物品。")
+		if not target_slot.try_set_item(source_stack):
+			return SystemResult.failure("目标槽不能接收源物品。")
+
+		_commit_slots(source_next_slots, affected_items)
+		return SystemResult.success("物品交换完成。", {
+			"item_id": item_id,
+			"requested_amount": selected_amount,
+			"transferred_amount": selected_amount,
+			"remaining_amount": 0,
+			"swapped": true,
+		})
+
+	var transferred_amount := target_slot.add_item(item_id, selected_amount)
+	if transferred_amount <= 0:
+		return SystemResult.failure("目标槽已满或不接受该物品。")
+
+	var removed_amount := source_slot.remove_item(item_id, transferred_amount)
+	assert(removed_amount == transferred_amount, "ItemContainerComp：目标槽写入后源槽未能移除相同数量。")
+
+	var affected_items: Array[ItemStack] = [ItemStack.new(item_id, transferred_amount)]
+	if target == self:
+		_commit_slots(source_next_slots, affected_items)
+	else:
+		_commit_slots(source_next_slots, affected_items)
+		target._commit_slots(target_next_slots, affected_items)
+
+	var remaining_amount := selected_amount - transferred_amount
+	var message := "物品转移完成。" if remaining_amount == 0 else "目标空间不足，已完成部分转移。"
+	return SystemResult.success(message, {
+		"item_id": item_id,
+		"requested_amount": selected_amount,
+		"transferred_amount": transferred_amount,
+		"remaining_amount": remaining_amount,
+		"swapped": false,
+	})
+
+
+# 尝试把指定源槽中的物品自动分配到目标容器。
+# target：接收物品的目标容器。
+# source_slot_id：被点击源槽的稳定 ID。
+# item_id：点击时记录的物品 ID，用于防止源槽物品变化。
+# requested_amount：本次请求转移的最大数量。
+func try_transfer_slot_to_container(
+	target: ItemContainerComp,
+	source_slot_id: int,
+	item_id: int,
+	requested_amount: int
+) -> SystemResult:
+	if not is_instance_valid(target):
+		return SystemResult.failure("目标容器已经失效。")
+	if target == self:
+		return SystemResult.failure("快速转移需要不同的源容器和目标容器。")
+	if requested_amount <= 0:
+		return SystemResult.failure("转移数量必须大于零。")
+	if source_slot_id < 0 or source_slot_id >= _slots.size():
+		return SystemResult.failure("源槽不存在。")
+
+	var source_stack := self.get_stack(source_slot_id)
+	if source_stack == null:
+		return SystemResult.failure("源槽已经为空。")
+	if source_stack.item_id != item_id:
+		return SystemResult.failure("源槽中的物品已经发生变化。")
+
+	var selected_amount := mini(requested_amount, source_stack.amount)
+	var source_next_slots := _copy_slots()
+	var target_next_slots := target._copy_slots()
+	var transferred_amount := _add_item_partially_to_slots(target_next_slots, item_id, selected_amount)
+	if transferred_amount <= 0:
+		return SystemResult.failure("目标容器已满或不接受该物品。")
+
+	var source_slot := source_next_slots[source_slot_id]
+	var removed_amount := source_slot.remove_item(item_id, transferred_amount)
+	assert(removed_amount == transferred_amount, "ItemContainerComp：目标容器写入后源槽未能移除相同数量。")
+
+	var affected_items: Array[ItemStack] = [ItemStack.new(item_id, transferred_amount)]
+	_commit_slots(source_next_slots, affected_items)
+	target._commit_slots(target_next_slots, affected_items)
+
+	var remaining_amount := selected_amount - transferred_amount
+	var message := "物品快速转移完成。" if remaining_amount == 0 else "目标空间不足，已完成部分转移。"
+	return SystemResult.success(message, {
+		"item_id": item_id,
+		"requested_amount": selected_amount,
+		"transferred_amount": transferred_amount,
+		"remaining_amount": remaining_amount,
+	})
+
+
+# 尝试把当前容器中所有同 ID 物品自动分配到目标容器。
+# target：接收物品的目标容器。
+# item_id：需要批量转移的物品 ID。
+# preferred_source_slot_id：玩家点击的源槽 ID，该槽优先被扣除。
+func try_transfer_all_matching_to_container(
+	target: ItemContainerComp,
+	item_id: int,
+	preferred_source_slot_id: int
+) -> SystemResult:
+	if not is_instance_valid(target):
+		return SystemResult.failure("目标容器已经失效。")
+	if target == self:
+		return SystemResult.failure("批量快速转移需要不同的源容器和目标容器。")
+	if item_id <= 0:
+		return SystemResult.failure("批量转移的物品 ID 无效。")
+	if preferred_source_slot_id < 0 or preferred_source_slot_id >= _slots.size():
+		return SystemResult.failure("被点击的源槽不存在。")
+
+	var preferred_stack := self.get_stack(preferred_source_slot_id)
+	if preferred_stack == null:
+		return SystemResult.failure("被点击的源槽已经为空。")
+	if preferred_stack.item_id != item_id:
+		return SystemResult.failure("被点击源槽中的物品已经发生变化。")
+
+	var source_slot_ids: Array[int] = [preferred_source_slot_id]
+	var requested_amount := preferred_stack.amount
+
+	for slot_id in range(_slots.size()):
+		if slot_id == preferred_source_slot_id:
+			continue
+
+		var stack := self.get_stack(slot_id)
+		if stack == null or stack.item_id != item_id:
+			continue
+
+		source_slot_ids.append(slot_id)
+		requested_amount += stack.amount
+
+	var source_next_slots := _copy_slots()
+	var target_next_slots := target._copy_slots()
+	var transferred_amount := _add_item_partially_to_slots(target_next_slots, item_id, requested_amount)
+	if transferred_amount <= 0:
+		return SystemResult.failure("目标容器已满或不接受该物品。")
+
+	var remaining_to_remove := transferred_amount
+	for slot_id in source_slot_ids:
+		var removed_amount := source_next_slots[slot_id].remove_item(item_id, remaining_to_remove)
+		remaining_to_remove -= removed_amount
+		if remaining_to_remove == 0:
+			break
+
+	assert(remaining_to_remove == 0, "ItemContainerComp：批量目标写入后未能从源槽移除相同数量。")
+
+	var affected_items: Array[ItemStack] = [ItemStack.new(item_id, transferred_amount)]
+	_commit_slots(source_next_slots, affected_items)
+	target._commit_slots(target_next_slots, affected_items)
+
+	var remaining_amount := requested_amount - transferred_amount
+	var message := "全部同类物品转移完成。" if remaining_amount == 0 else "目标空间不足，已完成部分批量转移。"
+	return SystemResult.success(message, {
+		"item_id": item_id,
+		"requested_amount": requested_amount,
+		"transferred_amount": transferred_amount,
+		"remaining_amount": remaining_amount,
+		"source_slot_count": source_slot_ids.size(),
+		"preferred_source_slot_id": preferred_source_slot_id,
+	})
+
+
 # 预检一批物品能否完整转移到目标容器，不修改任何状态。
 # target：接收物品的目标容器。
 # items：准备转移的物品堆列表。
@@ -368,28 +571,39 @@ func _emit_slot_changes(previous_slots: Array[ItemSlot], previous_amounts: Dicti
 func _stacks_equal(left: ItemStack, right: ItemStack) -> bool:
 	if left == null or right == null:
 		return left == right
-	return left.item_id == right.item_id and left.amount == right.amount
+	return left.amount == right.amount and left.can_merge_with(right)
 
 
-# 将一种物品分配到槽位副本，优先补充已有堆叠。
+# 尝试把指定数量完整分配到槽位副本。
 # slots：准备修改的槽位副本。
 # item_id：需要加入的物品配置 ID。
-# amount：需要加入的数量。
+# amount：必须完整加入的数量。
 func _add_item_to_slots(slots: Array[ItemSlot], item_id: int, amount: int) -> bool:
-	var remaining := amount
+	return _add_item_partially_to_slots(slots, item_id, amount) == amount
+
+
+# 尽可能把指定物品分配到槽位副本，并返回实际加入数量。
+# slots：准备修改的槽位副本。
+# item_id：需要加入的物品配置 ID。
+# requested_amount：请求加入的最大数量。
+func _add_item_partially_to_slots(slots: Array[ItemSlot], item_id: int, requested_amount: int) -> int:
+	if requested_amount <= 0:
+		return 0
+
+	var remaining := requested_amount
 
 	for slot: ItemSlot in slots:
 		if slot.get_amount(item_id) <= 0:
 			continue
 		remaining -= slot.add_item(item_id, remaining)
 		if remaining == 0:
-			return true
+			return requested_amount
 
 	for slot: ItemSlot in slots:
 		if not slot.is_empty():
 			continue
 		remaining -= slot.add_item(item_id, remaining)
 		if remaining == 0:
-			return true
+			return requested_amount
 
-	return false
+	return requested_amount - remaining

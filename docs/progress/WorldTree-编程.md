@@ -1,8 +1,15 @@
 # WorldTree-编程 进度文档
 
-线程名：WorldTree-编程  
-角色：Godot 4.6 游戏工程师 / GDScript 架构师 / 工具与资源管线工程师  
-最后更新：2026-06-08
+线程名：WorldTree-编程
+角色：Godot 4.7 游戏工程师 / GDScript 架构师 / Gameplay Systems Engineer / 交互系统设计 / 工具与资源管线工程师
+最后更新：2026-07-13
+
+## 当前角色与决策边界
+
+- 编程线程负责把已确认的玩家体验目标补全为无歧义的状态机、事务规则、异常边界、工程架构和自动测试。
+- 鼠标物品转移、容器权限、设施 UI 操作、输入映射等与运行时实现高度耦合的交互系统，由编程线程直接完成设计与实现。
+- 玩法线程负责世界观语义、玩法目标、成长节奏、数值平衡和跨系统体验取舍；相关决策发生变化时，由编程线程同步技术实现。
+- 不要求每一个交互细节都先转交玩法线程；只有影响核心玩法取舍或需要策划确认的分歧点再进行跨线程复核。
 
 ## 尺度重置提示
 
@@ -1952,3 +1959,15 @@ HUD 当前显示：
 - 新增 `processing_comp_test.tscn`，验证原料不足、成功扣料、禁止重复启动、输出阻塞、恢复落仓、状态信号和完成信号。
 - 回归 marker `[WorldTreeTest] processing config query passed`、`[WorldTreeTest] FLOW-04 processing component passed`、FLOW-01 容器事务和污水采集测试全部通过；Godot 4.7 主场景 smoke check 通过。
 - 下一步进入加工交互与场景接入：建立对应 Handler，将净水器的 `FacilityComp/input/output/ProcessingComp` 组合到正式场景，并继续补齐玩家与设施之间的存取交互。
+
+## 2026-07-13 FLOW-05 设施 UI 与槽位转移基础
+
+- 新增 `UiStateService` 与 `OpenHandler`，净水器 `PRIMARY` 交互现已通过 Luban 配置解析为 `OPEN`，并把完整 `InteractionCtx` 交给 UI 状态服务。
+- 净水器场景已组合 `FacilityComp`、input/output `ItemContainerComp`、`ProcessingComp` 和 `InteractableComp`；OPEN 动作的运行时目标为该设施的 `ProcessingComp`。
+- 新增可复用 `ItemSlotView` 与 `ItemContainerView`，支持根据运行时容器动态建立槽位、响应槽位变化信号和显示物品名称及数量。
+- 新增 `ProcessingView` 与 `ProcessingPanel` 场景骨架；完整面板控制器、鼠标携带状态和上下半屏布局留到下一工作日继续。
+- `ItemContainerComp` 新增槽到槽转移、单个源槽自动分配和全部同类物品批量转移；支持部分合并、玩家背包整堆交换、点击槽优先扣除和数量守恒。
+- 新增并通过 `item_slot_transfer_test.tscn`，覆盖部分合并、空槽移动、交换、跨容器限制、Ctrl 单堆分配、Shift+Ctrl 同类批量分配、部分容量、不兼容目标和无关物品不变。
+- 新增并通过 `open_interaction_test.tscn`，验证净水器 OPEN 动作、`UiStateService` 打开信号、活动上下文和关闭清理。
+- 容器事务、设施存储、加工配置、加工组件、容器视图回归测试及主场景 smoke check 全部通过。
+- 新增 `docs/tech/当前架构严苛审视与待办清单.md`；明日优先处理槽位输入事件、跨容器信号观察原子性和设施面板运行时闭环。

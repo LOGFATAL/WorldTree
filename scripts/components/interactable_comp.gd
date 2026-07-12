@@ -14,6 +14,10 @@ class_name InteractableComp
 # 当前交互区域是否允许被玩家使用。
 @export var enabled: bool = true
 
+# 当前交互动作对应的明确功能组件或设施控制器。
+# 加工设施可以关联 ProcessingComp；不需要额外目标的交互可以留空。
+@export var action_target: Node = null
+
 
 # 节点进入场景树后检查必要的场景引用。
 # 形参：无。
@@ -78,6 +82,7 @@ func _create_context(actor: Node, cmd: int) -> InteractionCtx:
 	return InteractionCtx.new(
 		actor,
 		self,
+		action_target,
 		facility_comp.facility_id,
 		facility_comp.level,
 		facility_comp.instance_id,

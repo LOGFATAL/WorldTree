@@ -20,6 +20,13 @@ func get_item(item_id: int) -> GlobalConfig.CommonItem:
 	return _table.get_item(item_id)
 
 
+# 根据物品 ID 查询当前使用的显示名称。
+# item_id：物品配置 ID。
+func get_display_name(item_id: int) -> String:
+	var item := get_item(item_id)
+	return item.desc if item != null else ""
+
+
 # 根据物品 ID 查询单格最大堆叠数量。
 # item_id：物品配置 ID。
 func get_max_stack(item_id: int) -> int:

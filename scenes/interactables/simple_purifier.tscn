@@ -1,12 +1,43 @@
 [gd_scene format=3 uid="uid://cihbkq7hu5rxv"]
 
-[ext_resource type="PackedScene" path="res://scenes/interactables/interaction_area.tscn" id="1_base"]
+[ext_resource type="Script" uid="uid://b01eygegpj0r8" path="res://scripts/components/facility_comp.gd" id="2_i03uv"]
 [ext_resource type="Texture2D" uid="uid://cgbkctxf6c40o" path="res://assets/art/placeholder/interactables/simple_purifier_placeholder_64x64.png" id="2_texture"]
-[ext_resource type="Resource" path="res://data/definitions/interactions/simple_purifier.tres" id="3_interaction_def"]
+[ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="3_vkn6b"]
+[ext_resource type="Script" uid="uid://crslifpgto2bn" path="res://scripts/components/processing_comp.gd" id="4_n3136"]
+[ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="5_urscx"]
 
-[node name="SimplePurifier" unique_id=945933944 instance=ExtResource("1_base")]
-interaction_def = ExtResource("3_interaction_def")
+[sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
+radius = 48.0
 
-[node name="PlaceholderSprite" type="Sprite2D" parent="." index="2" unique_id=148348557]
-position = Vector2(0, -32)
+[node name="SimplePurifier" type="Node2D" unique_id=1033723131]
+
+[node name="PlaceholderSprite" type="Sprite2D" parent="." unique_id=78342941]
 texture = ExtResource("2_texture")
+offset = Vector2(0, -32)
+
+[node name="FacilityComp" type="Node" parent="." unique_id=1040164874]
+script = ExtResource("2_i03uv")
+facility_id = 1001
+instance_id = &"facility_1001_0001"
+
+[node name="InputContainer" type="Node" parent="." unique_id=82737628]
+script = ExtResource("3_vkn6b")
+initial_slot_count = 1
+
+[node name="OutputContainer" type="Node" parent="." unique_id=414263562]
+script = ExtResource("3_vkn6b")
+initial_slot_count = 1
+
+[node name="ProcessingComp" type="Node" parent="." unique_id=1355608451 node_paths=PackedStringArray("facility_comp", "input_container", "output_container")]
+script = ExtResource("4_n3136")
+facility_comp = NodePath("../FacilityComp")
+input_container = NodePath("../InputContainer")
+output_container = NodePath("../OutputContainer")
+
+[node name="MainInteractable" type="Area2D" parent="." unique_id=1066336944 node_paths=PackedStringArray("facility_comp", "action_target")]
+script = ExtResource("5_urscx")
+facility_comp = NodePath("../FacilityComp")
+action_target = NodePath("../ProcessingComp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable" unique_id=249788475]
+shape = SubResource("CircleShape2D_wxuo1")

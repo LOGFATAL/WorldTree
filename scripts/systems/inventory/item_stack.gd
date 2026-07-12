@@ -23,7 +23,13 @@ func is_valid() -> bool:
 	return item_id > 0 and amount > 0
 
 
-# 创建当前格子数据的独立副本。
+# 判断当前物品堆能否与另一个物品堆合并。
+# other：准备与当前物品堆合并的数据。
+func can_merge_with(other: ItemStack) -> bool:
+	return other != null and item_id == other.item_id
+
+
+# 创建当前物品堆的独立副本。
 # 形参：无。
-func copy() -> RefCounted:
-	return get_script().new(item_id, amount)
+func copy() -> ItemStack:
+	return ItemStack.new(item_id, amount)

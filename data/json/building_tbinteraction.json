@@ -1,5 +1,24 @@
 [
   {
+    "id": 1001,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 1,
+                "prompt": "打开"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
     "id": 1004,
     "bindings": [
       [

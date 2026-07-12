@@ -21,10 +21,14 @@ var _dispatcher: InteractionDispatcher = InteractionDispatcher.new()
 # 处理 COLLECT 动作的采集处理器。
 var _collect_handler: CollectHandler = CollectHandler.new()
 
+# 处理 OPEN 动作的设施界面处理器。
+var _open_handler: OpenHandler = OpenHandler.new()
+
 
 # 服务启动时注册正式交互处理器。
 # 形参：无。
 func _ready() -> void:
+	register_handler(GlobalConfig.InteractAct.OPEN, _open_handler)
 	register_handler(GlobalConfig.InteractAct.COLLECT, _collect_handler)
 
 
