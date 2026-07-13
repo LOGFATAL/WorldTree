@@ -27,6 +27,14 @@ func _ready() -> void:
 	if not _expect(ConfigDb.facility.get_storage_slot(9999, 1, &"input", 0) == null, "不存在的设施应返回 null。"):
 		return
 
+	var purifier_upgrade := ConfigDb.facility.get_upgrade_info(1001, 2)
+	if not _expect(purifier_upgrade != null, "应能按设施 ID 和目标等级查询净水器 Lv2 升级配置。"):
+		return
+	if not _expect(ConfigDb.facility.get_upgrade_info(1001, 999) == null, "不存在的目标等级应返回 null。"):
+		return
+	if not _expect(ConfigDb.facility.get_upgrade_info(9999, 2) == null, "不存在设施的升级配置应返回 null。"):
+		return
+
 	print("[WorldTreeTest] facility storage config passed")
 	get_tree().quit(0)
 

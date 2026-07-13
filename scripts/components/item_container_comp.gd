@@ -14,7 +14,7 @@ signal slot_changed(slot_id: int, previous_stack: ItemStack, current_stack: Item
 # current_amount：变化后的总数量。
 signal item_amount_changed(item_id: int, previous_amount: int, current_amount: int)
 
-# 容器格子数量增加时发出。
+# 容器格子数量发生变化时发出。
 # previous_count：扩容前的格子数量。
 # current_count：扩容后的格子数量。
 signal slot_count_changed(previous_count: int, current_count: int)
@@ -64,6 +64,26 @@ func setup_configured_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> 
 
 	initial_slot_count = _slots.size()
 	if is_node_ready() and previous_count != _slots.size():
+		slot_count_changed.emit(previous_count, _slots.size())
+
+
+# 预检当前容器能否在保留已有物品的情况下应用新槽位配置。
+# slot_infos：准备应用的新存储槽位配置。
+func can_reconfigure_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> bool:
+	return not _build_reconfigured_slots(slot_infos).is_empty()
+
+
+# 在保留已有物品的情况下应用已经通过预检的新槽位配置。
+# slot_infos：准备应用的新存储槽位配置。
+func reconfigure_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> void:
+	var next_slots := _build_reconfigured_slots(slot_infos)
+	assert(not next_slots.is_empty(), "ItemContainerComp：不能应用与已有物品不兼容的槽位配置。")
+
+	var previous_count := _slots.size()
+	_slots = next_slots
+	initial_slot_count = _slots.size()
+
+	if previous_count != _slots.size():
 		slot_count_changed.emit(previous_count, _slots.size())
 
 
@@ -221,6 +241,52 @@ func get_all_item_amounts() -> Dictionary[int, int]:
 		if stack != null:
 			totals[stack.item_id] = totals.get(stack.item_id, 0) + stack.amount
 	return totals
+
+
+# 导出当前所有非空槽位的存档数据。
+# 形参：无。
+func get_slot_save_data() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+
+	for slot_id in _slots.size():
+		var stack := _slots[slot_id].get_item()
+		if stack == null:
+			continue
+
+		result.append({
+			"slot_id": slot_id,
+			"item_id": stack.item_id,
+			"amount": stack.amount,
+		})
+
+	return result
+
+
+# 预检当前槽位配置能否完整恢复指定存档数据。
+# slot_data：准备恢复的槽位存档数组。
+func can_restore_slot_save_data(slot_data: Array) -> bool:
+	return not _build_restored_slots(slot_data).is_empty()
+
+
+# 原子恢复已经通过预检的槽位存档数据。
+# slot_data：准备恢复的槽位存档数组。
+func restore_slot_save_data(slot_data: Array) -> void:
+	var next_slots := _build_restored_slots(slot_data)
+	assert(not next_slots.is_empty(), "ItemContainerComp：槽位存档与当前容器配置不兼容。")
+
+	var affected_items: Array[ItemStack] = []
+
+	for slot: ItemSlot in _slots:
+		var stack := slot.get_item()
+		if stack != null:
+			affected_items.append(stack)
+
+	for slot: ItemSlot in next_slots:
+		var stack := slot.get_item()
+		if stack != null:
+			affected_items.append(stack)
+
+	_commit_slots(next_slots, affected_items)
 
 
 # 尝试把指定源槽中的物品转移到指定目标槽。
@@ -564,6 +630,82 @@ func _build_removed_slots(items: Array[ItemStack]) -> Array[ItemSlot]:
 	for remaining: int in remaining_by_id.values():
 		if remaining > 0:
 			return []
+
+	return next_slots
+
+
+# 在槽位副本中模拟应用新配置，失败时返回空数组。
+# slot_infos：准备模拟应用的新存储槽位配置。
+func _build_reconfigured_slots(
+	slot_infos: Array[GlobalConfig.StorageSlotInfo]
+) -> Array[ItemSlot]:
+	if slot_infos.is_empty():
+		return []
+
+	var next_slots: Array[ItemSlot] = []
+
+	for slot_index in slot_infos.size():
+		var info := slot_infos[slot_index]
+		if info == null or info.slot_id != slot_index:
+			return []
+
+		if slot_index >= _slots.size():
+			next_slots.append(ItemSlot.from_config(info))
+			continue
+
+		var slot_copy := _slots[slot_index].copy()
+		var existing_stack := slot_copy.get_item()
+		slot_copy.apply_config(info)
+
+		if existing_stack != null and not slot_copy.try_set_item(existing_stack):
+			return []
+
+		next_slots.append(slot_copy)
+
+	# 新配置删除的只能是末尾空槽，不能删除仍保存物品的槽位。
+	for slot_index in range(slot_infos.size(), _slots.size()):
+		if not _slots[slot_index].is_empty():
+			return []
+
+	return next_slots
+
+
+# 在当前槽位配置副本中模拟恢复存档内容，失败时返回空数组。
+# slot_data：准备模拟恢复的槽位存档数组。
+func _build_restored_slots(slot_data: Array) -> Array[ItemSlot]:
+	if _slots.is_empty():
+		return []
+
+	var next_slots := _copy_slots()
+	for slot: ItemSlot in next_slots:
+		slot.try_set_item(null)
+
+	var restored_slot_ids: Dictionary[int, bool] = {}
+
+	for raw_slot_data in slot_data:
+		if not (raw_slot_data is Dictionary):
+			return []
+
+		var data := raw_slot_data as Dictionary
+		if not data.has("slot_id") or not data.has("item_id") or not data.has("amount"):
+			return []
+
+		var slot_id := int(data["slot_id"])
+		var item_id := int(data["item_id"])
+		var amount := int(data["amount"])
+
+		if slot_id < 0 or slot_id >= next_slots.size():
+			return []
+		if restored_slot_ids.has(slot_id):
+			return []
+		if item_id <= 0 or amount <= 0:
+			return []
+
+		var stack := ItemStack.new(item_id, amount)
+		if not next_slots[slot_id].try_set_item(stack):
+			return []
+
+		restored_slot_ids[slot_id] = true
 
 	return next_slots
 
