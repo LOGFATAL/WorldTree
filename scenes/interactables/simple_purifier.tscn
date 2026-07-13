@@ -6,6 +6,8 @@
 [ext_resource type="Script" uid="uid://crslifpgto2bn" path="res://scripts/components/processing_comp.gd" id="4_n3136"]
 [ext_resource type="Script" uid="uid://cgvct65wsmrrk" path="res://scripts/components/facility_storage_binder.gd" id="4_vkn6b"]
 [ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="5_urscx"]
+[ext_resource type="Script" uid="uid://buewtpj0i06no" path="res://scripts/components/facility_ui_comp.gd" id="7_urscx"]
+[ext_resource type="PackedScene" uid="uid://bedesay6pj13c" path="res://scenes/ui/facility/processing_view.tscn" id="8_3mgt4"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
 radius = 48.0
@@ -48,7 +50,13 @@ output_container = NodePath("../OutputContainer")
 [node name="MainInteractable" type="Area2D" parent="." unique_id=1066336944 node_paths=PackedStringArray("facility_comp", "action_target")]
 script = ExtResource("5_urscx")
 facility_comp = NodePath("../FacilityComp")
-action_target = NodePath("../ProcessingComp")
+action_target = NodePath("../FacilityUiComp")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable" unique_id=249788475]
 shape = SubResource("CircleShape2D_wxuo1")
+
+[node name="FacilityUiComp" type="Node" parent="." unique_id=70559424 node_paths=PackedStringArray("facility_comp", "detail_target")]
+script = ExtResource("7_urscx")
+facility_comp = NodePath("../FacilityComp")
+detail_scene = ExtResource("8_3mgt4")
+detail_target = NodePath("../ProcessingComp")

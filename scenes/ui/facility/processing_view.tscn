@@ -1,33 +1,21 @@
 [gd_scene format=3 uid="uid://bedesay6pj13c"]
 
 [ext_resource type="PackedScene" uid="uid://bhfyk7hyfmmui" path="res://scenes/ui/components/item_container_view.tscn" id="1_r3mph"]
+[ext_resource type="Script" uid="uid://bt0jeb58nw40c" path="res://scripts/ui/facility/processing_view.gd" id="1_seeyr"]
 
 [node name="ProcessingView" type="VBoxContainer" unique_id=689418885]
 offset_right = 40.0
 offset_bottom = 40.0
 theme_override_constants/separation = 12
+script = ExtResource("1_seeyr")
 
-[node name="FacilityHeader" type="HBoxContainer" parent="." unique_id=1384797595]
+[node name="StatusRow" type="HBoxContainer" parent="." unique_id=1384797595]
 layout_mode = 2
 
-[node name="FacilityTitle" type="Label" parent="FacilityHeader" unique_id=1154978773]
-layout_mode = 2
-text = "净水器"
-
-[node name="HeaderSpacer" type="Control" parent="FacilityHeader" unique_id=238276695]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="StatusLabel" type="Label" parent="FacilityHeader" unique_id=2034985661]
+[node name="StatusLabel" type="Label" parent="StatusRow" unique_id=2034985661]
+unique_name_in_owner = true
 layout_mode = 2
 text = "状态：空闲"
-
-[node name="CloseButton" type="Button" parent="FacilityHeader" unique_id=1181571466]
-custom_minimum_size = Vector2(36, 36)
-layout_mode = 2
-tooltip_text = "关闭"
-focus_mode = 0
-text = "x"
 
 [node name="RecipeRow" type="HBoxContainer" parent="." unique_id=911170717]
 layout_mode = 2
@@ -37,6 +25,7 @@ layout_mode = 2
 text = "配方"
 
 [node name="RecipeOption" type="OptionButton" parent="RecipeRow" unique_id=1486273239]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(240, 36)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -50,6 +39,7 @@ size_flags_vertical = 3
 theme_override_constants/separation = 20
 
 [node name="InputView" parent="StorageRow" unique_id=1620436890 instance=ExtResource("1_r3mph")]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -66,26 +56,26 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="ProcessLabel" type="Label" parent="StorageRow/ActionCenter/ActionVBox" unique_id=1172192518]
+unique_name_in_owner = true
 layout_mode = 2
 text = "等待开始"
 
 [node name="ProgressBar" type="ProgressBar" parent="StorageRow/ActionCenter/ActionVBox" unique_id=1284907114]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(200, 24)
 layout_mode = 2
 max_value = 1.0
 show_percentage = false
 
 [node name="StartButton" type="Button" parent="StorageRow/ActionCenter/ActionVBox" unique_id=550103773]
+unique_name_in_owner = true
 layout_mode = 2
 text = "开始加工"
 
 [node name="OutputView" parent="StorageRow" unique_id=1571381285 instance=ExtResource("1_r3mph")]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 title_text = "输出仓"
 columns = 2
-
-[node name="FeedbackLabel" type="Label" parent="." unique_id=658837987]
-layout_mode = 2
-autowrap_mode = 3

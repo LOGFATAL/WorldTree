@@ -3,7 +3,7 @@
 [ext_resource type="PackedScene" uid="uid://bgacx7i1dr6sr" path="res://scenes/world/root_surface/root_surface_formal.tscn" id="1_root_surface"]
 [ext_resource type="PackedScene" path="res://scenes/ui/interaction_prompt.tscn" id="2_interaction_prompt"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="3_hud"]
-[ext_resource type="PackedScene" uid="uid://bewt5ml1lylc4" path="res://scenes/ui/processing_panel.tscn" id="4_r51t7"]
+[ext_resource type="PackedScene" uid="uid://c5ko0ygu6fk2c" path="res://scenes/ui/facility/facility_panel.tscn" id="4_r51t7"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -19,4 +19,4 @@
 
 [node name="InteractionPrompt" parent="UiRoot" unique_id=692975270 instance=ExtResource("2_interaction_prompt")]
 
-[node name="ProcessingPanel" parent="UiRoot" unique_id=996119019 instance=ExtResource("4_r51t7")]
+[node name="FacilityPanel" parent="UiRoot" unique_id=2143169831 instance=ExtResource("4_r51t7")]

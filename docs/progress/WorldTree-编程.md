@@ -1989,3 +1989,14 @@ HUD 当前显示：
 - 净水器使用 `InputStorageBinder` 和 `OutputStorageBinder` 分别初始化 input/output；同一 Binder 类型后续可用于只有存储能力、没有加工能力的箱子等设施。
 - `ProcessingComp` 已删除 storage 配置查询和容器初始化，只保留配方、扣料、计时、产出与输出阻塞职责。
 - Godot 4.7 全量扫描后新脚本 UID 正常注册；10 个集成测试和主场景 smoke check 全部通过。
+
+## 2026-07-13 通用设施面板与加工详情拆分
+
+- 新增 `FacilityUiComp`，由设施场景显式提供 `FacilityComp`、具体详情场景和运行时详情目标；净水器 OPEN 上下文不再直接暴露 `ProcessingComp`。
+- 新增抽象 `FacilityDetailView` 与值对象 `FacilityContainerBinding`，统一详情视图的 setup/teardown 生命周期以及容器可取、可放和快捷投入权限。
+- 新增通用 `FacilityPanelController` 和 `facility_panel.tscn`，公共层统一负责玩家冻结、背包、真实鼠标持物、普通拿放、完整交换、Ctrl/Shift+Ctrl 转移、关闭归还和目标销毁清理。
+- `ProcessingView` 已只保留配方选择、加工启动、状态与进度刷新以及 input/output 容器绑定；标题、关闭按钮、玩家背包和反馈区域已移到公共面板。
+- 净水器通过 `FacilityUiComp` 把 `processing_view.tscn` 路由到 `ProcessingComp`；`main.tscn` 已用 `FacilityPanel` 替换旧 `ProcessingPanel`。
+- 删除旧 `processing_panel.tscn`、`ProcessingPanelController` 及其旧集成测试；正式运行路径中已无旧控制器引用。
+- 新增 `facility_panel_controller_test.tscn`，覆盖动态详情加载、重复打开保护、加工按钮、容器权限、鼠标归还、快捷转移、跨容器交换和设施销毁。
+- Godot 4.7 全工程解析、10 个集成测试和主场景 smoke check 全部通过。

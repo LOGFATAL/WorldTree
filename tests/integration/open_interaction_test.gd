@@ -22,7 +22,8 @@ func _ready() -> void:
 
 	var interactable := _purifier.get_node("MainInteractable") as InteractableComp
 	var processing := _purifier.get_node("ProcessingComp") as ProcessingComp
-	if not _expect(interactable != null and processing != null, "净水器测试场景缺少正式交互组件或加工组件。"):
+	var facility_ui := _purifier.get_node("FacilityUiComp") as FacilityUiComp
+	if not _expect(interactable != null and processing != null and facility_ui != null, "净水器测试场景缺少交互、加工或界面装配组件。"):
 		return
 
 	var result := interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
@@ -34,7 +35,9 @@ func _ready() -> void:
 		return
 	if not _expect(_opened_context.facility_id == 1001 and _opened_context.act == GlobalConfig.InteractAct.OPEN, "打开上下文应该包含净水器 ID 和 OPEN 动作。"):
 		return
-	if not _expect(_opened_context.actor == _player and _opened_context.action_target == processing, "打开上下文应该保留玩家和净水器加工组件引用。"):
+	if not _expect(_opened_context.actor == _player and _opened_context.action_target == facility_ui, "打开上下文应该保留玩家和设施界面装配组件引用。"):
+		return
+	if not _expect(facility_ui.detail_target == processing and facility_ui.detail_scene != null, "FacilityUiComp 应该把 ProcessingView 路由到净水器加工组件。"):
 		return
 
 	UiStateService.close_facility_panel()
