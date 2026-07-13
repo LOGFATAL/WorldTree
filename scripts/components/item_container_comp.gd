@@ -20,7 +20,7 @@ signal item_amount_changed(item_id: int, previous_amount: int, current_amount: i
 signal slot_count_changed(previous_count: int, current_count: int)
 
 # 场景创建时拥有的初始格子数量。
-@export_range(1, 200, 1) var initial_slot_count: int = 12
+@export_range(1, 200, 1) var initial_slot_count: int = 1
 
 # 容器内部的格子数据；null 表示空格子。
 var _slots: Array[ItemSlot] = []
@@ -89,6 +89,19 @@ func get_stack(slot_id: int) -> ItemStack:
 		return null
 
 	return _slots[slot_id].get_item()
+
+
+# 判断指定槽位能否完整保存一个物品堆，不修改真实槽位。
+# slot_id：准备接收物品的目标槽位 ID。
+# stack：准备完整写入的物品堆。
+func can_set_slot_item(slot_id: int, stack: ItemStack) -> bool:
+	if slot_id < 0 or slot_id >= _slots.size():
+		return false
+	if stack == null or not stack.is_valid():
+		return false
+
+	var slot_copy := _slots[slot_id].copy()
+	return slot_copy.try_set_item(stack)
 
 
 # 统计指定物品在全部槽位中的总数量。
@@ -279,8 +292,7 @@ func try_transfer_slot_to_slot(
 	if target == self:
 		_commit_slots(source_next_slots, affected_items)
 	else:
-		_commit_slots(source_next_slots, affected_items)
-		target._commit_slots(target_next_slots, affected_items)
+		_commit_transfer(target, source_next_slots, target_next_slots, affected_items)
 
 	var remaining_amount := selected_amount - transferred_amount
 	var message := "物品转移完成。" if remaining_amount == 0 else "目标空间不足，已完成部分转移。"
@@ -290,6 +302,55 @@ func try_transfer_slot_to_slot(
 		"transferred_amount": transferred_amount,
 		"remaining_amount": remaining_amount,
 		"swapped": false,
+	})
+
+
+# 尝试交换两个不同容器中指定槽位的完整物品堆。
+# target：参与交换的另一个物品容器。
+# source_slot_id：当前容器中的源槽位 ID。
+# target_slot_id：目标容器中的目标槽位 ID。
+func try_swap_slots(
+	target: ItemContainerComp,
+	source_slot_id: int,
+	target_slot_id: int
+) -> SystemResult:
+	if not is_instance_valid(target):
+		return SystemResult.failure("交换目标容器已经失效。")
+	if target == self:
+		return SystemResult.failure("同一容器内的交换应使用普通槽位转移。")
+	if source_slot_id < 0 or source_slot_id >= _slots.size():
+		return SystemResult.failure("交换源槽不存在。")
+	if target_slot_id < 0 or target_slot_id >= target._slots.size():
+		return SystemResult.failure("交换目标槽不存在。")
+
+	var source_stack := self.get_stack(source_slot_id)
+	var target_stack := target.get_stack(target_slot_id)
+	if source_stack == null:
+		return SystemResult.failure("交换源槽已经为空。")
+	if target_stack == null:
+		return SystemResult.failure("交换目标槽已经为空。")
+	if source_stack.can_merge_with(target_stack):
+		return SystemResult.failure("相同物品应该执行合并而不是交换。")
+
+	var source_next_slots := _copy_slots()
+	var target_next_slots := target._copy_slots()
+	var source_slot := source_next_slots[source_slot_id]
+	var target_slot := target_next_slots[target_slot_id]
+
+	if not source_slot.try_set_item(target_stack):
+		return SystemResult.failure("源槽不能接收目标物品。")
+	if not target_slot.try_set_item(source_stack):
+		return SystemResult.failure("目标槽不能接收源物品。")
+
+	var affected_items: Array[ItemStack] = [source_stack, target_stack]
+	_commit_transfer(target, source_next_slots, target_next_slots, affected_items)
+
+	return SystemResult.success("物品交换完成。", {
+		"source_item_id": source_stack.item_id,
+		"source_amount": source_stack.amount,
+		"target_item_id": target_stack.item_id,
+		"target_amount": target_stack.amount,
+		"swapped": true,
 	})
 
 
@@ -331,8 +392,7 @@ func try_transfer_slot_to_container(
 	assert(removed_amount == transferred_amount, "ItemContainerComp：目标容器写入后源槽未能移除相同数量。")
 
 	var affected_items: Array[ItemStack] = [ItemStack.new(item_id, transferred_amount)]
-	_commit_slots(source_next_slots, affected_items)
-	target._commit_slots(target_next_slots, affected_items)
+	_commit_transfer(target, source_next_slots, target_next_slots, affected_items)
 
 	var remaining_amount := selected_amount - transferred_amount
 	var message := "物品快速转移完成。" if remaining_amount == 0 else "目标空间不足，已完成部分转移。"
@@ -398,8 +458,7 @@ func try_transfer_all_matching_to_container(
 	assert(remaining_to_remove == 0, "ItemContainerComp：批量目标写入后未能从源槽移除相同数量。")
 
 	var affected_items: Array[ItemStack] = [ItemStack.new(item_id, transferred_amount)]
-	_commit_slots(source_next_slots, affected_items)
-	target._commit_slots(target_next_slots, affected_items)
+	_commit_transfer(target, source_next_slots, target_next_slots, affected_items)
 
 	var remaining_amount := requested_amount - transferred_amount
 	var message := "全部同类物品转移完成。" if remaining_amount == 0 else "目标空间不足，已完成部分批量转移。"
@@ -439,16 +498,7 @@ func try_transfer_items_to(target: ItemContainerComp, items: Array[ItemStack]) -
 	if target_next_slots.is_empty():
 		return false
 
-	var source_previous_slots := _slots
-	var target_previous_slots := target._slots
-	var source_previous_amounts := _capture_item_amounts(items)
-	var target_previous_amounts := target._capture_item_amounts(items)
-
-	_slots = source_next_slots
-	target._slots = target_next_slots
-
-	_emit_slot_changes(source_previous_slots, source_previous_amounts)
-	target._emit_slot_changes(target_previous_slots, target_previous_amounts)
+	_commit_transfer(target, source_next_slots, target_next_slots, items)
 	return true
 
 
@@ -525,6 +575,33 @@ func _copy_slots() -> Array[ItemSlot]:
 	for slot: ItemSlot in _slots:
 		copied_slots.append(slot.copy())
 	return copied_slots
+
+
+# 同时提交源容器和目标容器的模拟状态，再发送双方变化信号。
+# target：本次转移的目标容器。
+# source_next_slots：源容器准备提交的新槽位状态。
+# target_next_slots：目标容器准备提交的新槽位状态。
+# affected_items：本次转移涉及的物品列表。
+func _commit_transfer(
+	target: ItemContainerComp,
+	source_next_slots: Array[ItemSlot],
+	target_next_slots: Array[ItemSlot],
+	affected_items: Array[ItemStack]
+) -> void:
+	assert(is_instance_valid(target), "ItemContainerComp：跨容器事务缺少有效目标容器。")
+	assert(target != self, "ItemContainerComp：同一容器内的事务不应使用跨容器提交。")
+
+	var source_previous_slots := _slots
+	var target_previous_slots := target._slots
+	var source_previous_amounts := _capture_item_amounts(affected_items)
+	var target_previous_amounts := target._capture_item_amounts(affected_items)
+
+	# 必须先同时写入双方状态，再允许任何变化信号向外发出。
+	_slots = source_next_slots
+	target._slots = target_next_slots
+
+	_emit_slot_changes(source_previous_slots, source_previous_amounts)
+	target._emit_slot_changes(target_previous_slots, target_previous_amounts)
 
 
 # 提交模拟状态，并发出相关变化信号。

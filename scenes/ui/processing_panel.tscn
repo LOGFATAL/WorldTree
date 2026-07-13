@@ -1,5 +1,11 @@
 [gd_scene format=3 uid="uid://bewt5ml1lylc4"]
 
+[ext_resource type="Script" uid="uid://dxdwgqhiok52a" path="res://scripts/ui/facility/processing_panel_controller.gd" id="1_j73b3"]
+[ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="2_5b3g2"]
+[ext_resource type="PackedScene" uid="uid://bedesay6pj13c" path="res://scenes/ui/facility/processing_view.tscn" id="2_m7u7r"]
+[ext_resource type="PackedScene" uid="uid://bhfyk7hyfmmui" path="res://scenes/ui/components/item_container_view.tscn" id="3_b2ksw"]
+[ext_resource type="PackedScene" uid="uid://cvgqfbc6pgg85" path="res://scenes/ui/components/item_slot_view.tscn" id="5_b2ksw"]
+
 [node name="ProcessingPanel" type="Control" unique_id=996119019]
 layout_mode = 3
 anchors_preset = 15
@@ -7,6 +13,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("1_j73b3")
 
 [node name="Dimmer" type="ColorRect" parent="." unique_id=1913406060]
 layout_mode = 1
@@ -22,7 +29,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 
 [node name="WindowPanel" type="PanelContainer" parent="Center" unique_id=1305755669]
-custom_minimum_size = Vector2(1000, 600)
+custom_minimum_size = Vector2(960, 520)
 layout_mode = 2
 
 [node name="PanelMargin" type="MarginContainer" parent="Center/WindowPanel" unique_id=150240596]
@@ -36,5 +43,33 @@ theme_override_constants/margin_bottom = 24
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="HeaderSpacer" type="Control" parent="Center/WindowPanel/PanelMargin" unique_id=967357966]
+[node name="FacilityCenter" type="CenterContainer" parent="Center/WindowPanel/PanelMargin/RootVBox" unique_id=1832396013]
 layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ProcessingView" parent="Center/WindowPanel/PanelMargin/RootVBox/FacilityCenter" unique_id=689418885 instance=ExtResource("2_m7u7r")]
+layout_mode = 2
+
+[node name="HSeparator" type="HSeparator" parent="Center/WindowPanel/PanelMargin/RootVBox" unique_id=1637266966]
+layout_mode = 2
+
+[node name="PlayerCenter" type="CenterContainer" parent="Center/WindowPanel/PanelMargin/RootVBox" unique_id=1059788898]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="PlayerInventoryView" parent="Center/WindowPanel/PanelMargin/RootVBox/PlayerCenter" unique_id=1620436890 instance=ExtResource("3_b2ksw")]
+layout_mode = 2
+title_text = "玩家背包"
+columns = 6
+
+[node name="CursorContainer" type="Node" parent="." unique_id=196725744]
+script = ExtResource("2_5b3g2")
+
+[node name="CursorItemView" parent="." unique_id=645414466 instance=ExtResource("5_b2ksw")]
+visible = false
+z_index = 100
+layout_mode = 0
+offset_right = 64.0
+offset_bottom = 64.0
+focus_mode = 0
+mouse_filter = 2

@@ -2,9 +2,17 @@ extends Button
 class_name ItemSlotView
 
 
-# 玩家选择当前格子时发出。
-# slot_id：格子在所属 ItemContainerComp 中的稳定 ID。
-signal slot_selected(slot_id: int)
+# 当前槽位收到鼠标输入时发出。
+# slot_id：槽位在所属容器中的稳定 ID。
+# button_index：触发输入的鼠标按键。
+# ctrl_pressed：触发时是否按住 Ctrl。
+# shift_pressed：触发时是否按住 Shift。
+signal slot_clicked(
+	slot_id: int,
+	button_index: int,
+	ctrl_pressed: bool,
+	shift_pressed: bool
+)
 
 
 # 显示物品图标的节点；当前没有正式图标资源。
@@ -20,11 +28,9 @@ signal slot_selected(slot_id: int)
 var slot_id: int = -1
 
 
-# 节点就绪时建立点击连接并显示空槽状态。
+# 节点就绪时显示空槽状态。
 # 形参：无。
 func _ready() -> void:
-	toggle_mode = true
-	pressed.connect(_on_pressed)
 	_show_empty()
 
 
@@ -56,12 +62,6 @@ func refresh(stack: ItemStack) -> void:
 	tooltip_text = "%s × %d" % [display_name, stack.amount]
 
 
-# 设置当前格子的选中显示状态。
-# selected：true 表示选中，false 表示取消选中。
-func set_selected(selected: bool) -> void:
-	button_pressed = selected
-
-
 # 清空显示内容，但保留已经绑定的 slot_id。
 # 形参：无。
 func _show_empty() -> void:
@@ -73,9 +73,23 @@ func _show_empty() -> void:
 	tooltip_text = "空槽位"
 
 
-# 根 Button 被点击时把当前 slot_id 交给上层容器视图。
-# 形参：无。
-func _on_pressed() -> void:
+# 接收当前槽位范围内的鼠标输入，并上报按键和修饰键状态。
+# event：Godot 传入的当前 GUI 输入事件。
+func _gui_input(event: InputEvent) -> void:
+	var mouse_event := event as InputEventMouseButton
+	if mouse_event == null or not mouse_event.pressed:
+		return
+	if mouse_event.double_click:
+		return
+	if mouse_event.button_index != MOUSE_BUTTON_LEFT and mouse_event.button_index != MOUSE_BUTTON_RIGHT:
+		return
 	if slot_id < 0:
 		return
-	slot_selected.emit(slot_id)
+
+	slot_clicked.emit(
+		slot_id,
+		mouse_event.button_index,
+		mouse_event.ctrl_pressed,
+		mouse_event.shift_pressed
+	)
+	accept_event()

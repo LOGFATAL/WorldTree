@@ -1971,3 +1971,14 @@ HUD 当前显示：
 - 新增并通过 `open_interaction_test.tscn`，验证净水器 OPEN 动作、`UiStateService` 打开信号、活动上下文和关闭清理。
 - 容器事务、设施存储、加工配置、加工组件、容器视图回归测试及主场景 smoke check 全部通过。
 - 新增 `docs/tech/当前架构严苛审视与待办清单.md`；明日优先处理槽位输入事件、跨容器信号观察原子性和设施面板运行时闭环。
+
+## 2026-07-13 FLOW-05 设施加工闭环完成
+
+- `ItemSlotView` 只采集鼠标按键与 Ctrl/Shift 状态，`ItemContainerView` 只负责动态槽位显示和输入转发，跨容器业务状态统一归属 `ProcessingPanelController`。
+- 鼠标持物改为真实的单槽 `ItemContainerComp`：拿起时立即扣除来源槽，右键和关闭面板时优先归还来源，无法归还时禁止关闭。
+- 普通左键支持空槽放置、同物品部分合并和不同物品完整交换；跨容器交换要求双方完整容纳，目标 999 个物品无法回到玩家来源槽时保持全部状态不变，双方各 40 个时交换成功。
+- Ctrl 支持玩家与设施之间的单堆快速转移；Shift+Ctrl 支持玩家背包全部同类物品向 input 批量投入，目标容量不足时保留未转移部分。
+- `ItemContainerComp` 的跨容器提交改为先同时写入源和目标状态，再发送双方变化信号，避免监听者观察到半提交状态。
+- `ProcessingPanel` 已接入 `main.tscn`，包含上半部设施加工区、下半部玩家背包、真实鼠标物品视图、关闭按钮、配方选择、加工进度和启动按钮。
+- 面板打开时保存并禁用玩家原进程模式，关闭后原样恢复；`UiStateService` 拒绝重复打开，设施退出场景时自动归还鼠标物品并关闭面板。
+- 新增 `processing_panel_controller_test.tscn`；当前 10 个集成测试全部通过，Godot 4.7 主场景 smoke check 通过。

@@ -1,19 +1,22 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://bwy0s2upy1ofx"]
 
-[ext_resource type="PackedScene" path="res://scenes/world/root_surface/root_surface_formal.tscn" id="1_root_surface"]
+[ext_resource type="PackedScene" uid="uid://bgacx7i1dr6sr" path="res://scenes/world/root_surface/root_surface_formal.tscn" id="1_root_surface"]
 [ext_resource type="PackedScene" path="res://scenes/ui/interaction_prompt.tscn" id="2_interaction_prompt"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="3_hud"]
+[ext_resource type="PackedScene" uid="uid://bewt5ml1lylc4" path="res://scenes/ui/processing_panel.tscn" id="4_r51t7"]
 
-[node name="Main" type="Node"]
+[node name="Main" type="Node" unique_id=201568741]
 
-[node name="ServicesRoot" type="Node" parent="."]
+[node name="ServicesRoot" type="Node" parent="." unique_id=2070070137]
 
-[node name="WorldRoot" type="Node2D" parent="."]
+[node name="WorldRoot" type="Node2D" parent="." unique_id=210889546]
 
-[node name="RootSurfaceFormal" parent="WorldRoot" instance=ExtResource("1_root_surface")]
+[node name="RootSurfaceFormal" parent="WorldRoot" unique_id=1350342029 instance=ExtResource("1_root_surface")]
 
-[node name="UiRoot" type="CanvasLayer" parent="."]
+[node name="UiRoot" type="CanvasLayer" parent="." unique_id=139328078]
 
-[node name="Hud" parent="UiRoot" instance=ExtResource("3_hud")]
+[node name="Hud" parent="UiRoot" unique_id=1358565568 instance=ExtResource("3_hud")]
 
-[node name="InteractionPrompt" parent="UiRoot" instance=ExtResource("2_interaction_prompt")]
+[node name="InteractionPrompt" parent="UiRoot" unique_id=692975270 instance=ExtResource("2_interaction_prompt")]
+
+[node name="ProcessingPanel" parent="UiRoot" unique_id=996119019 instance=ExtResource("4_r51t7")]

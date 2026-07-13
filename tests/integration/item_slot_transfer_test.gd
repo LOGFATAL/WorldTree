@@ -2,6 +2,18 @@ extends Node
 
 # 指定槽位转移、部分合并、整槽互换与物品守恒集成测试。
 
+# 源容器发出变化信号时观察到的目标物品数量。
+var _target_amount_seen_from_source_signal: int = -1
+
+# 目标容器发出变化信号时观察到的源物品数量。
+var _source_amount_seen_from_target_signal: int = -1
+
+# 交换时源容器信号回调观察到的目标槽物品。
+var _swap_target_stack_seen_from_source_signal: ItemStack = null
+
+# 交换时目标容器信号回调观察到的源槽物品。
+var _swap_source_stack_seen_from_target_signal: ItemStack = null
+
 
 # 创建测试容器并执行全部槽到槽事务验收场景。
 # 形参：无。
@@ -15,6 +27,10 @@ func _ready() -> void:
 	if not _test_invalid_swap_and_stale_item():
 		return
 	if not _test_cross_container_rules():
+		return
+	if not _test_cross_container_signal_observation_atomicity():
+		return
+	if not _test_cross_container_full_stack_swap():
 		return
 	if not _test_slot_to_container_distribution():
 		return
@@ -108,6 +124,67 @@ func _test_cross_container_rules() -> bool:
 	if not _expect(not blocked.succeeded and blocked.message == "不同容器之间不能交换不同物品。", "跨容器不同物品不能交换。"):
 		return false
 	return _expect(blocked_source.get_amount(1000) == 40 and occupied_target.get_amount(1003) == 20, "被拒绝的跨容器操作不能改变物品。")
+
+
+# 验证任意一方发出变化信号时，另一个容器已经提交新状态。
+# 形参：无。
+func _test_cross_container_signal_observation_atomicity() -> bool:
+	var source := _make_container(1)
+	var target := _make_container(1)
+	if not _expect(source.try_add_item(1000, 40) and target.try_add_item(1000, 10), "信号原子性测试容器初始化失败。"):
+		return false
+
+	_target_amount_seen_from_source_signal = -1
+	_source_amount_seen_from_target_signal = -1
+	source.slot_changed.connect(_on_atomic_source_slot_changed.bind(target))
+	target.slot_changed.connect(_on_atomic_target_slot_changed.bind(source))
+
+	var result := source.try_transfer_slot_to_container(target, 0, 1000, 20)
+	if not _expect(result.succeeded, "信号原子性测试转移应该成功。"):
+		return false
+	if not _expect(_target_amount_seen_from_source_signal == 30, "源容器发出变化信号时应该已经能观察到目标的新数量。"):
+		return false
+	return _expect(_source_amount_seen_from_target_signal == 20, "目标容器发出变化信号时应该已经能观察到源的新数量。")
+
+
+# 验证鼠标单槽与玩家槽可以原子交换，设施限制会阻止非法交换。
+# 形参：无。
+func _test_cross_container_full_stack_swap() -> bool:
+	var cursor := _make_container(1)
+	var player_inventory := _make_container(1)
+	if not _expect(cursor.try_add_item(1000, 40) and player_inventory.try_add_item(1003, 20), "跨容器交换测试初始化失败。"):
+		return false
+
+	_swap_target_stack_seen_from_source_signal = null
+	_swap_source_stack_seen_from_target_signal = null
+	cursor.slot_changed.connect(_on_swap_source_slot_changed.bind(player_inventory, 0))
+	player_inventory.slot_changed.connect(_on_swap_target_slot_changed.bind(cursor, 0))
+
+	var swapped := cursor.try_swap_slots(player_inventory, 0, 0)
+	if not _expect(swapped.succeeded and bool(swapped.changes["swapped"]), "鼠标单槽应该能够与玩家槽交换不同物品。"):
+		return false
+	if not _expect(cursor.get_stack(0).item_id == 1003 and cursor.get_stack(0).amount == 20, "交换后鼠标槽应该持有玩家槽原物品。"):
+		return false
+	if not _expect(player_inventory.get_stack(0).item_id == 1000 and player_inventory.get_stack(0).amount == 40, "交换后玩家槽应该持有鼠标原物品。"):
+		return false
+	if not _expect(_swap_target_stack_seen_from_source_signal != null and _swap_target_stack_seen_from_source_signal.item_id == 1000, "鼠标槽发出信号时应该已经能观察到玩家槽的新物品。"):
+		return false
+	if not _expect(_swap_source_stack_seen_from_target_signal != null and _swap_source_stack_seen_from_target_signal.item_id == 1003, "玩家槽发出信号时应该已经能观察到鼠标槽的新物品。"):
+		return false
+
+	var blocked_cursor := _make_container(1)
+	var facility_input := ItemContainerComp.new()
+	facility_input.setup_configured_slots(ConfigDb.facility.get_storage_slots(1001, 1, &"input"))
+	add_child(facility_input)
+	if not _expect(blocked_cursor.try_add_item(1003, 20) and facility_input.try_add_item(1000, 10), "非法交换测试初始化失败。"):
+		return false
+
+	var cursor_before := blocked_cursor.get_all_item_amounts()
+	var input_before := facility_input.get_all_item_amounts()
+	var rejected := blocked_cursor.try_swap_slots(facility_input, 0, 0)
+	if not _expect(not rejected.succeeded, "净水器 input 不应该接收鼠标槽中的生命芽。"):
+		return false
+	return _expect(blocked_cursor.get_all_item_amounts() == cursor_before and facility_input.get_all_item_amounts() == input_before, "交换失败后鼠标槽和设施槽都不能发生变化。")
 
 
 # 验证指定源槽自动分配、部分快速转移和目标限制。
@@ -205,6 +282,66 @@ func _make_container(slot_count: int) -> ItemContainerComp:
 	container.setup_default_slots(slot_count)
 	add_child(container)
 	return container
+
+
+# 在源容器变化信号中记录目标容器的实时数量。
+# _slot_id：源容器发生变化的槽位 ID。
+# _previous_stack：源槽变化前的物品堆。
+# _current_stack：源槽变化后的物品堆。
+# target：需要在回调中观察的目标容器。
+func _on_atomic_source_slot_changed(
+	_slot_id: int,
+	_previous_stack: ItemStack,
+	_current_stack: ItemStack,
+	target: ItemContainerComp
+) -> void:
+	_target_amount_seen_from_source_signal = target.get_amount(1000)
+
+
+# 在目标容器变化信号中记录源容器的实时数量。
+# _slot_id：目标容器发生变化的槽位 ID。
+# _previous_stack：目标槽变化前的物品堆。
+# _current_stack：目标槽变化后的物品堆。
+# source：需要在回调中观察的源容器。
+func _on_atomic_target_slot_changed(
+	_slot_id: int,
+	_previous_stack: ItemStack,
+	_current_stack: ItemStack,
+	source: ItemContainerComp
+) -> void:
+	_source_amount_seen_from_target_signal = source.get_amount(1000)
+
+
+# 在鼠标槽变化信号中记录玩家目标槽已经提交的物品。
+# _slot_id：鼠标容器发生变化的槽位 ID。
+# _previous_stack：鼠标槽变化前的物品堆。
+# _current_stack：鼠标槽变化后的物品堆。
+# target：交换涉及的玩家目标容器。
+# target_slot_id：需要观察的玩家目标槽 ID。
+func _on_swap_source_slot_changed(
+	_slot_id: int,
+	_previous_stack: ItemStack,
+	_current_stack: ItemStack,
+	target: ItemContainerComp,
+	target_slot_id: int
+) -> void:
+	_swap_target_stack_seen_from_source_signal = target.get_stack(target_slot_id)
+
+
+# 在玩家槽变化信号中记录鼠标源槽已经提交的物品。
+# _slot_id：玩家容器发生变化的槽位 ID。
+# _previous_stack：玩家槽变化前的物品堆。
+# _current_stack：玩家槽变化后的物品堆。
+# source：交换涉及的鼠标源容器。
+# source_slot_id：需要观察的鼠标源槽 ID。
+func _on_swap_target_slot_changed(
+	_slot_id: int,
+	_previous_stack: ItemStack,
+	_current_stack: ItemStack,
+	source: ItemContainerComp,
+	source_slot_id: int
+) -> void:
+	_swap_source_stack_seen_from_target_signal = source.get_stack(source_slot_id)
 
 
 # 验证测试条件，失败时输出错误并结束测试。

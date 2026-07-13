@@ -16,6 +16,9 @@ var active_context: InteractionCtx = null
 func open_facility_panel(ctx: InteractionCtx) -> SystemResult:
 	if ctx == null or not is_instance_valid(ctx.actor) or not is_instance_valid(ctx.action_target):
 		return SystemResult.failure("设施界面缺少有效上下文。")
+	if active_context != null:
+		return SystemResult.failure("当前已有设施界面打开。")
+
 	active_context = ctx
 	facility_panel_open_requested.emit(ctx)
 	return SystemResult.success("打开设施界面。")

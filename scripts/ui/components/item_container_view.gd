@@ -2,10 +2,19 @@ extends VBoxContainer
 class_name ItemContainerView
 
 
-# 单个格子被选择时发出。
+# 容器中的槽位收到鼠标输入时发出。
 # container：当前视图绑定的真实物品容器。
-# slot_id：被选择格子的稳定 ID。
-signal slot_selected(container: ItemContainerComp, slot_id: int)
+# slot_id：被点击槽位的稳定 ID。
+# button_index：触发输入的鼠标按键。
+# ctrl_pressed：触发时是否按住 Ctrl。
+# shift_pressed：触发时是否按住 Shift。
+signal slot_clicked(
+	container: ItemContainerComp,
+	slot_id: int,
+	button_index: int,
+	ctrl_pressed: bool,
+	shift_pressed: bool
+)
 
 
 # 用于动态创建格子视图的场景。
@@ -36,9 +45,6 @@ var _container: ItemContainerComp = null
 
 # 当前动态创建的全部格子视图。
 var _slot_views: Array[ItemSlotView] = []
-
-# 当前选中的稳定格子 ID；-1 表示没有选择。
-var _selected_slot_id: int = -1
 
 
 # 节点就绪时应用编辑器中的标题和列数。
@@ -76,30 +82,14 @@ func unbind_container() -> void:
 			_container.slot_count_changed.disconnect(_on_slot_count_changed)
 
 	_container = null
-	_selected_slot_id = -1
 	_clear_slot_views()
 	_count_label.text = "0 / 0"
-
-
-# 返回当前选中的格子 ID。
-# 形参：无。
-func get_selected_slot_id() -> int:
-	return _selected_slot_id
-
-
-# 取消当前格子选择。
-# 形参：无。
-func clear_selection() -> void:
-	_selected_slot_id = -1
-	for slot_view: ItemSlotView in _slot_views:
-		slot_view.set_selected(false)
 
 
 # 根据当前容器完整重建格子视图。
 # 形参：无。
 func _rebuild_slots() -> void:
 	_clear_slot_views()
-	_selected_slot_id = -1
 
 	if not is_instance_valid(_container):
 		_refresh_count()
@@ -111,7 +101,7 @@ func _rebuild_slots() -> void:
 
 		_slots_grid.add_child(slot_view)
 		slot_view.setup(slot_id, _container.get_stack(slot_id))
-		slot_view.slot_selected.connect(_on_slot_view_selected)
+		slot_view.slot_clicked.connect(_on_slot_view_clicked)
 		_slot_views.append(slot_view)
 
 	_refresh_count()
@@ -167,13 +157,24 @@ func _on_slot_count_changed(_previous_count: int, _current_count: int) -> void:
 	_rebuild_slots()
 
 
-# 处理子 ItemSlotView 发出的选择信号。
-# slot_id：被选择格子的稳定 ID。
-func _on_slot_view_selected(slot_id: int) -> void:
-	assert(slot_id >= 0 and slot_id < _slot_views.size(), "ItemContainerView：选择了无效格子。")
-	_selected_slot_id = slot_id
+# 把子槽位的鼠标输入补充所属容器后继续交给上层控制器。
+# slot_id：被点击槽位的稳定 ID。
+# button_index：触发输入的鼠标按键。
+# ctrl_pressed：触发时是否按住 Ctrl。
+# shift_pressed：触发时是否按住 Shift。
+func _on_slot_view_clicked(
+	slot_id: int,
+	button_index: int,
+	ctrl_pressed: bool,
+	shift_pressed: bool
+) -> void:
+	assert(slot_id >= 0 and slot_id < _slot_views.size(), "ItemContainerView：点击了无效槽位。")
+	assert(is_instance_valid(_container), "ItemContainerView：槽位输入缺少有效容器。")
 
-	for slot_view: ItemSlotView in _slot_views:
-		slot_view.set_selected(slot_view.slot_id == slot_id)
-
-	slot_selected.emit(_container, slot_id)
+	slot_clicked.emit(
+		_container,
+		slot_id,
+		button_index,
+		ctrl_pressed,
+		shift_pressed
+	)
