@@ -241,7 +241,7 @@ Handler 不直接负责日志；最终结果由 `InteractionService` 统一记�
 
 ### 4.1 污水采集
 
-处理器：`scripts/systems/gathering/collect_handler.gd`
+处理器：`scripts/systems/interactions/handlers/collect_handler.gd`
 
 数据：
 
@@ -594,7 +594,7 @@ scripts/components/facility_comp.gd
 autoload/config_db.gd
 autoload/interaction_service.gd
 scripts/systems/interactions/interaction_dispatcher.gd
-scripts/systems/gathering/collect_handler.gd
+scripts/systems/interactions/handlers/collect_handler.gd
 scripts/components/item_container_comp.gd
 scripts/interactables/interaction_area.gd（旧链路，迁移期间参考）
 scripts/world/water_loop_state.gd
