@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://cgbkctxf6c40o" path="res://assets/art/placeholder/interactables/simple_purifier_placeholder_64x64.png" id="2_texture"]
 [ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="3_vkn6b"]
 [ext_resource type="Script" uid="uid://crslifpgto2bn" path="res://scripts/components/processing_comp.gd" id="4_n3136"]
+[ext_resource type="Script" uid="uid://cgvct65wsmrrk" path="res://scripts/components/facility_storage_binder.gd" id="4_vkn6b"]
 [ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="5_urscx"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
@@ -22,11 +23,21 @@ instance_id = &"facility_1001_0001"
 
 [node name="InputContainer" type="Node" parent="." unique_id=82737628]
 script = ExtResource("3_vkn6b")
-initial_slot_count = 1
 
 [node name="OutputContainer" type="Node" parent="." unique_id=414263562]
 script = ExtResource("3_vkn6b")
-initial_slot_count = 1
+
+[node name="InputStorageBinder" type="Node" parent="." unique_id=603187207 node_paths=PackedStringArray("facility_comp", "container")]
+script = ExtResource("4_vkn6b")
+facility_comp = NodePath("../FacilityComp")
+storage_key = &"input"
+container = NodePath("../InputContainer")
+
+[node name="OutputStorageBinder" type="Node" parent="." unique_id=810735248 node_paths=PackedStringArray("facility_comp", "container")]
+script = ExtResource("4_vkn6b")
+facility_comp = NodePath("../FacilityComp")
+storage_key = &"output"
+container = NodePath("../OutputContainer")
 
 [node name="ProcessingComp" type="Node" parent="." unique_id=1355608451 node_paths=PackedStringArray("facility_comp", "input_container", "output_container")]
 script = ExtResource("4_n3136")

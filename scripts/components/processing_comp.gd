@@ -49,12 +49,6 @@ func _ready() -> void:
 	assert(input_container != null, "ProcessingComp：缺少 input 容器。")
 	assert(output_container != null, "ProcessingComp：缺少 output 容器。")
 
-	var input_slots := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, facility_comp.level, &"input")
-	var output_slots := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, facility_comp.level, &"output")
-	assert(not input_slots.is_empty() and not output_slots.is_empty(), "ProcessingComp：缺少 input/output 存储配置。")
-	input_container.setup_configured_slots(input_slots)
-	output_container.setup_configured_slots(output_slots)
-
 	set_process(false)
 
 

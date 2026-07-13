@@ -1982,3 +1982,10 @@ HUD 当前显示：
 - `ProcessingPanel` 已接入 `main.tscn`，包含上半部设施加工区、下半部玩家背包、真实鼠标物品视图、关闭按钮、配方选择、加工进度和启动按钮。
 - 面板打开时保存并禁用玩家原进程模式，关闭后原样恢复；`UiStateService` 拒绝重复打开，设施退出场景时自动归还鼠标物品并关闭面板。
 - 新增 `processing_panel_controller_test.tscn`；当前 10 个集成测试全部通过，Godot 4.7 主场景 smoke check 通过。
+
+## 2026-07-13 ARCH-05 设施存储装配职责拆分
+
+- 新增 `FacilityStorageBinder`，每个实例显式关联 `FacilityComp`、Luban `storage_key` 与目标 `ItemContainerComp`，并在设施场景就绪时应用槽位配置。
+- 净水器使用 `InputStorageBinder` 和 `OutputStorageBinder` 分别初始化 input/output；同一 Binder 类型后续可用于只有存储能力、没有加工能力的箱子等设施。
+- `ProcessingComp` 已删除 storage 配置查询和容器初始化，只保留配方、扣料、计时、产出与输出阻塞职责。
+- Godot 4.7 全量扫描后新脚本 UID 正常注册；10 个集成测试和主场景 smoke check 全部通过。
