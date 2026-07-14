@@ -1,0 +1,96 @@
+[gd_scene format=3 uid="uid://tq4omgbr8xly"]
+
+[ext_resource type="Script" uid="uid://jaqmdk2eocs7" path="res://scripts/ui/player/player_panel_ctrl.gd" id="1_l0sfs"]
+[ext_resource type="PackedScene" uid="uid://bhfyk7hyfmmui" path="res://scenes/ui/components/item_container_view.tscn" id="2_hdydk"]
+
+[node name="PlayerPanel" type="Control" unique_id=2143169831]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_l0sfs")
+
+[node name="Dimmer" type="ColorRect" parent="." unique_id=1629563637]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="Center" type="CenterContainer" parent="." unique_id=1257874496]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="WindowPanel" type="PanelContainer" parent="Center" unique_id=30918787]
+custom_minimum_size = Vector2(960, 520)
+layout_mode = 2
+
+[node name="PanelMargin" type="MarginContainer" parent="Center/WindowPanel" unique_id=635813796]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 24
+
+[node name="RootVBox" type="VBoxContainer" parent="Center/WindowPanel/PanelMargin" unique_id=2026362841]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="Center/WindowPanel/PanelMargin/RootVBox" unique_id=987747626]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="Center/WindowPanel/PanelMargin/RootVBox/Header" unique_id=38711903]
+unique_name_in_owner = true
+layout_mode = 2
+text = "玩家"
+
+[node name="Spacer" type="Control" parent="Center/WindowPanel/PanelMargin/RootVBox/Header" unique_id=1130345836]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CloseButton" type="Button" parent="Center/WindowPanel/PanelMargin/RootVBox/Header" unique_id=1203044317]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+tooltip_text = "关闭"
+focus_mode = 0
+text = "x"
+
+[node name="PlayerTabs" type="TabBar" parent="Center/WindowPanel/PanelMargin/RootVBox" unique_id=1474915276]
+visible = false
+layout_mode = 2
+
+[node name="DetailHost" type="MarginContainer" parent="Center/WindowPanel/PanelMargin/RootVBox" unique_id=1624820491]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Separator" type="HSeparator" parent="Center/WindowPanel/PanelMargin/RootVBox" unique_id=1715567915]
+visible = false
+layout_mode = 2
+
+[node name="PlayerCenter" type="CenterContainer" parent="Center/WindowPanel/PanelMargin/RootVBox" unique_id=1385482019]
+layout_mode = 2
+
+[node name="PlayerInventoryView" parent="Center/WindowPanel/PanelMargin/RootVBox/PlayerCenter" unique_id=1620436890 instance=ExtResource("2_hdydk")]
+unique_name_in_owner = true
+layout_mode = 2
+title_text = "玩家背包"
+columns = 6
+
+[node name="FeedbackLabel" type="Label" parent="Center/WindowPanel/PanelMargin/RootVBox" unique_id=1649526541]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+autowrap_mode = 3

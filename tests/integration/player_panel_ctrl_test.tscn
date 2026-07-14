@@ -1,0 +1,32 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://tests/integration/player_panel_ctrl_test.gd" id="1_test"]
+[ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/player/player_panel.tscn" id="3_panel"]
+[ext_resource type="PackedScene" path="res://scenes/ui/components/item_ui_session.tscn" id="4_session"]
+[ext_resource type="PackedScene" path="res://scenes/ui/components/item_container_view.tscn" id="5_view"]
+[ext_resource type="Script" path="res://scripts/components/item_container_comp.gd" id="6_container"]
+
+[node name="PlayerPanelCtrlTest" type="Node"]
+script = ExtResource("1_test")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+
+[node name="ItemUiSession" parent="." instance=ExtResource("4_session")]
+
+[node name="PlayerPanel" parent="." node_paths=PackedStringArray("item_ui_session") instance=ExtResource("3_panel")]
+item_ui_session = NodePath("../ItemUiSession")
+
+[node name="RecoveryContainer" type="Node" parent="."]
+script = ExtResource("6_container")
+initial_slot_count = 1
+
+[node name="RecoveryView" parent="." instance=ExtResource("5_view")]
+visible = false
+
+[node name="FacilityPlayerView" parent="." instance=ExtResource("5_view")]
+visible = false
+
+[node name="Target" type="Node" parent="."]
+
+[node name="ActionTarget" type="Node" parent="."]
