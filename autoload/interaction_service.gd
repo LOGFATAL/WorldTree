@@ -24,11 +24,15 @@ var _collect_handler: CollectHandler = CollectHandler.new()
 # 处理 OPEN 动作的设施界面处理器。
 var _open_handler: OpenHandler = OpenHandler.new()
 
+# 处理 SLEEP 动作的睡眠处理器。
+var _sleep_handler: SleepHandler = SleepHandler.new()
+
 
 # 服务启动时注册正式交互处理器。
 # 形参：无。
 func _ready() -> void:
 	register_handler(GlobalConfig.InteractAct.OPEN, _open_handler)
+	register_handler(GlobalConfig.InteractAct.SLEEP, _sleep_handler)
 	register_handler(GlobalConfig.InteractAct.COLLECT, _collect_handler)
 
 

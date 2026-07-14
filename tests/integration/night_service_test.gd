@@ -38,11 +38,14 @@ func _ready() -> void:
 # fixture：当前测试使用的世界树节点集合。
 func _test_registration(fixture: Dictionary) -> bool:
 	var controller := fixture.controller as WorldTreeController
+	var sleep_ctx := fixture.sleep_ctx as InteractionCtx
 	return _expect(
 		NightService.has_world_tree()
 		and NightService.validate_world_tree_registration()
+		and InteractionService._dispatcher.has_handler(GlobalConfig.InteractAct.SLEEP)
+		and InteractionService._dispatcher.can_execute(sleep_ctx).succeeded
 		and controller.get_current_level() == 1,
-		"NightService 没有正确注册一级世界树。"
+		"NightService 或 SLEEP 处理器没有正确注册。"
 	)
 
 
@@ -50,7 +53,7 @@ func _test_registration(fixture: Dictionary) -> bool:
 # fixture：当前测试使用的世界树节点集合。
 func _test_night_without_pending_upgrade(fixture: Dictionary) -> bool:
 	var controller := fixture.controller as WorldTreeController
-	var result := NightService.resolve_night()
+	var result := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
 	if not _expect(result.succeeded, "没有 pending 升级时夜晚结算应该成功。"):
 		return false
 	if not _expect(GameClockService.get_day() == 2 and controller.get_current_level() == 1, "普通夜晚应该推进一天且不改变世界树等级。"):
@@ -73,7 +76,7 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 	if not _expect(submitted.succeeded and water.get_amount(1001) == 10, "提交升级后应该立即扣除材料和 10 份淡水。"):
 		return false
 
-	var upgrade_night := NightService.resolve_night()
+	var upgrade_night := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
 	if not _expect(upgrade_night.succeeded, "带有 pending 升级的夜晚结算应该成功。"):
 		return false
 	if not _expect(GameClockService.get_day() == 3 and controller.get_current_level() == 2, "夜晚应该完成二级升级并推进到第 3 天。"):
@@ -85,7 +88,7 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 	if not _expect_summary(_completed_summaries[1], 2, 3, true, 2, 2):
 		return false
 
-	var following_night := NightService.resolve_night()
+	var following_night := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
 	if not _expect(following_night.succeeded, "升级后的下一夜仍应正常结算。"):
 		return false
 	if not _expect(GameClockService.get_day() == 4 and controller.get_current_level() == 2, "第二次夜晚不能重复升级。"):
@@ -156,12 +159,33 @@ func _make_fixture() -> Dictionary:
 	player_items.initial_slot_count = 12
 	root.add_child(player_items)
 
+	var actor := Node.new()
+	actor.name = "SleepActor"
+	root.add_child(actor)
+
+	var target := Node.new()
+	target.name = "SleepTarget"
+	root.add_child(target)
+
+	var sleep_ctx := InteractionCtx.new(
+		actor,
+		target,
+		null,
+		1006,
+		1,
+		StringName("sleep_test_%04d" % _fixture_index),
+		&"main",
+		GlobalConfig.InteractCmd.PRIMARY
+	)
+	sleep_ctx.set_action(GlobalConfig.InteractAct.SLEEP)
+
 	add_child(root)
 	return {
 		"root": root,
 		"water": water,
 		"controller": controller,
 		"player_items": player_items,
+		"sleep_ctx": sleep_ctx,
 	}
 
 
