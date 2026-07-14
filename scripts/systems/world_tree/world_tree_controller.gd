@@ -58,6 +58,12 @@ func get_next_upgrade_info() -> GlobalConfig.UpgradeInfo:
 	return ConfigDb.facility.get_upgrade_info(facility_comp.facility_id, get_next_level())
 
 
+# 返回下一等级按物品 ID 汇总后的升级消耗。形参：无。
+func get_next_upgrade_costs() -> Dictionary[int, int]:
+	var info := get_next_upgrade_info()
+	return _build_upgrade_costs(info) if info != null else {}
+
+
 # 判断世界树是否已有等待夜晚完成的升级。形参：无。
 func has_pending_upgrade() -> bool:
 	return pending_upgrade_level > 0
