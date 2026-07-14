@@ -42,6 +42,14 @@ func _ready() -> void:
 	assert(water_storage_binder.container == water_container, "WorldTreeController：Binder 关联了错误的水槽。")
 	assert(water_storage_binder.storage_key == &"water", "WorldTreeController：世界树存储组必须是 water。")
 
+	var registered := NightService.register_world_tree(self)
+	assert(registered, "WorldTreeController：注册到 NightService 失败。")
+
+
+# 离开场景树时注销当前世界树控制器。形参：无。
+func _exit_tree() -> void:
+	NightService.unregister_world_tree(self)
+
 
 # 返回世界树当前等级。形参：无。
 func get_current_level() -> int:
