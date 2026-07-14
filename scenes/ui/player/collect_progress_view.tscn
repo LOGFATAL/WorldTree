@@ -1,0 +1,12 @@
+[gd_scene format=3 uid="uid://d2yhns0icqef0"]
+
+[ext_resource type="Script" uid="uid://jaq4nrb2pums" path="res://scripts/ui/player/collect_progress_view.gd" id="1_ygpna"]
+
+[node name="CollectProgressView" type="ProgressBar" unique_id=1589092475]
+visible = false
+custom_minimum_size = Vector2(48, 6)
+offset_right = 48.0
+offset_bottom = 6.0
+mouse_filter = 2
+show_percentage = false
+script = ExtResource("1_ygpna")

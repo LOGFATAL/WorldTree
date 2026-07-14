@@ -25,7 +25,12 @@ func _ready() -> void:
 
 # 尝试触发当前最近的可交互目标。
 # 形参：无。
+# 返回：成功发出交互请求时返回 true。
 func try_interact() -> bool:
+	var player := _get_interactor_actor() as PlayerCtrl
+	if player != null and not player.can_request_world_interaction():
+		return false
+
 	var interactable := get_active_interactable()
 	if interactable == null:
 		GameLog.debug(GameLog.INTERACTION, "玩家发起交互，但附近没有可用目标。", {
@@ -50,6 +55,17 @@ func try_interact() -> bool:
 func get_active_interactable() -> Area2D:
 	_refresh_active_interactable()
 	return _active_interactable
+
+
+# 判断指定交互目标是否仍在范围内且可以使用。
+# interactable：需要检查的原始锁定交互目标。
+# 返回：目标有效、仍在范围内且当前允许交互时返回 true。
+func is_interactable_available(interactable: Area2D) -> bool:
+	return (
+		is_instance_valid(interactable)
+		and _nearby_interactables.has(interactable)
+		and _can_use_interactable(interactable)
+	)
 
 
 # 当检测范围进入一个 Area2D 时，把合格目标加入候选列表。

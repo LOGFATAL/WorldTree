@@ -6,7 +6,7 @@ extends Node
 const INTERACTION_PROMPT_SCENE: PackedScene = preload("res://scenes/ui/interaction_prompt.tscn")
 
 # 记录测试期间实际完成的业务交互次数。
-var _interaction_finished_count: int = 0
+var _interaction_request_finished_count: int = 0
 
 
 # 测试使用的最小玩家交互检测器。
@@ -36,7 +36,7 @@ class MockPlayerInteractor:
 # 验证目标进入、离开和纯 UI 路由行为。形参：无。
 func _ready() -> void:
 	_reset_ui_state()
-	InteractionService.interaction_finished.connect(_on_interaction_finished)
+	InteractionService.interaction_request_finished.connect(_on_interaction_request_finished)
 
 	var interactor := MockPlayerInteractor.new()
 	interactor.name = "MockPlayerInteractor"
@@ -77,7 +77,7 @@ func _ready() -> void:
 	interactor.set_active_interactable(interactable)
 	if not _expect(prompt.visible and prompt.text == "采集", "当前目标变化后没有显示配置提示。"):
 		return
-	if not _expect(_interaction_finished_count == 0, "InteractionUiCtrl 不应该执行交互业务。"):
+	if not _expect(_interaction_request_finished_count == 0, "InteractionUiCtrl 不应该执行交互业务。"):
 		return
 
 	if not _expect(UiStateService.open_player_panel(player).succeeded, "测试应该能够进入玩家面板模态状态。"):
@@ -110,8 +110,8 @@ func _ready() -> void:
 # 记录真正完成的交互，确保 UI 路由不会触发业务。
 # _ctx：完成交互的上下文；当前测试不读取。
 # _result：交互结果；当前测试不读取。
-func _on_interaction_finished(_ctx: InteractionCtx, _result: SystemResult) -> void:
-	_interaction_finished_count += 1
+func _on_interaction_request_finished(_ctx: InteractionCtx, _result: SystemResult) -> void:
+	_interaction_request_finished_count += 1
 
 
 # 把测试开始前残留的模态状态恢复为 NONE。

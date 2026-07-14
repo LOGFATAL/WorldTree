@@ -1,5 +1,8 @@
 extends Node
 
+# 全局交互服务：解析 Luban 交互配置，并把同步请求交给对应 Handler。
+# 它只报告交互请求是否被接受；异步玩法的最终结果由具体系统发送。
+
 # 交互配置成功解析后发出。
 # ctx：已经写入最终动作的交互上下文。
 # info：从 Luban 配置中查询到的交互信息。
@@ -13,7 +16,7 @@ signal interaction_rejected(ctx: InteractionCtx, reason: String)
 # 一次交互执行结束后发出，无论结果成功还是失败。
 # ctx：本次交互上下文。
 # result：动作执行结果。
-signal interaction_finished(ctx: InteractionCtx, result: SystemResult)
+signal interaction_request_finished(ctx: InteractionCtx, result: SystemResult)
 
 # 当前交互服务持有的动作分发器。
 var _dispatcher: InteractionDispatcher = InteractionDispatcher.new()
@@ -50,18 +53,22 @@ func can_execute(ctx: InteractionCtx) -> SystemResult:
 	return _dispatcher.can_execute(ctx)
 
 
-# 解析并执行一次完整交互。
+# 解析并执行一次完整交互，并发布非空的立即失败反馈。
 # ctx：本次交互请求的完整上下文。
 func execute(ctx: InteractionCtx) -> SystemResult:
 	var info := resolve(ctx)
-	if info == null:
-		var failed_result := SystemResult.failure("交互配置解析失败。")
-		interaction_finished.emit(ctx, failed_result)
-		return failed_result
+	var result: SystemResult
 
-	var result := _dispatcher.dispatch(ctx)
-	_log_result(ctx, result)
-	interaction_finished.emit(ctx, result)
+	if info == null:
+		result = SystemResult.failure("交互配置解析失败。")
+	else:
+		result = _dispatcher.dispatch(ctx)
+		_log_result(ctx, result)
+
+	if not result.succeeded and not result.message.is_empty():
+		FeedbackService.set_message(result.message)
+
+	interaction_request_finished.emit(ctx, result)
 	return result
 
 
