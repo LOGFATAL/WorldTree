@@ -4,27 +4,27 @@
     "desc": "污水",
     "type": 1,
     "max_stack": 40,
-    "notes": "MVP 资源；对应当前 ResourceDef"
+    "notes": ""
   },
   {
     "id": 1001,
     "desc": "淡水",
     "type": 1,
     "max_stack": 40,
-    "notes": "MVP 资源；对应当前 ResourceDef"
+    "notes": ""
   },
   {
     "id": 1002,
     "desc": "世界树储水",
     "type": 1,
     "max_stack": 40,
-    "notes": "MVP 资源；对应当前 ResourceDef"
+    "notes": ""
   },
   {
     "id": 1003,
     "desc": "生命芽",
     "type": 1,
     "max_stack": 99,
-    "notes": "MVP 资源；对应当前 ResourceDef"
+    "notes": ""
   }
 ]

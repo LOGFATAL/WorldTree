@@ -1,7 +1,7 @@
 extends Area2D
 
 # 玩家交互检测器：负责找最近的交互点，并把按键请求转交给目标。
-# 具体玩法行为留给 InteractionArea 或后续专用交互脚本处理。
+# 具体玩法行为交给 InteractableComp 和 InteractionService 处理。
 
 # 当前优先交互点变化时发出；interactable 为新的目标，为 null 时表示没有目标。
 signal active_interactable_changed(interactable: Area2D)

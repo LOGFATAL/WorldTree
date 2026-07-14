@@ -61,16 +61,11 @@ func get_save_data() -> Dictionary:
 
 
 # 从存档数据恢复日期；缺失字段回到第 1 天。
-# 形参 data：由 get_save_data() 或未来 SaveService 提供的日期状态字典。
+# data：由 get_save_data() 或未来正式存档系统提供的日期状态字典。
 func load_save_data(data: Dictionary) -> void:
 	set_day(int(data.get("day", 1)))
 
 
-# 广播当前天数，并同步到 EventBus。
-# 形参：无。
+# 广播当前天数。形参：无。
 func _emit_day_changed() -> void:
 	day_changed.emit(day)
-
-	var event_bus: Node = get_node_or_null("/root/EventBus")
-	if event_bus != null and event_bus.has_method("emit_day_changed"):
-		event_bus.call("emit_day_changed", day)

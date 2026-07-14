@@ -16,15 +16,11 @@ func get_latest_message() -> String:
 	return latest_message
 
 
-# 写入新的反馈文本，并同步到 EventBus。
-# 形参 message：最新反馈文本。
+# 写入并广播新的反馈文本。
+# message：最新反馈文本。
 func set_message(message: String) -> void:
 	latest_message = message
 	feedback_message_changed.emit(latest_message)
-
-	var event_bus: Node = get_node_or_null("/root/EventBus")
-	if event_bus != null and event_bus.has_method("emit_feedback_message_changed"):
-		event_bus.call("emit_feedback_message_changed", latest_message)
 
 
 # 清空反馈文本。

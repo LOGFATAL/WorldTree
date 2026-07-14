@@ -7,7 +7,7 @@ class_name InteractionCtx
 # 发起交互的对象，通常是 Player。
 var actor: Node = null
 
-# 被交互的具体节点，通常是设施的 InteractionArea。
+# 被交互的具体节点，通常是设施的 InteractableComp。
 var target: Node = null
 
 # 本次动作对应的明确执行目标，例如 ProcessingComp。

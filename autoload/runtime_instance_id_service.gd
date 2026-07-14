@@ -62,7 +62,7 @@ func get_save_data() -> Dictionary:
 
 
 # 从存档数据恢复自增计数器。
-# 形参 data：由 get_save_data() 或未来 SaveService 提供的 ID 服务状态。
+# data：由 get_save_data() 或未来正式存档系统提供的 ID 服务状态。
 func load_save_data(data: Dictionary) -> void:
 	_next_indices.clear()
 	var raw_indices: Variant = data.get("next_indices", {})

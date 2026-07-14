@@ -1,9 +1,0 @@
-[gd_resource type="Resource" script_class="InteractionDef" format=3 uid="uid://cl2ivny5nr5bw"]
-
-[ext_resource type="Script" uid="uid://b2alv8j2o4w00" path="res://scripts/definitions/interaction_def.gd" id="1_interaction_def"]
-
-[resource]
-script = ExtResource("1_interaction_def")
-interaction_id = &"treehouse_bed"
-display_name = "树屋床铺"
-prompt_text = "按 E / Space 睡觉"

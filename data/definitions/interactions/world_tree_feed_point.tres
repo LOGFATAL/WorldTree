@@ -1,9 +1,0 @@
-[gd_resource type="Resource" script_class="InteractionDef" format=3 uid="uid://blhxh07wkykj6"]
-
-[ext_resource type="Script" uid="uid://b2alv8j2o4w00" path="res://scripts/definitions/interaction_def.gd" id="1_interaction_def"]
-
-[resource]
-script = ExtResource("1_interaction_def")
-interaction_id = &"world_tree_feed_point"
-display_name = "世界树根心"
-prompt_text = "按 E / Space 供水 / 推进世界树"
