@@ -36,7 +36,7 @@ extends Node
 # 依次执行通用设施面板的全部验收场景。
 # 形参：无。
 func _ready() -> void:
-	UiStateService.close_facility_panel()
+	_reset_ui_state()
 
 	if not _test_open_dynamic_detail_and_close():
 		return
@@ -62,7 +62,7 @@ func _test_open_dynamic_detail_and_close() -> bool:
 	var opened := _interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
 	if not _expect(opened.succeeded, "净水器 PRIMARY 交互应该打开通用设施面板。"):
 		return false
-	if not _expect(_panel.visible and UiStateService.is_facility_panel_open(), "打开请求后面板和 UI 状态服务都应该处于打开状态。"):
+	if not _expect(_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.FACILITY, "打开请求后面板和 UI 状态服务都应该处于设施状态。"):
 		return false
 	if not _expect(_player.process_mode == Node.PROCESS_MODE_DISABLED, "面板打开期间应该禁用玩家处理。"):
 		return false
@@ -82,7 +82,7 @@ func _test_open_dynamic_detail_and_close() -> bool:
 
 	var close_button := _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/Header/CloseButton") as Button
 	close_button.pressed.emit()
-	if not _expect(not _panel.visible and not UiStateService.is_facility_panel_open(), "公共关闭按钮应该关闭面板。"):
+	if not _expect(not _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE, "公共关闭按钮应该关闭面板。"):
 		return false
 	return _expect(_player.process_mode == previous_process_mode, "关闭面板后应该恢复玩家原进程模式。")
 
@@ -230,7 +230,7 @@ func _test_target_exit_cleanup() -> bool:
 
 	if not _expect(_cursor_container.get_total_amount() == 0 and _player_inventory.get_amount(1000) == 40, "设施退出时应该把鼠标物品归还玩家背包。"):
 		return false
-	if not _expect(not _panel.visible and not UiStateService.is_facility_panel_open(), "设施退出后应该关闭面板并清理 UI 状态。"):
+	if not _expect(not _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE, "设施退出后应该关闭面板并清理 UI 状态。"):
 		return false
 	return _expect(_player.process_mode == previous_process_mode, "设施退出后应该恢复玩家进程模式。")
 
@@ -239,7 +239,15 @@ func _test_target_exit_cleanup() -> bool:
 # 形参：无。
 func _open_panel() -> bool:
 	var result := _interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
-	return result.succeeded and _panel.visible and UiStateService.is_facility_panel_open()
+	return result.succeeded and _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.FACILITY
+
+
+# 把测试开始前残留的模态状态恢复为 NONE。
+func _reset_ui_state() -> void:
+	if not UiStateService.is_modal_open():
+		return
+	var result := UiStateService.commit_close(UiStateService.active_modal)
+	assert(result.succeeded, "FacilityPanelCtrlTest：测试初始化时清理模态状态失败。")
 
 
 # 创建允许污水和生命芽、单槽容量为 999 的测试配置。

@@ -9,16 +9,18 @@ extends Node
 # 测试期间收到的设施面板打开上下文。
 var _opened_context: InteractionCtx = null
 
-# 测试期间收到的设施面板关闭次数。
-var _close_request_count: int = 0
+# 测试期间收到的模态状态变化次数。
+var _modal_change_count: int = 0
 
 
 # 执行净水器 OPEN 动作、上下文传递和关闭清理验收。
 # 形参：无。
 func _ready() -> void:
-	UiStateService.close_facility_panel()
+	if UiStateService.is_modal_open():
+		var reset_result := UiStateService.commit_close(UiStateService.active_modal)
+		assert(reset_result.succeeded, "OpenInteractionTest：测试初始化时清理模态状态失败。")
 	UiStateService.facility_panel_open_requested.connect(_on_facility_panel_open_requested)
-	UiStateService.facility_panel_close_requested.connect(_on_facility_panel_close_requested)
+	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
 
 	var interactable := _purifier.get_node("MainInteractable") as InteractableComp
 	var processing := _purifier.get_node("ProcessingComp") as ProcessingComp
@@ -29,7 +31,7 @@ func _ready() -> void:
 	var result := interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
 	if not _expect(result.succeeded, "净水器 PRIMARY 交互应该成功解析并执行 OPEN 动作。"):
 		return
-	if not _expect(UiStateService.is_facility_panel_open(), "OPEN 动作执行后设施面板状态应该为已打开。"):
+	if not _expect(UiStateService.active_modal == UiStateService.ModalUi.FACILITY, "OPEN 动作执行后应该进入设施模态状态。"):
 		return
 	if not _expect(_opened_context != null and _opened_context == UiStateService.active_context, "打开信号和状态服务应该持有同一个交互上下文。"):
 		return
@@ -40,10 +42,10 @@ func _ready() -> void:
 	if not _expect(facility_ui.detail_target == processing and facility_ui.detail_scene != null, "FacilityUiComp 应该把 ProcessingView 路由到净水器加工组件。"):
 		return
 
-	UiStateService.close_facility_panel()
-	if not _expect(not UiStateService.is_facility_panel_open() and UiStateService.active_context == null, "关闭设施面板后应该清理活动上下文。"):
+	var closed := UiStateService.commit_close(UiStateService.ModalUi.FACILITY)
+	if not _expect(closed.succeeded and UiStateService.active_modal == UiStateService.ModalUi.NONE and UiStateService.active_context == null, "关闭设施面板后应该清理活动上下文。"):
 		return
-	if not _expect(_close_request_count == 1, "关闭设施面板应该发出一次关闭请求。"):
+	if not _expect(_modal_change_count == 2, "打开和关闭设施面板应该各发出一次模态状态变化。"):
 		return
 
 	print("[WorldTreeTest] open interaction passed")
@@ -56,10 +58,10 @@ func _on_facility_panel_open_requested(ctx: InteractionCtx) -> void:
 	_opened_context = ctx
 
 
-# 记录设施面板关闭请求次数。
-# 形参：无。
-func _on_facility_panel_close_requested() -> void:
-	_close_request_count += 1
+# 记录模态状态变化次数。
+# _previous：变化前的模态状态；_current：变化后的模态状态。
+func _on_active_modal_changed(_previous: UiStateService.ModalUi, _current: UiStateService.ModalUi) -> void:
+	_modal_change_count += 1
 
 
 # 验证测试条件，失败时输出错误并结束测试。

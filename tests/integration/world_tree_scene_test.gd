@@ -26,7 +26,9 @@ extends Node
 
 # 验证世界树正式场景的装配、打开界面和淡水投入链路。形参：无。
 func _ready() -> void:
-	UiStateService.close_facility_panel()
+	if UiStateService.is_modal_open():
+		var reset_result := UiStateService.commit_close(UiStateService.active_modal)
+		assert(reset_result.succeeded, "WorldTreeSceneTest：测试初始化时清理模态状态失败。")
 
 	var facility := _world_tree.get_node("FacilityComp") as FacilityComp
 	var ctrl := _world_tree.get_node("WorldTreeCtrl") as WorldTreeCtrl
@@ -45,7 +47,7 @@ func _ready() -> void:
 
 	var previous_process_mode := _player.process_mode
 	var opened := _interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
-	if not _expect(opened.succeeded and _panel.visible and UiStateService.is_facility_panel_open(), "世界树 PRIMARY 应该打开通用设施面板。"):
+	if not _expect(opened.succeeded and _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.FACILITY, "世界树 PRIMARY 应该打开通用设施面板。"):
 		return
 	if not _expect(_player.process_mode == Node.PROCESS_MODE_DISABLED, "世界树界面打开期间应该禁用玩家处理。"):
 		return
@@ -64,7 +66,7 @@ func _ready() -> void:
 
 	if not _expect(_panel.try_close_panel().succeeded, "鼠标为空时应该能够关闭世界树界面。"):
 		return
-	if not _expect(not _panel.visible and not UiStateService.is_facility_panel_open(), "关闭后应该清理世界树界面状态。"):
+	if not _expect(not _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE, "关闭后应该清理世界树界面状态。"):
 		return
 	if not _expect(_player.process_mode == previous_process_mode, "关闭世界树界面后应该恢复玩家进程模式。"):
 		return

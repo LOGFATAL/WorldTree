@@ -48,7 +48,6 @@ func _ready() -> void:
 	_close_button.pressed.connect(_on_close_button_pressed)
 	item_ui_session.feedback_requested.connect(_on_item_session_feedback_requested)
 	UiStateService.facility_panel_open_requested.connect(_on_facility_panel_open_requested)
-	UiStateService.facility_panel_close_requested.connect(_on_facility_panel_close_requested)
 	hide()
 
 
@@ -117,13 +116,14 @@ func _build_session_bindings() -> Array[ItemContainerBinding]:
 func try_close_panel() -> SystemResult:
 	if not visible:
 		return SystemResult.success("设施面板已经关闭。")
+	if UiStateService.active_modal != UiStateService.ModalUi.FACILITY:
+		return SystemResult.failure("当前模态状态不是设施面板。")
 
 	var prepare_result := item_ui_session.try_prepare_close()
 	if not prepare_result.succeeded:
 		return prepare_result
 
-	UiStateService.close_facility_panel()
-	return SystemResult.success("设施面板已关闭。")
+	return _close_after_prepare()
 
 
 # 点击公共关闭按钮时关闭设施面板。
@@ -133,14 +133,15 @@ func _on_close_button_pressed() -> void:
 	_feedback_label.text = result.message
 
 
-# 响应 UiStateService 的面板关闭通知并清理全部绑定。
-# 形参：无。
-func _on_facility_panel_close_requested() -> void:
-	assert(item_ui_session.is_cursor_empty(), "FacilityPanelCtrl：鼠标仍有物品时不能关闭面板。")
+# 在鼠标物品已经安全归还后关闭设施面板。
+func _close_after_prepare() -> SystemResult:
+	assert(item_ui_session.is_cursor_empty(),
+		"FacilityPanelCtrl：鼠标仍有物品时不能关闭面板。")
 
 	_disconnect_detail_target()
 	_clear_detail_view()
 	_player_view.unbind_container()
+	hide()
 	item_ui_session.end_session()
 
 	_player_container = null
@@ -148,7 +149,13 @@ func _on_facility_panel_close_requested() -> void:
 	_facility_title.text = ""
 	_feedback_label.text = ""
 	_container_bindings.clear()
-	hide()
+
+	var commit_result := UiStateService.commit_close(
+		UiStateService.ModalUi.FACILITY
+	)
+	assert(commit_result.succeeded,
+		"FacilityPanelCtrl：设施面板清理后提交关闭失败。")
+	return SystemResult.success("设施面板已关闭。")
 
 
 # 当前详情目标退出场景树时归还鼠标物品并关闭面板。
@@ -165,7 +172,8 @@ func _on_detail_target_tree_exiting() -> void:
 		_feedback_label.text = "设施已经失效，但玩家背包没有空间接收鼠标物品。"
 		return
 
-	UiStateService.close_facility_panel()
+	var close_result := _close_after_prepare()
+	assert(close_result.succeeded, "FacilityPanelCtrl：设施退出后关闭面板失败。")
 
 
 # 接收公共物品会话请求显示的操作反馈。
