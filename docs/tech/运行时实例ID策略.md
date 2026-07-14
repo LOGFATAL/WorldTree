@@ -4,8 +4,8 @@
 
 ## 三种 ID 的区别
 
-- 类型 ID：表示它是什么，例如 `simple_purifier`。这个通常来自 `.tres` 定义或 `GameIds` 常量。
-- 交互 ID：表示它触发哪类交互，例如 `simple_purifier` 或 `polluted_pool_01`。这个用于 `InteractionRouter` 找到 action。
+- 类型 ID：表示它是什么，例如设施配置中的 `facility_id = 1001`。这个来自 Luban 配置。
+- 交互配置：表示指定设施、slot 和指令对应什么动作，由 `InteractionService` 查询并交给 Handler。
 - 实例 ID：表示地图上的某一个具体对象，例如 `simple_purifier_0001`、`simple_purifier_0002`。这个用于动态建造、存档和运行时定位。
 
 ## 当前规则
@@ -28,7 +28,7 @@ simple_purifier_0003
 
 ## 静态摆放对象怎么处理
 
-编辑器里手动放在场景里的对象，可以先继续使用固定节点名或固定 `interaction_def_id`。等进入正式建造/存档阶段，如果这些对象也需要被存档系统逐个追踪，再给它们补稳定的实例 ID。
+编辑器里手动放在场景里的对象继续通过 `FacilityComp.instance_id` 持有稳定实例 ID。后续进入正式建造和存档阶段时，动态对象统一从服务申请 ID，静态对象则保留场景中明确配置的稳定 ID。
 
 ## 读档时怎么避免重复
 

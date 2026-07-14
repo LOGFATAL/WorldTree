@@ -46,7 +46,7 @@ commit message 使用中文，并写完整说明。
 
 - 新增第一正式生产切片文档
 - 补充 Git 提交、推送和标签规则
-- 扩展 DefinitionDb 数据定义校验
+- 扩展 Luban 配置与 ConfigDb 数据校验
 - 通过 Godot 4.7 无头启动验证
 ```
 

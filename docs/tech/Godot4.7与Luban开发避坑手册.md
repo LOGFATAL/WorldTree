@@ -47,7 +47,7 @@ WorldTree 编程任务同时遵循本机 `karpathy-guidelines` skill：
 → 历史进度记录或旧线程同步
 ```
 
-已经迁移的物品、设施、配方、存储和加工系统继续使用 `Luban + ConfigDb + 领域 Repo`。旧 `.tres + DefinitionDb` 路线只服务尚未迁移的历史系统，不因旧同步信息重新成为新功能默认方案。
+物品、设施、配方、存储和加工系统统一使用 `Luban + ConfigDb + 领域 Repo`。旧 `.tres + DefinitionDb` 业务定义路线已经完全退役，只能在历史进度和冻结设计的删除记录中出现，不得重新用于新功能。
 
 ### 3. 场景编辑教学规范
 
@@ -491,7 +491,7 @@ return SystemResult.success("采集完成。", changes)
 - Dispatcher 根据配置中的动作枚举选择对应 Handler。
 - Dispatcher 应按领域维持清晰职责，不建立一个容纳游戏所有消息的巨型 Dispatcher。
 - 已迁移的新交互直接由 Luban 配置动作，不再先把 `interaction_id` 翻译成另一个 `action_id`。
-- 旧 `InteractionRouter` 只服务尚未迁移的历史链路，不能作为新设施交互的默认入口。
+- 旧 `InteractionRouter` 已随历史交互链删除；当前交互只能通过 `InteractableComp -> InteractionService -> Dispatcher -> Handler` 进入。
 
 ### 10. 代码实现审查规则
 

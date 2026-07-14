@@ -89,11 +89,14 @@ Main 分成世界和 UI：
 Main
 ├── WorldRoot
 │   └── RootSurfaceFormal
-└── UiRoot
-    ├── Hud
-    ├── InteractionPrompt
-    ├── FacilityPanel
-    └── InteractionUiCtrl
+├── UiRoot
+│   ├── Hud
+│   ├── InteractionPrompt
+│   ├── FacilityPanel
+│   ├── PlayerPanel
+│   ├── ItemUiSession
+│   └── InteractionUiCtrl
+└── GameInputCtrl
 ```
 
 ### RootSurfaceFormal
@@ -132,7 +135,9 @@ ConfigDb.recipe
 完整链路：
 
 ```text
-PlayerInteractor
+InputMap
+-> GameInputCtrl
+-> PlayerInteractor
 -> InteractableComp
 -> InteractionCtx
 -> InteractionService
@@ -143,7 +148,7 @@ PlayerInteractor
 
 ### 4.1 PlayerInteractor
 
-它维护附近 `Area2D` 候选，选择最近且可用的交互区域。按键触发时只调用目标的 `interact()`。
+它维护附近 `Area2D` 候选，选择最近且可用的交互区域。它不读取键盘；`GameInputCtrl` 调用 `try_interact()` 后，它才调用目标的 `interact()`。
 
 ### 4.2 InteractableComp
 
@@ -252,13 +257,16 @@ facility_id
 
 失败时输入和输出容器都不变化。
 
-## 9. 通用设施面板
+## 9. 玩家面板与通用设施面板
 
-公共面板分为两部分：
+当前有两个模态物品面板：
 
 ```text
 FacilityPanel
 ├── DetailHost
+└── PlayerInventoryView
+
+PlayerPanel
 └── PlayerInventoryView
 ```
 
@@ -267,7 +275,16 @@ FacilityPanel
 - 净水器加载 `ProcessingView`。
 - 世界树加载 `WorldTreeView`。
 
-`FacilityPanelCtrl` 统一拥有鼠标持物和跨容器事务。详情视图只声明容器绑定，不复制鼠标规则。
+两个面板共用唯一的 `ItemUiSessionCtrl`。它保存鼠标物品、来源槽、容器权限和玩家冻结状态，并执行普通拿放、交换、Ctrl 转移、Shift+Ctrl 转移和关闭归还。
+
+`FacilityPanelCtrl` 只保留设施详情和设施目标生命周期；`PlayerPanelCtrl` 显示玩家背包，并在设施失效时接管无法立即归还的鼠标物品。详情视图通过 `ItemContainerBinding` 声明容器权限，不复制鼠标规则。
+
+`GameInputCtrl` 统一处理：
+
+- 世界状态 E：执行交互。
+- 世界状态 B：打开 PlayerPanel。
+- PlayerPanel 中 B/Esc：安全关闭，E 无动作。
+- FacilityPanel 中 E/Esc：安全关闭，B 无动作。
 
 ## 10. 世界树升级
 
@@ -332,11 +349,11 @@ FeedbackService.feedback_message_changed -> FeedbackLabel
 
 ### InteractionUiCtrl
 
-它监听 `PlayerInteractor.active_interactable_changed`：
+它监听 `PlayerInteractor.active_interactable_changed` 和模态 UI 状态：
 
 ```text
-有目标 -> InteractionPrompt.show_interactable
-无目标 -> InteractionPrompt.clear_prompt
+没有模态面板且有目标 -> InteractionPrompt.show_interactable
+没有目标或模态面板打开 -> InteractionPrompt.clear_prompt
 ```
 
 它不会调用 `interact()`，因此 UI 路由不会意外触发采集、打开或睡眠。
