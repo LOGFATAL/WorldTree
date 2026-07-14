@@ -4,7 +4,7 @@ extends Node
 
 # 净水器与玩家测试场景。
 @onready var _purifier: Node2D = $SimplePurifier
-@onready var _player: PlayerController = $Player
+@onready var _player: PlayerCtrl = $Player
 
 # 测试期间收到的设施面板打开上下文。
 var _opened_context: InteractionCtx = null

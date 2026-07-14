@@ -9,7 +9,7 @@ const WORLD_TREE_VIEW_SCENE: PackedScene = preload("res://scenes/ui/facility/wor
 # 验证世界树详情视图的完整首版交互链路。形参：无。
 func _ready() -> void:
 	var fixture := _make_fixture()
-	var controller := fixture.controller as WorldTreeController
+	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var player_items := fixture.player_items as ItemContainerComp
 	var water := fixture.water as ItemContainerComp
 	var view := fixture.view as WorldTreeView
@@ -22,7 +22,7 @@ func _ready() -> void:
 	var feedback_messages: Array[String] = []
 	view.feedback_requested.connect(func(message: String) -> void: feedback_messages.append(message))
 
-	view.setup(controller, player_items)
+	view.setup(ctrl, player_items)
 	if not _expect(level_label.text == "世界树 Lv1", "打开视图后应该显示世界树一级。"):
 		return
 	if not _expect(water_amount_label.text == "0 / 40", "世界树一级水量应该显示为 0 / 40。"):
@@ -51,7 +51,7 @@ func _ready() -> void:
 		return
 
 	upgrade_button.pressed.emit()
-	if not _expect(controller.pending_upgrade_level == 2, "点击升级按钮后应该建立二级 pending。"):
+	if not _expect(ctrl.pending_upgrade_level == 2, "点击升级按钮后应该建立二级 pending。"):
 		return
 	if not _expect(player_items.get_amount(1003) == 0 and water.get_amount(1001) == 0, "提交升级应该立即扣除生命芽和淡水。"):
 		return
@@ -60,7 +60,7 @@ func _ready() -> void:
 	if not _expect(feedback_messages.size() == 1 and not feedback_messages[0].is_empty(), "升级按钮应该把执行结果交给公共面板反馈。"):
 		return
 
-	controller.complete_pending_upgrade()
+	ctrl.complete_pending_upgrade()
 	if not _expect(level_label.text == "世界树 Lv2" and water_amount_label.text == "0 / 80", "完成升级后应该刷新等级和八十容量。"):
 		return
 	if not _expect(next_level_label.text == "已达到当前最高等级" and not upgrade_button.visible, "当前最高等级应该隐藏升级按钮。"):
@@ -85,7 +85,7 @@ func _make_fixture() -> Dictionary:
 
 	var facility := FacilityComp.new()
 	facility.name = "FacilityComp"
-	facility.facility_id = WorldTreeController.WORLD_TREE_FACILITY_ID
+	facility.facility_id = WorldTreeCtrl.WORLD_TREE_FACILITY_ID
 	facility.level = 1
 	facility.instance_id = &"world_tree_view_test_0001"
 	root.add_child(facility)
@@ -101,12 +101,12 @@ func _make_fixture() -> Dictionary:
 	binder.container = water
 	root.add_child(binder)
 
-	var controller := WorldTreeController.new()
-	controller.name = "WorldTreeController"
-	controller.facility_comp = facility
-	controller.water_container = water
-	controller.water_storage_binder = binder
-	root.add_child(controller)
+	var ctrl := WorldTreeCtrl.new()
+	ctrl.name = "WorldTreeCtrl"
+	ctrl.facility_comp = facility
+	ctrl.water_container = water
+	ctrl.water_storage_binder = binder
+	root.add_child(ctrl)
 
 	var player_items := ItemContainerComp.new()
 	player_items.name = "PlayerItems"
@@ -119,7 +119,7 @@ func _make_fixture() -> Dictionary:
 
 	return {
 		"root": root,
-		"controller": controller,
+		"ctrl": ctrl,
 		"player_items": player_items,
 		"water": water,
 		"view": view,

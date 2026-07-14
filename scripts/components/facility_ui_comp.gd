@@ -7,7 +7,7 @@ class_name FacilityUiComp
 # 当前设施打开时需要加载到 DetailHost 的具体视图场景。
 @export var detail_scene: PackedScene = null
 
-# 具体视图需要绑定的运行时目标，例如 ProcessingComp 或 WorldTreeController。
+# 具体视图需要绑定的运行时目标，例如 ProcessingComp 或 WorldTreeCtrl。
 @export var detail_target: Node = null
 
 

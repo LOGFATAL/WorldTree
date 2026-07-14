@@ -1,5 +1,5 @@
 extends Node
-class_name WorldTreeController
+class_name WorldTreeCtrl
 
 # 世界树对应的设施配置 ID。
 const WORLD_TREE_FACILITY_ID: int = 1000
@@ -34,16 +34,16 @@ var pending_upgrade_level: int = 0
 
 # 节点就绪时验证世界树控制器的装配关系。形参：无。
 func _ready() -> void:
-	assert(facility_comp != null, "WorldTreeController：缺少 FacilityComp。")
-	assert(water_container != null, "WorldTreeController：缺少 WaterContainer。")
-	assert(water_storage_binder != null, "WorldTreeController：缺少 WaterStorageBinder。")
-	assert(facility_comp.facility_id == WORLD_TREE_FACILITY_ID, "WorldTreeController：设施 ID 必须是世界树 1000。")
-	assert(water_storage_binder.facility_comp == facility_comp, "WorldTreeController：Binder 关联了错误的设施。")
-	assert(water_storage_binder.container == water_container, "WorldTreeController：Binder 关联了错误的水槽。")
-	assert(water_storage_binder.storage_key == &"water", "WorldTreeController：世界树存储组必须是 water。")
+	assert(facility_comp != null, "WorldTreeCtrl：缺少 FacilityComp。")
+	assert(water_container != null, "WorldTreeCtrl：缺少 WaterContainer。")
+	assert(water_storage_binder != null, "WorldTreeCtrl：缺少 WaterStorageBinder。")
+	assert(facility_comp.facility_id == WORLD_TREE_FACILITY_ID, "WorldTreeCtrl：设施 ID 必须是世界树 1000。")
+	assert(water_storage_binder.facility_comp == facility_comp, "WorldTreeCtrl：Binder 关联了错误的设施。")
+	assert(water_storage_binder.container == water_container, "WorldTreeCtrl：Binder 关联了错误的水槽。")
+	assert(water_storage_binder.storage_key == &"water", "WorldTreeCtrl：世界树存储组必须是 water。")
 
 	var registered := NightService.register_world_tree(self)
-	assert(registered, "WorldTreeController：注册到 NightService 失败。")
+	assert(registered, "WorldTreeCtrl：注册到 NightService 失败。")
 
 
 # 离开场景树时注销当前世界树控制器。形参：无。
@@ -136,11 +136,11 @@ func try_submit_upgrade(player_items: ItemContainerComp) -> SystemResult:
 
 	if not player_costs.is_empty():
 		var removed_player_costs := player_items.try_remove_items(player_costs)
-		assert(removed_player_costs, "WorldTreeController：玩家材料预检通过后扣除失败。")
+		assert(removed_player_costs, "WorldTreeCtrl：玩家材料预检通过后扣除失败。")
 
 	if water_cost > 0:
 		var removed_water := water_container.try_remove_item(WATER_ITEM_ID, water_cost)
-		assert(removed_water, "WorldTreeController：淡水预检通过后扣除失败。")
+		assert(removed_water, "WorldTreeCtrl：淡水预检通过后扣除失败。")
 
 	pending_upgrade_level = get_next_level()
 	upgrade_submitted.emit(pending_upgrade_level)
@@ -184,30 +184,30 @@ func get_save_data() -> Dictionary:
 # 从存档恢复世界树等级、水槽内容和待升级状态。
 # data：世界树控制器之前导出的存档字典。
 func load_save_data(data: Dictionary) -> void:
-	assert(int(data.get("save_version", 0)) == SAVE_VERSION, "WorldTreeController：不支持该世界树存档版本。")
+	assert(int(data.get("save_version", 0)) == SAVE_VERSION, "WorldTreeCtrl：不支持该世界树存档版本。")
 
 	var saved_level := int(data.get("level", 0))
 	var saved_pending_level := int(data.get("pending_upgrade_level", 0))
 	var water_slots: Array = data.get("water_slots", [])
 
-	assert(saved_level > 0, "WorldTreeController：存档中的世界树等级无效。")
-	assert(saved_pending_level == 0 or saved_pending_level == saved_level + 1, "WorldTreeController：存档中的待升级等级无效。")
-	assert(water_container.get_total_amount() == 0, "WorldTreeController：世界树读档必须在运行时写入淡水前完成。")
+	assert(saved_level > 0, "WorldTreeCtrl：存档中的世界树等级无效。")
+	assert(saved_pending_level == 0 or saved_pending_level == saved_level + 1, "WorldTreeCtrl：存档中的待升级等级无效。")
+	assert(water_container.get_total_amount() == 0, "WorldTreeCtrl：世界树读档必须在运行时写入淡水前完成。")
 
 	var slot_infos := ConfigDb.facility.get_storage_slots(
 		facility_comp.facility_id,
 		saved_level,
 		water_storage_binder.storage_key
 	)
-	assert(not slot_infos.is_empty(), "WorldTreeController：存档等级缺少水槽配置。")
-	assert(water_container.can_reconfigure_slots(slot_infos), "WorldTreeController：无法应用存档等级的水槽配置。")
+	assert(not slot_infos.is_empty(), "WorldTreeCtrl：存档等级缺少水槽配置。")
+	assert(water_container.can_reconfigure_slots(slot_infos), "WorldTreeCtrl：无法应用存档等级的水槽配置。")
 
 	water_container.reconfigure_slots(slot_infos)
-	assert(water_container.can_restore_slot_save_data(water_slots), "WorldTreeController：存档中的水槽内容无效。")
+	assert(water_container.can_restore_slot_save_data(water_slots), "WorldTreeCtrl：存档中的水槽内容无效。")
 	water_container.restore_slot_save_data(water_slots)
 
 	if saved_pending_level > 0:
-		assert(ConfigDb.facility.get_upgrade_info(facility_comp.facility_id, saved_pending_level) != null, "WorldTreeController：待升级目标缺少升级配置。")
+		assert(ConfigDb.facility.get_upgrade_info(facility_comp.facility_id, saved_pending_level) != null, "WorldTreeCtrl：待升级目标缺少升级配置。")
 
 	facility_comp.level = saved_level
 	pending_upgrade_level = saved_pending_level
@@ -216,13 +216,13 @@ func load_save_data(data: Dictionary) -> void:
 # 汇总升级配置中的重复物品消耗。
 # info：下一目标等级对应的升级配置。
 func _build_upgrade_costs(info: GlobalConfig.UpgradeInfo) -> Dictionary[int, int]:
-	assert(info != null, "WorldTreeController：升级配置不能为空。")
+	assert(info != null, "WorldTreeCtrl：升级配置不能为空。")
 
 	var costs: Dictionary[int, int] = {}
 	for condition: GlobalConfig.Condition in info.conds:
-		assert(condition.type == GlobalConfig.CondType.ITEM, "WorldTreeController：首版升级只支持 ITEM 条件。")
-		assert(condition.opt == GlobalConfig.CondOpt.CONSUME, "WorldTreeController：首版升级只支持 CONSUME 操作。")
-		assert(condition.target_id > 0 and condition.target_value > 0, "WorldTreeController：升级物品消耗配置无效。")
+		assert(condition.type == GlobalConfig.CondType.ITEM, "WorldTreeCtrl：首版升级只支持 ITEM 条件。")
+		assert(condition.opt == GlobalConfig.CondOpt.CONSUME, "WorldTreeCtrl：首版升级只支持 CONSUME 操作。")
+		assert(condition.target_id > 0 and condition.target_value > 0, "WorldTreeCtrl：升级物品消耗配置无效。")
 		costs[condition.target_id] = costs.get(condition.target_id, 0) + condition.target_value
 
 	return costs

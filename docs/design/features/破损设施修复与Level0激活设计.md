@@ -76,7 +76,7 @@
 玩家进入破损设施的 InteractableComp 范围
 -> PlayerInteractor 选出最近的可用目标
 -> active_interactable_changed
--> InteractionUiController 判断目标为 Lv0 + FacilityRepairComp
+-> InteractionUiCtrl 判断目标为 Lv0 + FacilityRepairComp
 -> 隐藏普通 InteractionPrompt
 -> RepairOverlay 绑定目标并自动显示
 ```
@@ -125,7 +125,7 @@ Overlay 只在显示期间监听玩家背包 `item_amount_changed`。窗口隐�
 -> InteractableComp.action_target = main_action_target
 -> FacilityComp.set_level(1)
 -> repair_completed(previous_level=0, current_level=1)
--> InteractionUiController 重新路由同一个 InteractableComp
+-> InteractionUiCtrl 重新路由同一个 InteractableComp
 -> 隐藏 RepairOverlay
 -> 显示 main 对应的普通交互提示
 ```
@@ -141,7 +141,7 @@ Overlay 只在显示期间监听玩家背包 `item_amount_changed`。窗口隐�
 | `FacilityStorageBinder` | 指定等级 storage 配置的预检和应用 | 决定设施是否修复、扣除材料 |
 | `RepairHandler` | 从交互上下文取得修复组件和玩家容器并转发 | 复制修复业务规则、搜索场景中的容器 |
 | `InteractableComp` | 创建交互上下文、保存当前 slot 和 action_target、提供提示文本 | 判断设施具体修复成本 |
-| `InteractionUiController` | 在普通提示和修复 Overlay 之间路由 | 修复业务、物品事务、设施功能 |
+| `InteractionUiCtrl` | 在普通提示和修复 Overlay 之间路由 | 修复业务、物品事务、设施功能 |
 | `RepairOverlay` | 展示材料、按钮、反馈、锚点跟随 | 直接修改等级、扣材料、执行修复逻辑 |
 | `PlayerInteractor` | 管理范围内目标并选择最近目标 | 识别修复类型、控制具体 UI |
 
@@ -365,14 +365,14 @@ Handler 不搜索子节点，不遍历组件，不重复解析成本，不直接
 
 ## 13. UI 路由
 
-### 13.1 InteractionUiController
+### 13.1 InteractionUiCtrl
 
 新增普通场景节点，不做 Autoload：
 
 ```text
 UiRoot
 ├── Hud
-├── InteractionUiController
+├── InteractionUiCtrl
 ├── InteractionPrompt
 ├── RepairOverlay
 └── FacilityPanel
@@ -396,7 +396,7 @@ and target.facility_comp.level == 0
 
 当前 `RootSurfaceController` 中连接 `active_interactable_changed` 并直接控制提示的职责必须移除，避免两个控制器同时更新 UI。
 
-修复成功时目标 Area2D 没有变化，`active_interactable_changed` 不会再次发出。因此 `InteractionUiController` 必须临时监听当前 `FacilityRepairComp.repair_completed`，成功后主动重新路由当前目标。
+修复成功时目标 Area2D 没有变化，`active_interactable_changed` 不会再次发出。因此 `InteractionUiCtrl` 必须临时监听当前 `FacilityRepairComp.repair_completed`，成功后主动重新路由当前目标。
 
 ### 13.2 InteractableComp 提示
 
@@ -406,7 +406,7 @@ and target.facility_comp.level == 0
 func get_prompt_text() -> String
 ```
 
-按当前 `facility_id + slot + PRIMARY` 查询 interaction 配置并返回 `prompt`。现有 `InteractionPromptController` 已经使用该方法，不需要了解 Luban 表结构。
+按当前 `facility_id + slot + PRIMARY` 查询 interaction 配置并返回 `prompt`。现有 `InteractionPromptCtrl` 已经使用该方法，不需要了解 Luban 表结构。
 
 ### 13.3 RepairOverlay
 
@@ -557,7 +557,7 @@ FacilityConfigRepo
 ```text
 scripts/components/facility_repair_comp.gd
 scripts/systems/interactions/handlers/repair_handler.gd
-scripts/ui/interaction_ui_controller.gd
+scripts/ui/interaction_ui_ctrl.gd
 scripts/ui/repair_overlay.gd
 scenes/ui/repair_overlay.tscn
 tests/fixtures/test_broken_facility.tscn
@@ -604,7 +604,7 @@ data/json/*.json
 4. 实现 `RepairHandler` 并注册 `REPAIR`。
 5. 给 `InteractableComp` 增加配置提示读取。
 6. 创建 `RepairOverlay`。
-7. 创建 `InteractionUiController`，移除 `RootSurfaceController` 的旧提示路由。
+7. 创建 `InteractionUiCtrl`，移除 `RootSurfaceController` 的旧提示路由。
 8. 使用内存 Luban 配置完成完整集成测试。
 9. 跑全量交互、库存、设施面板、世界树和主场景回归。
 10. 完成后单独进入“第一座正式修复设施”设计，不在本实现中顺手接入。

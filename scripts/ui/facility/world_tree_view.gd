@@ -23,7 +23,7 @@ class_name WorldTreeView
 @onready var _upgrade_button: Button = %UpgradeButton
 
 # 当前视图绑定的世界树控制器。
-var _controller: WorldTreeController = null
+var _ctrl: WorldTreeCtrl = null
 
 # 当前玩家的真实背包。
 var _player_container: ItemContainerComp = null
@@ -44,24 +44,24 @@ func _ready() -> void:
 
 
 # 打开设施面板时绑定世界树控制器、玩家背包和中央水槽。
-# detail_target：FacilityUiComp 提供的 WorldTreeController。
+# detail_target：FacilityUiComp 提供的 WorldTreeCtrl。
 # player_container：当前玩家的真实背包。
 func setup(detail_target: Node, player_container: ItemContainerComp) -> void:
 	assert(is_node_ready(), "WorldTreeView：必须在节点就绪后执行 setup。")
-	assert(_controller == null, "WorldTreeView：重复执行了 setup。")
+	assert(_ctrl == null, "WorldTreeView：重复执行了 setup。")
 
-	var controller := detail_target as WorldTreeController
-	assert(controller != null, "WorldTreeView：detail_target 必须是 WorldTreeController。")
+	var ctrl := detail_target as WorldTreeCtrl
+	assert(ctrl != null, "WorldTreeView：detail_target 必须是 WorldTreeCtrl。")
 	assert(is_instance_valid(player_container), "WorldTreeView：缺少玩家背包。")
 
-	_controller = controller
+	_ctrl = ctrl
 	_player_container = player_container
-	_water_view.bind_container(_controller.water_container)
+	_water_view.bind_container(_ctrl.water_container)
 
 	_container_bindings.clear()
 	_container_bindings.append(FacilityContainerBinding.new(
 		_water_view,
-		_controller.water_container,
+		_ctrl.water_container,
 		true,
 		true,
 		true
@@ -77,22 +77,22 @@ func teardown() -> void:
 	_water_view.unbind_container()
 	_clear_requirements()
 	_container_bindings.clear()
-	_controller = null
+	_ctrl = null
 	_player_container = null
 
 
 # 返回公共设施面板可以操作的世界树水槽绑定。形参：无。
 func get_container_bindings() -> Array[FacilityContainerBinding]:
-	assert(_controller != null, "WorldTreeView：必须先执行 setup。")
+	assert(_ctrl != null, "WorldTreeView：必须先执行 setup。")
 	return _container_bindings
 
 
 # 连接玩家背包、水槽、控制器和按钮信号。形参：无。
 func _connect_signals() -> void:
 	_player_container.item_amount_changed.connect(_on_item_amount_changed)
-	_controller.water_container.item_amount_changed.connect(_on_item_amount_changed)
-	_controller.upgrade_submitted.connect(_on_upgrade_submitted)
-	_controller.upgrade_completed.connect(_on_upgrade_completed)
+	_ctrl.water_container.item_amount_changed.connect(_on_item_amount_changed)
+	_ctrl.upgrade_submitted.connect(_on_upgrade_submitted)
+	_ctrl.upgrade_completed.connect(_on_upgrade_completed)
 	_upgrade_button.pressed.connect(_on_upgrade_button_pressed)
 
 
@@ -102,13 +102,13 @@ func _disconnect_signals() -> void:
 		if _player_container.item_amount_changed.is_connected(_on_item_amount_changed):
 			_player_container.item_amount_changed.disconnect(_on_item_amount_changed)
 
-	if is_instance_valid(_controller):
-		if _controller.water_container.item_amount_changed.is_connected(_on_item_amount_changed):
-			_controller.water_container.item_amount_changed.disconnect(_on_item_amount_changed)
-		if _controller.upgrade_submitted.is_connected(_on_upgrade_submitted):
-			_controller.upgrade_submitted.disconnect(_on_upgrade_submitted)
-		if _controller.upgrade_completed.is_connected(_on_upgrade_completed):
-			_controller.upgrade_completed.disconnect(_on_upgrade_completed)
+	if is_instance_valid(_ctrl):
+		if _ctrl.water_container.item_amount_changed.is_connected(_on_item_amount_changed):
+			_ctrl.water_container.item_amount_changed.disconnect(_on_item_amount_changed)
+		if _ctrl.upgrade_submitted.is_connected(_on_upgrade_submitted):
+			_ctrl.upgrade_submitted.disconnect(_on_upgrade_submitted)
+		if _ctrl.upgrade_completed.is_connected(_on_upgrade_completed):
+			_ctrl.upgrade_completed.disconnect(_on_upgrade_completed)
 
 	if _upgrade_button.pressed.is_connected(_on_upgrade_button_pressed):
 		_upgrade_button.pressed.disconnect(_on_upgrade_button_pressed)
@@ -116,25 +116,25 @@ func _disconnect_signals() -> void:
 
 # 根据世界树和玩家的真实状态完整刷新界面。形参：无。
 func _refresh() -> void:
-	if not is_instance_valid(_controller) or not is_instance_valid(_player_container):
+	if not is_instance_valid(_ctrl) or not is_instance_valid(_player_container):
 		return
 
-	_level_label.text = "世界树 Lv%d" % _controller.get_current_level()
+	_level_label.text = "世界树 Lv%d" % _ctrl.get_current_level()
 	_water_amount_label.text = "%d / %d" % [
-		_controller.water_container.get_amount(WorldTreeController.WATER_ITEM_ID),
+		_ctrl.water_container.get_amount(WorldTreeCtrl.WATER_ITEM_ID),
 		_get_water_capacity()
 	]
 	_clear_requirements()
 
-	if _controller.has_pending_upgrade():
-		_pending_label.text = "将在今晚完成 Lv%d" % _controller.pending_upgrade_level
+	if _ctrl.has_pending_upgrade():
+		_pending_label.text = "将在今晚完成 Lv%d" % _ctrl.pending_upgrade_level
 		_next_level_label.text = "升级已经提交"
 		_upgrade_button.visible = true
 		_upgrade_button.disabled = true
 		_upgrade_button.text = "等待夜晚"
 		return
 
-	var info := _controller.get_next_upgrade_info()
+	var info := _ctrl.get_next_upgrade_info()
 	if info == null:
 		_pending_label.text = ""
 		_next_level_label.text = "已达到当前最高等级"
@@ -142,10 +142,10 @@ func _refresh() -> void:
 		return
 
 	_pending_label.text = ""
-	_next_level_label.text = "下一等级：Lv%d" % _controller.get_next_level()
-	_refresh_requirements(_controller.get_next_upgrade_costs())
+	_next_level_label.text = "下一等级：Lv%d" % _ctrl.get_next_level()
+	_refresh_requirements(_ctrl.get_next_upgrade_costs())
 
-	var validation := _controller.can_submit_upgrade(_player_container)
+	var validation := _ctrl.can_submit_upgrade(_player_container)
 	_upgrade_button.visible = true
 	_upgrade_button.disabled = not validation.succeeded
 	_upgrade_button.text = "提交升级"
@@ -157,8 +157,8 @@ func _refresh_requirements(costs: Dictionary[int, int]) -> void:
 	for item_id: int in costs:
 		var required_amount: int = costs[item_id]
 		var current_amount := (
-			_controller.water_container.get_amount(item_id)
-			if item_id == WorldTreeController.WATER_ITEM_ID
+			_ctrl.water_container.get_amount(item_id)
+			if item_id == WorldTreeCtrl.WATER_ITEM_ID
 			else _player_container.get_amount(item_id)
 		)
 		var display_name := ConfigDb.item.get_display_name(item_id)
@@ -184,16 +184,16 @@ func _clear_requirements() -> void:
 # 查询当前世界树等级下中央水槽的容量。形参：无。
 func _get_water_capacity() -> int:
 	var slot_info := ConfigDb.facility.get_storage_slot(
-		_controller.facility_comp.facility_id,
-		_controller.get_current_level(),
-		_controller.water_storage_binder.storage_key,
+		_ctrl.facility_comp.facility_id,
+		_ctrl.get_current_level(),
+		_ctrl.water_storage_binder.storage_key,
 		0
 	)
 	assert(slot_info != null, "WorldTreeView：当前等级缺少世界树水槽配置。")
 
 	if slot_info.max_stack > 0:
 		return slot_info.max_stack
-	return ConfigDb.item.get_max_stack(WorldTreeController.WATER_ITEM_ID)
+	return ConfigDb.item.get_max_stack(WorldTreeCtrl.WATER_ITEM_ID)
 
 
 # 玩家背包或世界树淡水数量变化时刷新界面。
@@ -219,6 +219,6 @@ func _on_upgrade_completed(_previous_level: int, _current_level: int) -> void:
 
 # 点击升级按钮时提交升级并请求公共面板显示结果。形参：无。
 func _on_upgrade_button_pressed() -> void:
-	var result := _controller.try_submit_upgrade(_player_container)
+	var result := _ctrl.try_submit_upgrade(_player_container)
 	feedback_requested.emit(result.message)
 	_refresh()

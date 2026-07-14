@@ -1,4 +1,5 @@
 extends Label
+class_name InteractionPromptCtrl
 
 # 交互提示 UI：接收当前交互目标，并把目标提示文本显示给玩家。
 

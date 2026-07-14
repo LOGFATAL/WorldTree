@@ -42,14 +42,14 @@ func _ready() -> void:
 # 验证正式世界树已注册且关键依赖装配有效。
 # fixture：当前测试使用的世界树节点集合。
 func _test_registration(fixture: Dictionary) -> bool:
-	var controller := fixture.controller as WorldTreeController
+	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var sleep_ctx := fixture.sleep_ctx as InteractionCtx
 	return _expect(
 		NightService.has_world_tree()
 		and NightService.validate_world_tree_registration()
 		and InteractionService._dispatcher.has_handler(GlobalConfig.InteractAct.SLEEP)
 		and InteractionService._dispatcher.can_execute(sleep_ctx).succeeded
-		and controller.get_current_level() == 1,
+		and ctrl.get_current_level() == 1,
 		"NightService 或 SLEEP 处理器没有正确注册。"
 	)
 
@@ -57,11 +57,11 @@ func _test_registration(fixture: Dictionary) -> bool:
 # 验证没有 pending 升级时只推进一天且世界树等级不变。
 # fixture：当前测试使用的世界树节点集合。
 func _test_night_without_pending_upgrade(fixture: Dictionary) -> bool:
-	var controller := fixture.controller as WorldTreeController
+	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var result := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
 	if not _expect(result.succeeded, "没有 pending 升级时夜晚结算应该成功。"):
 		return false
-	if not _expect(GameClockService.get_day() == 2 and controller.get_current_level() == 1, "普通夜晚应该推进一天且不改变世界树等级。"):
+	if not _expect(GameClockService.get_day() == 2 and ctrl.get_current_level() == 1, "普通夜晚应该推进一天且不改变世界树等级。"):
 		return false
 	if not _expect(_started_days == [1], "第一次 night_started 应该携带第 1 天。"):
 		return false
@@ -71,22 +71,22 @@ func _test_night_without_pending_upgrade(fixture: Dictionary) -> bool:
 # 验证 pending 升级在夜晚完成一次，扩容保留淡水且后续夜晚不重复升级。
 # fixture：当前测试使用的世界树节点集合。
 func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
-	var controller := fixture.controller as WorldTreeController
+	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var player_items := fixture.player_items as ItemContainerComp
 	var water := fixture.water as ItemContainerComp
 	player_items.try_add_item(1003, 1)
 	water.try_add_item(1001, 20)
 
-	var submitted := controller.try_submit_upgrade(player_items)
+	var submitted := ctrl.try_submit_upgrade(player_items)
 	if not _expect(submitted.succeeded and water.get_amount(1001) == 10, "提交升级后应该立即扣除材料和 10 份淡水。"):
 		return false
 
 	var upgrade_night := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
 	if not _expect(upgrade_night.succeeded, "带有 pending 升级的夜晚结算应该成功。"):
 		return false
-	if not _expect(GameClockService.get_day() == 3 and controller.get_current_level() == 2, "夜晚应该完成二级升级并推进到第 3 天。"):
+	if not _expect(GameClockService.get_day() == 3 and ctrl.get_current_level() == 2, "夜晚应该完成二级升级并推进到第 3 天。"):
 		return false
-	if not _expect(not controller.has_pending_upgrade() and water.get_amount(1001) == 10, "升级完成后应该清空 pending 并保留剩余淡水。"):
+	if not _expect(not ctrl.has_pending_upgrade() and water.get_amount(1001) == 10, "升级完成后应该清空 pending 并保留剩余淡水。"):
 		return false
 	if not _expect(water.try_add_item(1001, 70) and not water.try_add_item(1001, 1), "升级后的世界树水槽容量应该是 80。"):
 		return false
@@ -96,7 +96,7 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 	var following_night := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
 	if not _expect(following_night.succeeded, "升级后的下一夜仍应正常结算。"):
 		return false
-	if not _expect(GameClockService.get_day() == 4 and controller.get_current_level() == 2, "第二次夜晚不能重复升级。"):
+	if not _expect(GameClockService.get_day() == 4 and ctrl.get_current_level() == 2, "第二次夜晚不能重复升级。"):
 		return false
 	if not _expect(water.get_amount(1001) == 80, "第二次夜晚不能改变世界树淡水。"):
 		return false
@@ -117,12 +117,12 @@ func _test_world_tree_unregisters(fixture: Dictionary) -> bool:
 func _test_missing_storage_preflight_is_atomic() -> bool:
 	var fixture := _make_fixture()
 	var facility := fixture.facility as FacilityComp
-	var controller := fixture.controller as WorldTreeController
+	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var water := fixture.water as ItemContainerComp
 	var level_two_slots := ConfigDb.facility.get_storage_slots(1000, 2, &"water")
 	water.reconfigure_slots(level_two_slots)
 	facility.level = 2
-	controller.pending_upgrade_level = 3
+	ctrl.pending_upgrade_level = 3
 
 	var previous_day := GameClockService.get_day()
 	var previous_started_count := _started_days.size()
@@ -134,7 +134,7 @@ func _test_missing_storage_preflight_is_atomic() -> bool:
 		return false
 	if not _expect(GameClockService.get_day() == previous_day, "storage 缺失时不能推进日期。"):
 		return false
-	if not _expect(facility.level == 2 and controller.pending_upgrade_level == 3, "storage 缺失时不能修改世界树等级或 pending。"):
+	if not _expect(facility.level == 2 and ctrl.pending_upgrade_level == 3, "storage 缺失时不能修改世界树等级或 pending。"):
 		return false
 	if not _expect(FeedbackService.get_latest_message() == "预检失败前的反馈", "storage 缺失时不能覆盖已有反馈。"):
 		return false
@@ -150,7 +150,7 @@ func _test_missing_storage_preflight_is_atomic() -> bool:
 func _test_incompatible_storage_preflight_is_atomic() -> bool:
 	var fixture := _make_fixture()
 	var facility := fixture.facility as FacilityComp
-	var controller := fixture.controller as WorldTreeController
+	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var water := fixture.water as ItemContainerComp
 	var oversized_slot := GlobalConfig.StorageSlotInfo.new({
 		"slot_id": 0,
@@ -161,7 +161,7 @@ func _test_incompatible_storage_preflight_is_atomic() -> bool:
 	var oversized_slots: Array[GlobalConfig.StorageSlotInfo] = [oversized_slot]
 	water.reconfigure_slots(oversized_slots)
 	water.try_add_item(1001, 81)
-	controller.pending_upgrade_level = 2
+	ctrl.pending_upgrade_level = 2
 
 	var previous_day := GameClockService.get_day()
 	var previous_started_count := _started_days.size()
@@ -173,7 +173,7 @@ func _test_incompatible_storage_preflight_is_atomic() -> bool:
 		return false
 	if not _expect(GameClockService.get_day() == previous_day, "容量预检失败时不能推进日期。"):
 		return false
-	if not _expect(facility.level == 1 and controller.pending_upgrade_level == 2, "容量预检失败时不能修改世界树等级或 pending。"):
+	if not _expect(facility.level == 1 and ctrl.pending_upgrade_level == 2, "容量预检失败时不能修改世界树等级或 pending。"):
 		return false
 	if not _expect(water.get_amount(1001) == 81, "容量预检失败时不能截断或丢失淡水。"):
 		return false
@@ -190,9 +190,9 @@ func _test_incompatible_storage_preflight_is_atomic() -> bool:
 # 验证已注册世界树时第二次注册会被拒绝；本项放在最后，避免检测标记污染其他用例。形参：无。
 func _test_duplicate_registration_is_rejected() -> bool:
 	var fixture := _make_fixture()
-	var duplicate_controller := WorldTreeController.new()
-	var registered := NightService.register_world_tree(duplicate_controller)
-	duplicate_controller.free()
+	var duplicate_ctrl := WorldTreeCtrl.new()
+	var registered := NightService.register_world_tree(duplicate_ctrl)
+	duplicate_ctrl.free()
 
 	if not _expect(not registered and not NightService.validate_world_tree_registration(), "NightService 没有拒绝第二个世界树注册。"):
 		return false
@@ -210,7 +210,7 @@ func _make_fixture() -> Dictionary:
 
 	var facility := FacilityComp.new()
 	facility.name = "FacilityComp"
-	facility.facility_id = WorldTreeController.WORLD_TREE_FACILITY_ID
+	facility.facility_id = WorldTreeCtrl.WORLD_TREE_FACILITY_ID
 	facility.level = 1
 	facility.instance_id = StringName("night_service_test_%04d" % _fixture_index)
 	root.add_child(facility)
@@ -226,12 +226,12 @@ func _make_fixture() -> Dictionary:
 	binder.container = water
 	root.add_child(binder)
 
-	var controller := WorldTreeController.new()
-	controller.name = "WorldTreeController"
-	controller.facility_comp = facility
-	controller.water_container = water
-	controller.water_storage_binder = binder
-	root.add_child(controller)
+	var ctrl := WorldTreeCtrl.new()
+	ctrl.name = "WorldTreeCtrl"
+	ctrl.facility_comp = facility
+	ctrl.water_container = water
+	ctrl.water_storage_binder = binder
+	root.add_child(ctrl)
 
 	var player_items := ItemContainerComp.new()
 	player_items.name = "PlayerItems"
@@ -263,7 +263,7 @@ func _make_fixture() -> Dictionary:
 		"root": root,
 		"facility": facility,
 		"water": water,
-		"controller": controller,
+		"ctrl": ctrl,
 		"player_items": player_items,
 		"sleep_ctx": sleep_ctx,
 	}

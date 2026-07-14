@@ -65,7 +65,7 @@ func execute(ctx: InteractionCtx) -> SystemResult:
 # 返回交互玩家拥有的物品容器。
 # ctx：当前采集交互上下文。
 func _get_item_container(ctx: InteractionCtx) -> ItemContainerComp:
-	var player := ctx.actor as PlayerController
+	var player := ctx.actor as PlayerCtrl
 	return player.item_container if player != null else null
 
 

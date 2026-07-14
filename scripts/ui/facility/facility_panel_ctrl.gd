@@ -1,5 +1,5 @@
 extends Control
-class_name FacilityPanelController
+class_name FacilityPanelCtrl
 
 # 鼠标物品容器使用的唯一槽位 ID。
 const CURSOR_SLOT_ID: int = 0
@@ -26,7 +26,7 @@ const CURSOR_SLOT_ID: int = 0
 @onready var _cursor_item_view: ItemSlotView = %CursorItemView
 
 # 当前被面板暂停的玩家。
-var _active_player: PlayerController = null
+var _active_player: PlayerCtrl = null
 
 # 打开面板前玩家原本的进程模式。
 var _player_previous_process_mode: int = Node.PROCESS_MODE_INHERIT
@@ -56,14 +56,14 @@ var _cursor_origin_slot_id: int = -1
 # 节点就绪时验证公共面板节点并监听界面请求。
 # 形参：无。
 func _ready() -> void:
-	assert(_facility_title != null, "FacilityPanelController：缺少 FacilityTitle。")
-	assert(_close_button != null, "FacilityPanelController：缺少 CloseButton。")
-	assert(_detail_host != null, "FacilityPanelController：缺少 DetailHost。")
-	assert(_player_view != null, "FacilityPanelController：缺少 PlayerInventoryView。")
-	assert(_feedback_label != null, "FacilityPanelController：缺少 FeedbackLabel。")
-	assert(_cursor_container != null, "FacilityPanelController：缺少 CursorContainer。")
-	assert(_cursor_container.get_slot_count() == 1, "FacilityPanelController：鼠标容器必须只有一个槽位。")
-	assert(_cursor_item_view != null, "FacilityPanelController：缺少 CursorItemView。")
+	assert(_facility_title != null, "FacilityPanelCtrl：缺少 FacilityTitle。")
+	assert(_close_button != null, "FacilityPanelCtrl：缺少 CloseButton。")
+	assert(_detail_host != null, "FacilityPanelCtrl：缺少 DetailHost。")
+	assert(_player_view != null, "FacilityPanelCtrl：缺少 PlayerInventoryView。")
+	assert(_feedback_label != null, "FacilityPanelCtrl：缺少 FeedbackLabel。")
+	assert(_cursor_container != null, "FacilityPanelCtrl：缺少 CursorContainer。")
+	assert(_cursor_container.get_slot_count() == 1, "FacilityPanelCtrl：鼠标容器必须只有一个槽位。")
+	assert(_cursor_item_view != null, "FacilityPanelCtrl：缺少 CursorItemView。")
 
 	_cursor_item_view.setup(CURSOR_SLOT_ID, null)
 	_cursor_container.slot_changed.connect(_on_cursor_slot_changed)
@@ -99,19 +99,19 @@ func _input(event: InputEvent) -> void:
 # 响应 UiStateService 发出的设施面板打开请求。
 # ctx：包含玩家和 FacilityUiComp 的交互上下文。
 func _on_facility_panel_open_requested(ctx: InteractionCtx) -> void:
-	var player := ctx.actor as PlayerController
+	var player := ctx.actor as PlayerCtrl
 	var facility_ui := ctx.action_target as FacilityUiComp
 
-	assert(player != null, "FacilityPanelController：OPEN 交互者必须是 PlayerController。")
-	assert(player.item_container != null, "FacilityPanelController：玩家缺少物品容器。")
-	assert(facility_ui != null, "FacilityPanelController：OPEN 目标必须是 FacilityUiComp。")
-	assert(facility_ui.facility_comp != null, "FacilityPanelController：FacilityUiComp 缺少设施身份。")
-	assert(facility_ui.detail_scene != null, "FacilityPanelController：FacilityUiComp 缺少详情场景。")
-	assert(is_instance_valid(facility_ui.detail_target), "FacilityPanelController：详情运行时目标无效。")
-	assert(_detail_view == null, "FacilityPanelController：打开新面板前旧详情视图没有清理。")
+	assert(player != null, "FacilityPanelCtrl：OPEN 交互者必须是 PlayerCtrl。")
+	assert(player.item_container != null, "FacilityPanelCtrl：玩家缺少物品容器。")
+	assert(facility_ui != null, "FacilityPanelCtrl：OPEN 目标必须是 FacilityUiComp。")
+	assert(facility_ui.facility_comp != null, "FacilityPanelCtrl：FacilityUiComp 缺少设施身份。")
+	assert(facility_ui.detail_scene != null, "FacilityPanelCtrl：FacilityUiComp 缺少详情场景。")
+	assert(is_instance_valid(facility_ui.detail_target), "FacilityPanelCtrl：详情运行时目标无效。")
+	assert(_detail_view == null, "FacilityPanelCtrl：打开新面板前旧详情视图没有清理。")
 
 	var facility := ConfigDb.facility.get_facility(facility_ui.facility_comp.facility_id)
-	assert(facility != null, "FacilityPanelController：找不到设施目录配置。")
+	assert(facility != null, "FacilityPanelCtrl：找不到设施目录配置。")
 
 	_active_player = player
 	_player_container = player.item_container
@@ -135,7 +135,7 @@ func _on_facility_panel_open_requested(ctx: InteractionCtx) -> void:
 func _create_detail_view() -> void:
 	var instance := _facility_ui_comp.detail_scene.instantiate()
 	var detail := instance as FacilityDetailView
-	assert(detail != null, "FacilityPanelController：detail_scene 根节点必须继承 FacilityDetailView。")
+	assert(detail != null, "FacilityPanelCtrl：detail_scene 根节点必须继承 FacilityDetailView。")
 
 	_detail_host.add_child(detail)
 	_detail_view = detail
@@ -145,16 +145,16 @@ func _create_detail_view() -> void:
 
 	var quick_deposit_count := 0
 	for binding: FacilityContainerBinding in _container_bindings:
-		assert(binding != null, "FacilityPanelController：详情视图返回了空容器绑定。")
-		assert(is_instance_valid(binding.view), "FacilityPanelController：容器绑定缺少有效视图。")
-		assert(is_instance_valid(binding.container), "FacilityPanelController：容器绑定缺少有效容器。")
+		assert(binding != null, "FacilityPanelCtrl：详情视图返回了空容器绑定。")
+		assert(is_instance_valid(binding.view), "FacilityPanelCtrl：容器绑定缺少有效视图。")
+		assert(is_instance_valid(binding.container), "FacilityPanelCtrl：容器绑定缺少有效容器。")
 		if binding.quick_deposit_target:
-			assert(binding.allow_put, "FacilityPanelController：快捷投入目标必须允许放入物品。")
+			assert(binding.allow_put, "FacilityPanelCtrl：快捷投入目标必须允许放入物品。")
 			quick_deposit_count += 1
 
 		binding.view.slot_clicked.connect(_on_container_slot_clicked)
 
-	assert(quick_deposit_count <= 1, "FacilityPanelController：详情视图最多只能提供一个快捷投入目标。")
+	assert(quick_deposit_count <= 1, "FacilityPanelCtrl：详情视图最多只能提供一个快捷投入目标。")
 
 
 # 尝试归还鼠标物品并安全关闭当前设施面板。
@@ -181,7 +181,7 @@ func _on_close_button_pressed() -> void:
 # 响应 UiStateService 的面板关闭通知并清理全部绑定。
 # 形参：无。
 func _on_facility_panel_close_requested() -> void:
-	assert(_is_cursor_empty(), "FacilityPanelController：鼠标仍有物品时不能关闭面板。")
+	assert(_is_cursor_empty(), "FacilityPanelCtrl：鼠标仍有物品时不能关闭面板。")
 	_disconnect_detail_target()
 	_clear_detail_view()
 	_player_view.unbind_container()
@@ -531,7 +531,7 @@ func _take_to_cursor(source: ItemContainerComp, source_slot_id: int) -> SystemRe
 # target_slot_id：被点击的目标槽位 ID。
 func _place_from_cursor(target: ItemContainerComp, target_slot_id: int) -> SystemResult:
 	var cursor_stack := _cursor_container.get_stack(CURSOR_SLOT_ID)
-	assert(cursor_stack != null, "FacilityPanelController：放置物品时鼠标槽不能为空。")
+	assert(cursor_stack != null, "FacilityPanelCtrl：放置物品时鼠标槽不能为空。")
 
 	var target_stack := target.get_stack(target_slot_id)
 	if target_stack == null or cursor_stack.can_merge_with(target_stack):
@@ -577,8 +577,8 @@ func _complete_stack_swap(target: ItemContainerComp, target_slot_id: int, cursor
 		cursor_stack.item_id,
 		cursor_stack.amount
 	)
-	assert(returned.succeeded, "FacilityPanelController：交换预检通过后鼠标物品未能返回来源槽。")
-	assert(_is_cursor_empty(), "FacilityPanelController：交换开始前鼠标槽未能清空。")
+	assert(returned.succeeded, "FacilityPanelCtrl：交换预检通过后鼠标物品未能返回来源槽。")
+	assert(_is_cursor_empty(), "FacilityPanelCtrl：交换开始前鼠标槽未能清空。")
 
 	var swap_result: SystemResult
 	if _cursor_origin_container == target:

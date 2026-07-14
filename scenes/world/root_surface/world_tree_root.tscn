@@ -4,7 +4,7 @@
 [ext_resource type="Script" uid="uid://b01eygegpj0r8" path="res://scripts/components/facility_comp.gd" id="2_hmr8t"]
 [ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="3_khigt"]
 [ext_resource type="Script" uid="uid://cgvct65wsmrrk" path="res://scripts/components/facility_storage_binder.gd" id="4_lxl1x"]
-[ext_resource type="Script" uid="uid://chr5u4qh4ora1" path="res://scripts/systems/world_tree/world_tree_controller.gd" id="5_ajgs6"]
+[ext_resource type="Script" uid="uid://chr5u4qh4ora1" path="res://scripts/systems/world_tree/world_tree_ctrl.gd" id="5_ajgs6"]
 [ext_resource type="Script" uid="uid://buewtpj0i06no" path="res://scripts/components/facility_ui_comp.gd" id="6_byh71"]
 [ext_resource type="PackedScene" uid="uid://bb4rfvwvji7hu" path="res://scenes/ui/facility/world_tree_view.tscn" id="7_yhk6h"]
 [ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="8_jwuqv"]
@@ -34,7 +34,7 @@ facility_comp = NodePath("../FacilityComp")
 storage_key = &"water"
 container = NodePath("../WaterContainer")
 
-[node name="WorldTreeController" type="Node" parent="." unique_id=224377553 node_paths=PackedStringArray("facility_comp", "water_container", "water_storage_binder")]
+[node name="WorldTreeCtrl" type="Node" parent="." unique_id=224377553 node_paths=PackedStringArray("facility_comp", "water_container", "water_storage_binder")]
 script = ExtResource("5_ajgs6")
 facility_comp = NodePath("../FacilityComp")
 water_container = NodePath("../WaterContainer")
@@ -45,7 +45,7 @@ metadata/_custom_type_script = "uid://chr5u4qh4ora1"
 script = ExtResource("6_byh71")
 facility_comp = NodePath("../FacilityComp")
 detail_scene = ExtResource("7_yhk6h")
-detail_target = NodePath("../WorldTreeController")
+detail_target = NodePath("../WorldTreeCtrl")
 metadata/_custom_type_script = "uid://buewtpj0i06no"
 
 [node name="MainInteractable" type="Area2D" parent="." unique_id=405277639 node_paths=PackedStringArray("facility_comp", "action_target")]

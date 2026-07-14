@@ -1,11 +1,11 @@
 [gd_scene load_steps=5 format=3]
 
-[ext_resource type="Script" path="res://tests/integration/facility_panel_controller_test.gd" id="1_test"]
+[ext_resource type="Script" path="res://tests/integration/facility_panel_ctrl_test.gd" id="1_test"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/simple_purifier.tscn" id="2_purifier"]
 [ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="3_player"]
 [ext_resource type="PackedScene" path="res://scenes/ui/facility/facility_panel.tscn" id="4_panel"]
 
-[node name="FacilityPanelControllerTest" type="Node"]
+[node name="FacilityPanelCtrlTest" type="Node"]
 script = ExtResource("1_test")
 
 [node name="SimplePurifier" parent="." instance=ExtResource("2_purifier")]

@@ -12,7 +12,7 @@ const POLLUTED_POOL_SCENE: PackedScene = preload("res://scenes/interactables/pol
 # 场景就绪后验证采集成功与背包满预检。
 # 形参：无。
 func _ready() -> void:
-	var player := PLAYER_SCENE.instantiate() as PlayerController
+	var player := PLAYER_SCENE.instantiate() as PlayerCtrl
 	var polluted_pool := POLLUTED_POOL_SCENE.instantiate()
 	var container := player.get_node("Inventory") as ItemContainerComp
 	container.initial_slot_count = 1

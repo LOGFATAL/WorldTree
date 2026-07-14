@@ -41,7 +41,7 @@ func _ready() -> void:
 	interactor.name = "MockPlayerInteractor"
 	add_child(interactor)
 
-	var prompt := INTERACTION_PROMPT_SCENE.instantiate() as Label
+	var prompt := INTERACTION_PROMPT_SCENE.instantiate() as InteractionPromptCtrl
 	add_child(prompt)
 
 	var ctrl := InteractionUiCtrl.new()

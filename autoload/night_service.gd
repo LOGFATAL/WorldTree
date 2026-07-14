@@ -12,7 +12,7 @@ signal night_started(day: int)
 signal night_completed(summary: Dictionary)
 
 # 当前正式注册的唯一世界树控制器。
-var _world_tree: WorldTreeController = null
+var _world_tree: WorldTreeCtrl = null
 
 # 是否曾检测到第二个世界树注册。
 var _duplicate_registration_detected: bool = false
@@ -24,13 +24,13 @@ func _ready() -> void:
 
 
 # 注册正式世界树控制器。
-# controller：进入场景树的 WorldTreeController。
-func register_world_tree(controller: WorldTreeController) -> bool:
-	if not is_instance_valid(controller):
+# ctrl：进入场景树的 WorldTreeCtrl。
+func register_world_tree(ctrl: WorldTreeCtrl) -> bool:
+	if not is_instance_valid(ctrl):
 		GameLog.error(GameLog.WORLD_TREE, "不能注册无效的世界树控制器。")
 		return false
 
-	if _world_tree == controller:
+	if _world_tree == ctrl:
 		return true
 
 	if is_instance_valid(_world_tree):
@@ -38,14 +38,14 @@ func register_world_tree(controller: WorldTreeController) -> bool:
 		GameLog.error(GameLog.WORLD_TREE, "场景中存在多个世界树控制器。")
 		return false
 
-	_world_tree = controller
+	_world_tree = ctrl
 	return true
 
 
 # 注销离开场景树的世界树控制器。
-# controller：准备离开场景树的 WorldTreeController。
-func unregister_world_tree(controller: WorldTreeController) -> void:
-	if _world_tree == controller:
+# ctrl：准备离开场景树的 WorldTreeCtrl。
+func unregister_world_tree(ctrl: WorldTreeCtrl) -> void:
+	if _world_tree == ctrl:
 		_world_tree = null
 
 
@@ -68,7 +68,7 @@ func validate_world_tree_registration() -> bool:
 		return false
 	if _world_tree.water_storage_binder == null:
 		return false
-	if _world_tree.facility_comp.facility_id != WorldTreeController.WORLD_TREE_FACILITY_ID:
+	if _world_tree.facility_comp.facility_id != WorldTreeCtrl.WORLD_TREE_FACILITY_ID:
 		return false
 	if _world_tree.water_storage_binder.container != _world_tree.water_container:
 		return false

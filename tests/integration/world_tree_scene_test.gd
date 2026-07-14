@@ -6,10 +6,10 @@ extends Node
 @onready var _world_tree: Node2D = $WorldTreeRoot
 
 # 测试使用的真实玩家场景。
-@onready var _player: PlayerController = $Player
+@onready var _player: PlayerCtrl = $Player
 
 # 测试使用的通用设施面板。
-@onready var _panel: FacilityPanelController = $FacilityPanel
+@onready var _panel: FacilityPanelCtrl = $FacilityPanel
 
 # 世界树中央淡水容器。
 @onready var _water_container: ItemContainerComp = $WorldTreeRoot/WaterContainer
@@ -26,14 +26,14 @@ func _ready() -> void:
 	UiStateService.close_facility_panel()
 
 	var facility := _world_tree.get_node("FacilityComp") as FacilityComp
-	var controller := _world_tree.get_node("WorldTreeController") as WorldTreeController
+	var ctrl := _world_tree.get_node("WorldTreeCtrl") as WorldTreeCtrl
 	var facility_ui := _world_tree.get_node("FacilityUiComp") as FacilityUiComp
 	var collision_shape := _interactable.get_node("CollisionShape2D") as CollisionShape2D
 	if not _expect(facility.facility_id == 1000 and facility.level == 1, "正式世界树应该使用设施 1000 和一级初始等级。"):
 		return
-	if not _expect(controller.facility_comp == facility and controller.water_container == _water_container, "WorldTreeController 场景引用错误。"):
+	if not _expect(ctrl.facility_comp == facility and ctrl.water_container == _water_container, "WorldTreeCtrl 场景引用错误。"):
 		return
-	if not _expect(facility_ui.detail_target == controller and facility_ui.detail_scene != null, "FacilityUiComp 应该把 WorldTreeView 路由到 WorldTreeController。"):
+	if not _expect(facility_ui.detail_target == ctrl and facility_ui.detail_scene != null, "FacilityUiComp 应该把 WorldTreeView 路由到 WorldTreeCtrl。"):
 		return
 	if not _expect(_interactable.action_target == facility_ui, "世界树主交互应该把 OPEN 目标指向 FacilityUiComp。"):
 		return

@@ -54,7 +54,7 @@ class_name FacilityComp
 
 `class_name` 把类型注册到 Godot 全局类型系统，可以在添加节点和类型标注中直接使用。
 
-项目新命名约定使用 `Ctrl` 作为控制器缩写。现存 `Controller` 类型将在独立重构中统一迁移。
+项目命名约定统一使用 `Ctrl` 作为控制器缩写，例如 `PlayerCtrl`、`WorldTreeCtrl` 和 `FacilityPanelCtrl`。
 
 ### 1.4 Autoload
 
@@ -267,7 +267,7 @@ FacilityPanel
 - 净水器加载 `ProcessingView`。
 - 世界树加载 `WorldTreeView`。
 
-`FacilityPanelController` 统一拥有鼠标持物和跨容器事务。详情视图只声明容器绑定，不复制鼠标规则。
+`FacilityPanelCtrl` 统一拥有鼠标持物和跨容器事务。详情视图只声明容器绑定，不复制鼠标规则。
 
 ## 10. 世界树升级
 
@@ -277,7 +277,7 @@ FacilityPanel
 FacilityComp
 WaterContainer
 FacilityStorageBinder
-WorldTreeController
+WorldTreeCtrl
 FacilityUiComp
 InteractableComp
 ```
@@ -300,7 +300,7 @@ InteractableComp
 
 ```text
 NightService 验证唯一世界树
--> WorldTreeController.can_complete_pending_upgrade
+-> WorldTreeCtrl.can_complete_pending_upgrade
 -> night_started
 -> complete_pending_upgrade
 -> GameClockService.advance_day

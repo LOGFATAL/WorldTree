@@ -19,14 +19,14 @@ func _ready() -> void:
 
 	var world_tree := WORLD_TREE_SCENE.instantiate()
 	var bed := TREEHOUSE_BED_SCENE.instantiate()
-	var player := PLAYER_SCENE.instantiate() as PlayerController
+	var player := PLAYER_SCENE.instantiate() as PlayerCtrl
 	add_child(world_tree)
 	add_child(bed)
 	add_child(player)
 
 	var facility := bed.get_node("FacilityComp") as FacilityComp
 	var interactable := bed.get_node("MainInteractable") as InteractableComp
-	var controller := world_tree.get_node("WorldTreeController") as WorldTreeController
+	var ctrl := world_tree.get_node("WorldTreeCtrl") as WorldTreeCtrl
 	var water := world_tree.get_node("WaterContainer") as ItemContainerComp
 	var player_items := player.item_container
 	var info := ConfigDb.facility.get_interact_info(
@@ -46,15 +46,15 @@ func _ready() -> void:
 
 	player_items.try_add_item(1003, 1)
 	water.try_add_item(1001, 20)
-	if not _expect(controller.try_submit_upgrade(player_items).succeeded, "睡眠测试没有成功提交世界树升级。"):
+	if not _expect(ctrl.try_submit_upgrade(player_items).succeeded, "睡眠测试没有成功提交世界树升级。"):
 		return
 
 	var first_sleep := interactable.request_interaction(player, GlobalConfig.InteractCmd.PRIMARY)
 	if not _expect(first_sleep.succeeded, "通过正式床执行第一次睡眠应该成功。"):
 		return
-	if not _expect(GameClockService.get_day() == 2 and controller.get_current_level() == 2, "第一次睡眠应该推进一天并完成世界树升级。"):
+	if not _expect(GameClockService.get_day() == 2 and ctrl.get_current_level() == 2, "第一次睡眠应该推进一天并完成世界树升级。"):
 		return
-	if not _expect(not controller.has_pending_upgrade() and water.get_amount(1001) == 10, "睡眠完成升级后应该清空 pending 并保留剩余淡水。"):
+	if not _expect(not ctrl.has_pending_upgrade() and water.get_amount(1001) == 10, "睡眠完成升级后应该清空 pending 并保留剩余淡水。"):
 		return
 	if not _expect(first_sleep.message == "第 2 天清晨：世界树成长至 Lv2。" and FeedbackService.get_latest_message() == first_sleep.message, "第一次睡眠没有生成升级清晨反馈。"):
 		return
@@ -62,7 +62,7 @@ func _ready() -> void:
 	var second_sleep := interactable.request_interaction(player, GlobalConfig.InteractCmd.PRIMARY)
 	if not _expect(second_sleep.succeeded, "通过正式床执行第二次睡眠应该成功。"):
 		return
-	if not _expect(GameClockService.get_day() == 3 and controller.get_current_level() == 2, "第二次睡眠不能重复完成世界树升级。"):
+	if not _expect(GameClockService.get_day() == 3 and ctrl.get_current_level() == 2, "第二次睡眠不能重复完成世界树升级。"):
 		return
 	if not _expect(water.get_amount(1001) == 10, "第二次睡眠不能再次扣除世界树淡水。"):
 		return

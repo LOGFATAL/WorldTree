@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/interaction_prompt_controller.gd" id="1_prompt"]
+[ext_resource type="Script" path="res://scripts/ui/interaction_prompt_ctrl.gd" id="1_prompt"]
 
 [node name="InteractionPrompt" type="Label"]
 anchors_preset = 12

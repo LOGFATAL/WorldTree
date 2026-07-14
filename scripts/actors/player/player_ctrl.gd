@@ -1,5 +1,5 @@
 extends CharacterBody2D
-class_name PlayerController
+class_name PlayerCtrl
 
 # 玩家移动控制器：当前只处理移动和朝向，交互逻辑放在 PlayerInteractor。
 

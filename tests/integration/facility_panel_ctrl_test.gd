@@ -6,10 +6,10 @@ extends Node
 @onready var _purifier: Node2D = $SimplePurifier
 
 # 测试使用的真实玩家场景。
-@onready var _player: PlayerController = $Player
+@onready var _player: PlayerCtrl = $Player
 
 # 测试使用的通用设施面板。
-@onready var _panel: FacilityPanelController = $FacilityPanel
+@onready var _panel: FacilityPanelCtrl = $FacilityPanel
 
 # 玩家场景中的真实背包容器。
 @onready var _player_inventory: ItemContainerComp = $Player/Inventory
@@ -48,7 +48,7 @@ func _ready() -> void:
 	if not await _test_target_exit_cleanup():
 		return
 
-	print("[WorldTreeTest] facility panel controller passed")
+	print("[WorldTreeTest] facility panel ctrl passed")
 	get_tree().quit(0)
 
 

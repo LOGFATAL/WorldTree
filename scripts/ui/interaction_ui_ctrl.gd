@@ -1,10 +1,11 @@
 extends Node
 class_name InteractionUiCtrl
+
 # 当前地图中的玩家交互检测器。
 @export var player_interactor: Area2D = null
 
 # 显示普通交互提示的 Label 节点。
-@export var interaction_prompt: Label = null
+@export var interaction_prompt: InteractionPromptCtrl = null
 
 
 # 节点就绪后连接当前目标变化信号，并立即刷新一次提示。形参：无。
@@ -13,8 +14,6 @@ func _ready() -> void:
 	assert(interaction_prompt != null, "InteractionUiCtrl：缺少 InteractionPrompt。")
 	assert(player_interactor.has_signal("active_interactable_changed"), "InteractionUiCtrl：目标节点没有 active_interactable_changed 信号。")
 	assert(player_interactor.has_method("get_active_interactable"), "InteractionUiCtrl：目标节点没有 get_active_interactable()。")
-	assert(interaction_prompt.has_method("show_interactable"), "InteractionUiCtrl：提示节点没有 show_interactable()。")
-	assert(interaction_prompt.has_method("clear_prompt"), "InteractionUiCtrl：提示节点没有 clear_prompt()。")
 
 	var active_interactable := player_interactor.call("get_active_interactable") as Area2D
 	player_interactor.connect(&"active_interactable_changed", _on_active_interactable_changed)
@@ -25,7 +24,7 @@ func _ready() -> void:
 # interactable：当前距离最近的可交互区域；离开全部范围时为 null。
 func _on_active_interactable_changed(interactable: Area2D) -> void:
 	if interactable == null:
-		interaction_prompt.call("clear_prompt")
+		interaction_prompt.clear_prompt()
 		return
 
-	interaction_prompt.call("show_interactable", interactable)
+	interaction_prompt.show_interactable(interactable)
