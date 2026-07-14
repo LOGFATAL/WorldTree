@@ -1,49 +1,21 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://cdr7cy1l8sq1l"]
 
-[ext_resource type="Script" path="res://scripts/ui/hud_controller.gd" id="1_hud"]
+[ext_resource type="Script" uid="uid://cq27plis6p2bk" path="res://scripts/ui/hud_ctrl.gd" id="1_0mwgc"]
 
-[node name="Hud" type="VBoxContainer"]
+[node name="Hud" type="VBoxContainer" unique_id=137010654]
 offset_left = 16.0
 offset_top = 16.0
 offset_right = 1248.0
 offset_bottom = 340.0
 theme_override_constants/separation = 8
-script = ExtResource("1_hud")
+script = ExtResource("1_0mwgc")
 
-[node name="ResourceLabel" type="Label" parent="."]
+[node name="DayLabel" type="Label" parent="." unique_id=1315243521]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "第 1 天  污水：0  淡水：0  世界树储水：0  生命芽：0"
+text = "第 1 天"
 
-[node name="StageLabel" type="Label" parent="."]
+[node name="FeedbackLabel" type="Label" parent="." unique_id=1321067851]
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
-text = "世界树阶段：未配置"
-
-[node name="GoalLabel" type="Label" parent="."]
-layout_mode = 2
 autowrap_mode = 3
-theme_override_font_sizes/font_size = 18
-text = "当前目标：采集污染水\n从附近污水池取得第一份污染水。"
-
-[node name="RevivalLabel" type="Label" parent="."]
-layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "复苏：未复苏  根下入口：未打开"
-
-[node name="BuildingLabel" type="Label" parent="."]
-layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "净化池：未修复"
-
-[node name="RuleLabel" type="Label" parent="."]
-layout_mode = 2
-autowrap_mode = 3
-theme_override_font_sizes/font_size = 16
-text = "采集：未配置  |  净化：未配置  |  供水：未配置"
-
-[node name="FeedbackLabel" type="Label" parent="."]
-layout_mode = 2
-autowrap_mode = 3
-theme_override_font_sizes/font_size = 17
-text = "目标：污水池 -> 净化器 -> 世界树 -> 树屋睡觉 -> 修复净化池废墟"

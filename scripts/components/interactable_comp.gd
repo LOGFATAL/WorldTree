@@ -49,6 +49,19 @@ func can_interact(actor: Node) -> bool:
 	)
 
 
+# 返回当前交互区域默认主指令的提示文本。形参：无。
+func get_prompt_text() -> String:
+	if facility_comp == null or not facility_comp.is_valid_facility():
+		return ""
+
+	var info := ConfigDb.facility.get_interact_info(
+		facility_comp.facility_id,
+		slot,
+		GlobalConfig.InteractCmd.PRIMARY
+	)
+	return info.prompt if info != null else ""
+
+
 # 执行当前交互区域的默认主交互。
 # actor：发起交互的对象，通常是 Player。
 func interact(actor: Node) -> void:

@@ -3,10 +3,9 @@
 [ext_resource type="PackedScene" uid="uid://bpd2igx6d2ab0" path="res://scenes/actors/player/player.tscn" id="1_player"]
 [ext_resource type="PackedScene" uid="uid://d1s10626kte6p" path="res://scenes/interactables/polluted_pool.tscn" id="2_polluted_pool"]
 [ext_resource type="PackedScene" uid="uid://cihbkq7hu5rxv" path="res://scenes/interactables/simple_purifier.tscn" id="3_simple_purifier"]
-[ext_resource type="PackedScene" path="res://scenes/interactables/treehouse_bed.tscn" id="5_bed"]
+[ext_resource type="PackedScene" uid="uid://0grk00qwxqe1" path="res://scenes/interactables/treehouse_bed.tscn" id="5_bed"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/purification_basin_ruin.tscn" id="6_basin_ruin"]
 [ext_resource type="PackedScene" uid="uid://cq3qsf10nsw6c" path="res://scenes/world/root_surface/world_tree_root.tscn" id="7_world_tree_root"]
-[ext_resource type="Script" uid="uid://bpxapyur1cd17" path="res://scripts/world/root_surface_controller.gd" id="8_controller"]
 [ext_resource type="Script" uid="uid://cp6edm1cqtsc4" path="res://scripts/world/water_loop_state.gd" id="9_water_loop_state"]
 [ext_resource type="Script" uid="uid://cvgmh47kwuxwb" path="res://scripts/systems/buildings/building_state.gd" id="11_building_state"]
 [ext_resource type="PackedScene" path="res://scenes/world/root_surface/root_surface_formal_map_layers.tscn" id="13_surface_layers"]
@@ -24,14 +23,6 @@
 [ext_resource type="PackedScene" path="res://scenes/actors/twiglings/twigling_placeholder.tscn" id="28_twigling_placeholder"]
 
 [node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200]
-script = ExtResource("8_controller")
-player_interactor_path = NodePath("Actors/Player/InteractionDetector")
-water_loop_state_path = NodePath("Systems/WaterLoopState")
-restoration_state_path = NodePath("Systems/RestorationState")
-building_state_path = NodePath("Systems/BuildingState")
-purifier_runtime_state_path = NodePath("Systems/PurifierRuntimeState")
-rule_state_provider_path = NodePath("Systems/RuleStateProvider")
-world_tree_stage_state_path = NodePath("Systems/WorldTreeStageState")
 
 [node name="MapLayers" parent="." unique_id=1595042395 instance=ExtResource("13_surface_layers")]
 
