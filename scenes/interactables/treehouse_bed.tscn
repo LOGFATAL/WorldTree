@@ -1,12 +1,27 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3 uid="uid://0grk00qwxqe1"]
 
-[ext_resource type="PackedScene" path="res://scenes/interactables/interaction_area.tscn" id="1_base"]
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/interactables/treehouse_bed_placeholder_64x64.png" id="2_texture"]
-[ext_resource type="Resource" path="res://data/definitions/interactions/treehouse_bed.tres" id="3_interaction_def"]
+[ext_resource type="Script" uid="uid://b01eygegpj0r8" path="res://scripts/components/facility_comp.gd" id="1_ebq4y"]
+[ext_resource type="Texture2D" uid="uid://biyfhq152b04y" path="res://assets/art/placeholder/interactables/treehouse_bed_placeholder_64x64.png" id="2_texture"]
+[ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="3_3jrti"]
 
-[node name="TreehouseBed" instance=ExtResource("1_base")]
-interaction_def = ExtResource("3_interaction_def")
+[sub_resource type="CircleShape2D" id="CircleShape2D_5v1xk"]
+radius = 28.0
 
-[node name="PlaceholderSprite" type="Sprite2D" parent="."]
+[node name="TreehouseBed" type="Node2D" unique_id=306341205]
+
+[node name="PlaceholderSprite" type="Sprite2D" parent="." unique_id=1556626649]
 position = Vector2(0, -32)
 texture = ExtResource("2_texture")
+
+[node name="FacilityComp" type="Node" parent="." unique_id=1094382974]
+script = ExtResource("1_ebq4y")
+facility_id = 1006
+instance_id = &"facility_1006_0001"
+metadata/_custom_type_script = "uid://b01eygegpj0r8"
+
+[node name="MainInteractable" type="Area2D" parent="." unique_id=1702499091 node_paths=PackedStringArray("facility_comp")]
+script = ExtResource("3_3jrti")
+facility_comp = NodePath("../FacilityComp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable" unique_id=1298678117]
+shape = SubResource("CircleShape2D_5v1xk")
