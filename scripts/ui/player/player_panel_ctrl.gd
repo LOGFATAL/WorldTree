@@ -83,6 +83,7 @@ func try_close_panel() -> SystemResult:
 
 	var prepare_result := item_ui_session.try_prepare_close()
 	if not prepare_result.succeeded:
+		_feedback_label.text = prepare_result.message
 		return prepare_result
 
 	return _close_after_prepare()
@@ -109,8 +110,7 @@ func _close_after_prepare() -> SystemResult:
 
 # 点击关闭按钮时执行相同的安全关闭流程。
 func _on_close_button_pressed() -> void:
-	var result := try_close_panel()
-	_feedback_label.text = result.message
+	try_close_panel()
 
 
 # 接收公共物品会话请求显示的操作反馈。

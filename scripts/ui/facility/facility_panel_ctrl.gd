@@ -121,6 +121,7 @@ func try_close_panel() -> SystemResult:
 
 	var prepare_result := item_ui_session.try_prepare_close()
 	if not prepare_result.succeeded:
+		_feedback_label.text = prepare_result.message
 		return prepare_result
 
 	return _close_after_prepare()
@@ -129,8 +130,7 @@ func try_close_panel() -> SystemResult:
 # 点击公共关闭按钮时关闭设施面板。
 # 形参：无。
 func _on_close_button_pressed() -> void:
-	var result := try_close_panel()
-	_feedback_label.text = result.message
+	try_close_panel()
 
 
 # 在鼠标物品已经安全归还后关闭设施面板。

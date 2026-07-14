@@ -15,24 +15,12 @@ var _nearby_interactables: Array[Area2D] = []
 # 本帧计算出的最近可用交互点；没有目标时为 null。
 var _active_interactable: Area2D = null
 
-# 记录交互键是否已按住，避免长按时每帧重复触发。
-var _interact_held := false
-
 
 # 连接 Area2D 的进入/离开信号，用来维护附近交互点列表。
 # 形参：无。
 func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 	area_exited.connect(_on_area_exited)
-
-
-# 每帧检测交互键，并用 _interact_held 防止长按连续触发。
-# 形参 _delta：Godot 传入的帧间隔；当前按键逻辑不直接使用。
-func _process(_delta: float) -> void:
-	var interact_pressed := Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_SPACE)
-	if interact_pressed and not _interact_held:
-		try_interact()
-	_interact_held = interact_pressed
 
 
 # 尝试触发当前最近的可交互目标。

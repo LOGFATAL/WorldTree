@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" uid="uid://dsu67lg88byv" path="res://scenes/ui/components/item_ui_session.tscn" id="5_0h4a7"]
 [ext_resource type="Script" uid="uid://byu0yfyvn1ln3" path="res://scripts/ui/interaction_ui_ctrl.gd" id="5_b3uu4"]
 [ext_resource type="PackedScene" uid="uid://tq4omgbr8xly" path="res://scenes/ui/player/player_panel.tscn" id="5_laar2"]
+[ext_resource type="Script" uid="uid://csl75s8n46ayf" path="res://scripts/input/game_input_ctrl.gd" id="8_hbcfe"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -34,3 +35,11 @@ item_ui_session = NodePath("../ItemUiSession")
 script = ExtResource("5_b3uu4")
 player_interactor = NodePath("../../WorldRoot/RootSurfaceFormal/Actors/Player/InteractionDetector")
 interaction_prompt = NodePath("../InteractionPrompt")
+
+[node name="GameInputCtrl" type="Node" parent="." unique_id=648172959 node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel")]
+script = ExtResource("8_hbcfe")
+player = NodePath("../WorldRoot/RootSurfaceFormal/Actors/Player")
+player_interactor = NodePath("../WorldRoot/RootSurfaceFormal/Actors/Player/InteractionDetector")
+player_panel = NodePath("../UiRoot/PlayerPanel")
+facility_panel = NodePath("../UiRoot/FacilityPanel")
+metadata/_custom_type_script = "uid://csl75s8n46ayf"
