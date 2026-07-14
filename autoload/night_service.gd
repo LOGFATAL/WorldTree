@@ -81,32 +81,52 @@ func validate_world_tree_registration() -> bool:
 	return not slot_infos.is_empty()
 
 
-# 结算当前夜晚、完成 pending 升级并推进到下一天。形参：无。
+# 结算当前夜晚、完成 pending 升级、推进日期并写入清晨反馈。形参：无。
 func resolve_night() -> SystemResult:
-	var registration_valid := validate_world_tree_registration()
-	assert(registration_valid, "NightService：夜晚结算前必须注册且仅注册一个有效世界树。")
-	if not registration_valid:
+	if not validate_world_tree_registration():
 		return SystemResult.failure("世界树运行时装配无效，无法完成夜晚结算。")
 
 	var previous_day := GameClockService.get_day()
-	var had_pending_upgrade := _world_tree.has_pending_upgrade()
-	var pending_level := _world_tree.pending_upgrade_level
+	var previous_level := _world_tree.get_current_level()
+	var upgrade_validation := _world_tree.can_complete_pending_upgrade()
+	if not upgrade_validation.succeeded:
+		return upgrade_validation
+
 	night_started.emit(previous_day)
 
 	var upgrade_result := _world_tree.complete_pending_upgrade()
 	if not upgrade_result.succeeded:
+		GameLog.error(GameLog.WORLD_TREE, "夜晚预检通过后，世界树升级提交失败。", {
+			"previous_day": previous_day,
+			"previous_level": previous_level,
+			"pending_upgrade_level": _world_tree.pending_upgrade_level,
+		})
 		return upgrade_result
 
 	var current_day := GameClockService.advance_day()
+	var current_level := _world_tree.get_current_level()
+	var upgrade_completed := current_level != previous_level
+	var feedback_message := ""
+
+	if upgrade_completed:
+		feedback_message = "第 %d 天清晨：世界树成长至 Lv%d。" % [current_day, current_level]
+	else:
+		feedback_message = "第 %d 天清晨：一夜平静过去。" % current_day
+
+	FeedbackService.set_message(feedback_message)
+
 	var summary := {
 		"previous_day": previous_day,
 		"current_day": current_day,
-		"world_tree_upgrade_completed": had_pending_upgrade,
-		"world_tree_upgrade_level": pending_level if had_pending_upgrade else 0,
-		"world_tree_level": _world_tree.get_current_level(),
+		"world_tree": {
+			"previous_level": previous_level,
+			"current_level": current_level,
+			"upgrade_completed": upgrade_completed,
+		},
+		"feedback_message": feedback_message,
 	}
 	night_completed.emit(summary)
-	return SystemResult.success("夜晚结算完成。", summary)
+	return SystemResult.success(feedback_message, summary)
 
 
 # 正式主场景加载完成后验证世界树启动不变量。形参：无。

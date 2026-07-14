@@ -15,6 +15,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/actors/player/player.tsc
 # 验证床配置、正式交互和世界树夜晚升级闭环。形参：无。
 func _ready() -> void:
 	GameClockService.reset_clock()
+	FeedbackService.clear_message()
 
 	var world_tree := WORLD_TREE_SCENE.instantiate()
 	var bed := TREEHOUSE_BED_SCENE.instantiate()
@@ -55,6 +56,8 @@ func _ready() -> void:
 		return
 	if not _expect(not controller.has_pending_upgrade() and water.get_amount(1001) == 10, "睡眠完成升级后应该清空 pending 并保留剩余淡水。"):
 		return
+	if not _expect(first_sleep.message == "第 2 天清晨：世界树成长至 Lv2。" and FeedbackService.get_latest_message() == first_sleep.message, "第一次睡眠没有生成升级清晨反馈。"):
+		return
 
 	var second_sleep := interactable.request_interaction(player, GlobalConfig.InteractCmd.PRIMARY)
 	if not _expect(second_sleep.succeeded, "通过正式床执行第二次睡眠应该成功。"):
@@ -62,6 +65,8 @@ func _ready() -> void:
 	if not _expect(GameClockService.get_day() == 3 and controller.get_current_level() == 2, "第二次睡眠不能重复完成世界树升级。"):
 		return
 	if not _expect(water.get_amount(1001) == 10, "第二次睡眠不能再次扣除世界树淡水。"):
+		return
+	if not _expect(second_sleep.message == "第 3 天清晨：一夜平静过去。" and FeedbackService.get_latest_message() == second_sleep.message, "第二次睡眠没有生成平静清晨反馈。"):
 		return
 
 	world_tree.free()

@@ -15,6 +15,7 @@ var _completed_summaries: Array[Dictionary] = []
 # 依次验证无升级夜晚、待升级夜晚、重复结算、注销和重复注册。形参：无。
 func _ready() -> void:
 	GameClockService.reset_clock()
+	FeedbackService.clear_message()
 	NightService.night_started.connect(_on_night_started)
 	NightService.night_completed.connect(_on_night_completed)
 
@@ -26,6 +27,10 @@ func _ready() -> void:
 	if not _test_pending_upgrade_completes_once(fixture):
 		return
 	if not _test_world_tree_unregisters(fixture):
+		return
+	if not _test_missing_storage_preflight_is_atomic():
+		return
+	if not _test_incompatible_storage_preflight_is_atomic():
 		return
 	if not _test_duplicate_registration_is_rejected():
 		return
@@ -60,7 +65,7 @@ func _test_night_without_pending_upgrade(fixture: Dictionary) -> bool:
 		return false
 	if not _expect(_started_days == [1], "第一次 night_started 应该携带第 1 天。"):
 		return false
-	return _expect_summary(_completed_summaries[0], 1, 2, false, 0, 1)
+	return _expect_summary(_completed_summaries[0], 1, 2, 1, 1, false, "第 2 天清晨：一夜平静过去。")
 
 
 # 验证 pending 升级在夜晚完成一次，扩容保留淡水且后续夜晚不重复升级。
@@ -85,7 +90,7 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 		return false
 	if not _expect(water.try_add_item(1001, 70) and not water.try_add_item(1001, 1), "升级后的世界树水槽容量应该是 80。"):
 		return false
-	if not _expect_summary(_completed_summaries[1], 2, 3, true, 2, 2):
+	if not _expect_summary(_completed_summaries[1], 2, 3, 1, 2, true, "第 3 天清晨：世界树成长至 Lv2。"):
 		return false
 
 	var following_night := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
@@ -97,7 +102,7 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 		return false
 	if not _expect(_started_days == [1, 2, 3], "night_started 的三次天数参数错误。"):
 		return false
-	return _expect_summary(_completed_summaries[2], 3, 4, false, 0, 2)
+	return _expect_summary(_completed_summaries[2], 3, 4, 2, 2, false, "第 4 天清晨：一夜平静过去。")
 
 
 # 验证世界树离开场景树后会从 NightService 注销。
@@ -106,6 +111,80 @@ func _test_world_tree_unregisters(fixture: Dictionary) -> bool:
 	var root := fixture.root as Node
 	root.free()
 	return _expect(not NightService.has_world_tree(), "世界树释放后没有从 NightService 注销。")
+
+
+# 验证目标等级缺少 storage 时不会推进日期、覆盖反馈或发出夜晚信号。形参：无。
+func _test_missing_storage_preflight_is_atomic() -> bool:
+	var fixture := _make_fixture()
+	var facility := fixture.facility as FacilityComp
+	var controller := fixture.controller as WorldTreeController
+	var water := fixture.water as ItemContainerComp
+	var level_two_slots := ConfigDb.facility.get_storage_slots(1000, 2, &"water")
+	water.reconfigure_slots(level_two_slots)
+	facility.level = 2
+	controller.pending_upgrade_level = 3
+
+	var previous_day := GameClockService.get_day()
+	var previous_started_count := _started_days.size()
+	var previous_completed_count := _completed_summaries.size()
+	FeedbackService.set_message("预检失败前的反馈")
+
+	var result := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
+	if not _expect(not result.succeeded, "目标等级缺少 storage 时夜晚结算必须失败。"):
+		return false
+	if not _expect(GameClockService.get_day() == previous_day, "storage 缺失时不能推进日期。"):
+		return false
+	if not _expect(facility.level == 2 and controller.pending_upgrade_level == 3, "storage 缺失时不能修改世界树等级或 pending。"):
+		return false
+	if not _expect(FeedbackService.get_latest_message() == "预检失败前的反馈", "storage 缺失时不能覆盖已有反馈。"):
+		return false
+	if not _expect(_started_days.size() == previous_started_count and _completed_summaries.size() == previous_completed_count, "storage 缺失时不能发出夜晚信号。"):
+		return false
+
+	var root := fixture.root as Node
+	root.free()
+	return true
+
+
+# 验证现有淡水无法适配目标容量时不会丢水或部分推进夜晚。形参：无。
+func _test_incompatible_storage_preflight_is_atomic() -> bool:
+	var fixture := _make_fixture()
+	var facility := fixture.facility as FacilityComp
+	var controller := fixture.controller as WorldTreeController
+	var water := fixture.water as ItemContainerComp
+	var oversized_slot := GlobalConfig.StorageSlotInfo.new({
+		"slot_id": 0,
+		"max_stack": 100,
+		"item_ids": [1001],
+		"item_types": [],
+	})
+	var oversized_slots: Array[GlobalConfig.StorageSlotInfo] = [oversized_slot]
+	water.reconfigure_slots(oversized_slots)
+	water.try_add_item(1001, 81)
+	controller.pending_upgrade_level = 2
+
+	var previous_day := GameClockService.get_day()
+	var previous_started_count := _started_days.size()
+	var previous_completed_count := _completed_summaries.size()
+	FeedbackService.set_message("容量预检失败前的反馈")
+
+	var result := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
+	if not _expect(not result.succeeded, "现有淡水无法适配目标容量时夜晚结算必须失败。"):
+		return false
+	if not _expect(GameClockService.get_day() == previous_day, "容量预检失败时不能推进日期。"):
+		return false
+	if not _expect(facility.level == 1 and controller.pending_upgrade_level == 2, "容量预检失败时不能修改世界树等级或 pending。"):
+		return false
+	if not _expect(water.get_amount(1001) == 81, "容量预检失败时不能截断或丢失淡水。"):
+		return false
+	if not _expect(FeedbackService.get_latest_message() == "容量预检失败前的反馈", "容量预检失败时不能覆盖已有反馈。"):
+		return false
+	if not _expect(_started_days.size() == previous_started_count and _completed_summaries.size() == previous_completed_count, "容量预检失败时不能发出夜晚信号。"):
+		return false
+
+	var root := fixture.root as Node
+	root.free()
+	return true
 
 
 # 验证已注册世界树时第二次注册会被拒绝；本项放在最后，避免检测标记污染其他用例。形参：无。
@@ -182,6 +261,7 @@ func _make_fixture() -> Dictionary:
 	add_child(root)
 	return {
 		"root": root,
+		"facility": facility,
 		"water": water,
 		"controller": controller,
 		"player_items": player_items,
@@ -194,22 +274,27 @@ func _make_fixture() -> Dictionary:
 # previous_day：预期结算前天数。
 # current_day：预期结算后天数。
 # upgrade_completed：本夜是否预期完成升级。
-# upgrade_level：本夜预期完成的目标等级；无升级时为零。
-# world_tree_level：结算后的预期世界树等级。
+# previous_level：结算前的预期世界树等级。
+# current_level：结算后的预期世界树等级。
+# feedback_message：预期写入并随摘要发出的清晨反馈。
 func _expect_summary(
 	summary: Dictionary,
 	previous_day: int,
 	current_day: int,
+	previous_level: int,
+	current_level: int,
 	upgrade_completed: bool,
-	upgrade_level: int,
-	world_tree_level: int
+	feedback_message: String
 ) -> bool:
+	var world_tree: Dictionary = summary.get("world_tree", {})
 	return _expect(
 		summary.get("previous_day", 0) == previous_day
 		and summary.get("current_day", 0) == current_day
-		and summary.get("world_tree_upgrade_completed", false) == upgrade_completed
-		and summary.get("world_tree_upgrade_level", 0) == upgrade_level
-		and summary.get("world_tree_level", 0) == world_tree_level,
+		and world_tree.get("previous_level", 0) == previous_level
+		and world_tree.get("current_level", 0) == current_level
+		and world_tree.get("upgrade_completed", false) == upgrade_completed
+		and summary.get("feedback_message", "") == feedback_message
+		and FeedbackService.get_latest_message() == feedback_message,
 		"NightService 发出的夜晚摘要字段错误。"
 	)
 

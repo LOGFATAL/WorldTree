@@ -77,6 +77,28 @@ func has_pending_upgrade() -> bool:
 	return pending_upgrade_level > 0
 
 
+# 无副作用地检查当前待升级是否能在夜晚安全完成。形参：无。
+func can_complete_pending_upgrade() -> SystemResult:
+	if not has_pending_upgrade():
+		return SystemResult.success("世界树当前没有待完成的升级。")
+
+	if pending_upgrade_level != get_next_level():
+		return SystemResult.failure("待升级等级与世界树当前等级不连续。")
+
+	var slot_infos := ConfigDb.facility.get_storage_slots(
+		facility_comp.facility_id,
+		pending_upgrade_level,
+		water_storage_binder.storage_key
+	)
+	if slot_infos.is_empty():
+		return SystemResult.failure("目标等级缺少世界树水槽配置。")
+
+	if not water_container.can_reconfigure_slots(slot_infos):
+		return SystemResult.failure("当前淡水无法适配目标等级的水槽配置。")
+
+	return SystemResult.success("世界树待升级状态可以完成。")
+
+
 # 无副作用地检查玩家材料和世界树淡水是否足够。
 # player_items：当前玩家的背包容器。
 func can_submit_upgrade(player_items: ItemContainerComp) -> SystemResult:
@@ -127,10 +149,12 @@ func try_submit_upgrade(player_items: ItemContainerComp) -> SystemResult:
 
 # 完成等待中的升级，并保留已有淡水应用新槽位配置。形参：无。
 func complete_pending_upgrade() -> SystemResult:
+	var validation := can_complete_pending_upgrade()
+	if not validation.succeeded:
+		return validation
+
 	if not has_pending_upgrade():
 		return SystemResult.success("世界树当前没有待完成的升级。")
-	if pending_upgrade_level != get_next_level():
-		return SystemResult.failure("待升级等级与世界树当前等级不连续。")
 
 	var target_level := pending_upgrade_level
 	var slot_infos := ConfigDb.facility.get_storage_slots(
@@ -138,12 +162,8 @@ func complete_pending_upgrade() -> SystemResult:
 		target_level,
 		water_storage_binder.storage_key
 	)
-	if slot_infos.is_empty():
-		return SystemResult.failure("目标等级缺少世界树水槽配置。")
-	if not water_container.can_reconfigure_slots(slot_infos):
-		return SystemResult.failure("当前淡水无法适配目标等级的水槽配置。")
-
 	var previous_level := facility_comp.level
+
 	water_container.reconfigure_slots(slot_infos)
 	facility_comp.level = target_level
 	pending_upgrade_level = 0

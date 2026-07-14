@@ -47,7 +47,11 @@ func get_collection_info(facility_id: int, level: int) -> GlobalConfig.Collectio
 # storage_key：命名存储组，例如 input、output 或 main。
 func get_storage_slots(facility_id: int, level: int, storage_key: StringName) -> Array[GlobalConfig.StorageSlotInfo]:
 	var group := _get_storage_group(facility_id, level, storage_key)
-	return group.slots if group != null else []
+	if group != null:
+		return group.slots
+
+	var empty_slots: Array[GlobalConfig.StorageSlotInfo] = []
+	return empty_slots
 
 
 # 按稳定槽位 ID 查询指定槽位配置。
