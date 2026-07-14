@@ -3,12 +3,12 @@
     "id": 1000,
     "info": [
       [
-        1,
+        2,
         {
           "conds": [
             {
-              "target_id": 1000,
-              "target_value": 20,
+              "target_id": 1003,
+              "target_value": 1,
               "opt": 7,
               "type": 6
             },

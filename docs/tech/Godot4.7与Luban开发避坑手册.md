@@ -402,6 +402,23 @@ Luban 和配置加载阶段负责静态错误：
 
 `assert(condition, message)` 的含义是：条件成立时继续，条件不成立时报告断言失败。
 
+导出 Release 构建可能移除断言及其条件表达式，因此 `assert()` 内部严禁执行扣除物品、写入状态、发放产出、连接信号等具有副作用的操作。
+
+错误写法：
+
+```gdscript
+assert(container.try_remove_item(item_id, amount), "物品扣除失败。")
+```
+
+正确写法：
+
+```gdscript
+var removed := container.try_remove_item(item_id, amount)
+assert(removed, "物品扣除失败。")
+```
+
+第一行负责正式业务行为，在 Debug 和 Release 中都会执行；断言只负责验证这个已经发生的行为是否符合事务不变量。
+
 适合断言：
 
 - 配置引用了不存在的配方。

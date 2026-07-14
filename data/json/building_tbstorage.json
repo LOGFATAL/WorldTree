@@ -1,5 +1,54 @@
 [
   {
+    "id": 1000,
+    "info": [
+      [
+        1,
+        {
+          "storages": [
+            [
+              "water",
+              {
+                "slots": [
+                  {
+                    "slot_id": 0,
+                    "max_stack": 40,
+                    "item_ids": [
+                      1001
+                    ],
+                    "item_types": []
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ],
+      [
+        2,
+        {
+          "storages": [
+            [
+              "water",
+              {
+                "slots": [
+                  {
+                    "slot_id": 0,
+                    "max_stack": 80,
+                    "item_ids": [
+                      1001
+                    ],
+                    "item_types": []
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
     "id": 1001,
     "info": [
       [
