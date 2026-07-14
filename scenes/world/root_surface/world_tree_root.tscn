@@ -1,9 +1,60 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://cq3qsf10nsw6c"]
 
-[ext_resource type="Texture2D" path="res://assets/art/placeholder/set_pieces/world_tree_root_placeholder_192x128.png" id="1_world_tree_root"]
+[ext_resource type="Texture2D" uid="uid://cqy2yhhgoupx4" path="res://assets/art/placeholder/set_pieces/world_tree_root_placeholder_192x128.png" id="1_world_tree_root"]
+[ext_resource type="Script" uid="uid://b01eygegpj0r8" path="res://scripts/components/facility_comp.gd" id="2_hmr8t"]
+[ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="3_khigt"]
+[ext_resource type="Script" uid="uid://cgvct65wsmrrk" path="res://scripts/components/facility_storage_binder.gd" id="4_lxl1x"]
+[ext_resource type="Script" uid="uid://chr5u4qh4ora1" path="res://scripts/systems/world_tree/world_tree_controller.gd" id="5_ajgs6"]
+[ext_resource type="Script" uid="uid://buewtpj0i06no" path="res://scripts/components/facility_ui_comp.gd" id="6_byh71"]
+[ext_resource type="PackedScene" uid="uid://bb4rfvwvji7hu" path="res://scenes/ui/facility/world_tree_view.tscn" id="7_yhk6h"]
+[ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="8_jwuqv"]
 
-[node name="WorldTreeRoot" type="Node2D"]
+[sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
+radius = 64.0
 
-[node name="PlaceholderSprite" type="Sprite2D" parent="."]
+[node name="WorldTreeRoot" type="Node2D" unique_id=205208102]
+
+[node name="PlaceholderSprite" type="Sprite2D" parent="." unique_id=1994633454]
 position = Vector2(0, -64)
 texture = ExtResource("1_world_tree_root")
+
+[node name="FacilityComp" type="Node" parent="." unique_id=1633406469]
+script = ExtResource("2_hmr8t")
+facility_id = 1000
+instance_id = &"facility_1000_0001"
+metadata/_custom_type_script = "uid://b01eygegpj0r8"
+
+[node name="WaterContainer" type="Node" parent="." unique_id=724208728]
+script = ExtResource("3_khigt")
+metadata/_custom_type_script = "uid://cpqxeiestr44v"
+
+[node name="WaterStorageBinder" type="Node" parent="." unique_id=1333683551 node_paths=PackedStringArray("facility_comp", "container")]
+script = ExtResource("4_lxl1x")
+facility_comp = NodePath("../FacilityComp")
+storage_key = &"water"
+container = NodePath("../WaterContainer")
+
+[node name="WorldTreeController" type="Node" parent="." unique_id=224377553 node_paths=PackedStringArray("facility_comp", "water_container", "water_storage_binder")]
+script = ExtResource("5_ajgs6")
+facility_comp = NodePath("../FacilityComp")
+water_container = NodePath("../WaterContainer")
+water_storage_binder = NodePath("../WaterStorageBinder")
+metadata/_custom_type_script = "uid://chr5u4qh4ora1"
+
+[node name="FacilityUiComp" type="Node" parent="." unique_id=652228409 node_paths=PackedStringArray("facility_comp", "detail_target")]
+script = ExtResource("6_byh71")
+facility_comp = NodePath("../FacilityComp")
+detail_scene = ExtResource("7_yhk6h")
+detail_target = NodePath("../WorldTreeController")
+metadata/_custom_type_script = "uid://buewtpj0i06no"
+
+[node name="MainInteractable" type="Area2D" parent="." unique_id=405277639 node_paths=PackedStringArray("facility_comp", "action_target")]
+position = Vector2(0, -32)
+script = ExtResource("8_jwuqv")
+facility_comp = NodePath("../FacilityComp")
+action_target = NodePath("../FacilityUiComp")
+metadata/_custom_type_script = "uid://vcx6k05p18be"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable" unique_id=1591778731]
+position = Vector2(0, 32)
+shape = SubResource("CircleShape2D_wxuo1")

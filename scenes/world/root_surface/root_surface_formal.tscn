@@ -3,10 +3,9 @@
 [ext_resource type="PackedScene" uid="uid://bpd2igx6d2ab0" path="res://scenes/actors/player/player.tscn" id="1_player"]
 [ext_resource type="PackedScene" uid="uid://d1s10626kte6p" path="res://scenes/interactables/polluted_pool.tscn" id="2_polluted_pool"]
 [ext_resource type="PackedScene" uid="uid://cihbkq7hu5rxv" path="res://scenes/interactables/simple_purifier.tscn" id="3_simple_purifier"]
-[ext_resource type="PackedScene" path="res://scenes/interactables/world_tree_feed_point.tscn" id="4_feed_point"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/treehouse_bed.tscn" id="5_bed"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/purification_basin_ruin.tscn" id="6_basin_ruin"]
-[ext_resource type="PackedScene" path="res://scenes/world/root_surface/world_tree_root.tscn" id="7_world_tree_root"]
+[ext_resource type="PackedScene" uid="uid://cq3qsf10nsw6c" path="res://scenes/world/root_surface/world_tree_root.tscn" id="7_world_tree_root"]
 [ext_resource type="Script" uid="uid://bpxapyur1cd17" path="res://scripts/world/root_surface_controller.gd" id="8_controller"]
 [ext_resource type="Script" uid="uid://cp6edm1cqtsc4" path="res://scripts/world/water_loop_state.gd" id="9_water_loop_state"]
 [ext_resource type="Script" uid="uid://cvgmh47kwuxwb" path="res://scripts/systems/buildings/building_state.gd" id="11_building_state"]
@@ -18,7 +17,7 @@
 [ext_resource type="Script" uid="uid://6q3diet4m7fn" path="res://scripts/systems/facilities/purifier_action_executor.gd" id="21_purifier_action_executor"]
 [ext_resource type="Script" uid="uid://tk1x6ijvmhec" path="res://scripts/systems/world_tree/world_tree_action_executor.gd" id="22_world_tree_action_executor"]
 [ext_resource type="Script" uid="uid://dibsqgtefmb0m" path="res://scripts/systems/buildings/building_repair_action_executor.gd" id="23_building_repair_action_executor"]
-[ext_resource type="Resource" path="res://data/definitions/interactions/root_surface_route_table.tres" id="24_route_table"]
+[ext_resource type="Resource" uid="uid://cchq4q5wwnoo0" path="res://data/definitions/interactions/root_surface_route_table.tres" id="24_route_table"]
 [ext_resource type="Script" uid="uid://qixtv3ad7edm" path="res://scripts/systems/restoration/restoration_state.gd" id="25_restoration_state"]
 [ext_resource type="Script" uid="uid://dxf6c85yhc0fx" path="res://scripts/systems/rules/rule_state_provider.gd" id="26_rule_state_provider"]
 [ext_resource type="Script" uid="uid://8dfnpb2ycvk1" path="res://scripts/systems/world_tree/world_tree_stage_state.gd" id="27_world_tree_stage_state"]
@@ -50,9 +49,6 @@ position = Vector2(384, 512)
 
 [node name="SimplePurifier01" parent="Interactables" unique_id=1037133369 instance=ExtResource("3_simple_purifier")]
 position = Vector2(640, 512)
-
-[node name="WorldTreeFeedPoint" parent="Interactables" unique_id=801167448 instance=ExtResource("4_feed_point")]
-position = Vector2(512, 448)
 
 [node name="TreehouseBed" parent="Interactables" unique_id=236279452 instance=ExtResource("5_bed")]
 position = Vector2(512, 640)

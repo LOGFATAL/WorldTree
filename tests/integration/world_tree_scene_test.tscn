@@ -1,0 +1,15 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://tests/integration/world_tree_scene_test.gd" id="1_test"]
+[ext_resource type="PackedScene" path="res://scenes/world/root_surface/world_tree_root.tscn" id="2_world_tree"]
+[ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/facility/facility_panel.tscn" id="4_panel"]
+
+[node name="WorldTreeSceneTest" type="Node"]
+script = ExtResource("1_test")
+
+[node name="WorldTreeRoot" parent="." instance=ExtResource("2_world_tree")]
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="FacilityPanel" parent="." instance=ExtResource("4_panel")]
