@@ -77,7 +77,7 @@ func _ready() -> void:
 	double_click_event.pressed = true
 	double_click_event.double_click = true
 	first_slot._gui_input(double_click_event)
-	if not _expect(_click_count == 1, "双击事件不应该产生第二次槽位操作。"):
+	if not _expect(_click_count == 2, "快速点击的第二次按下仍应该产生槽位操作。"):
 		return
 
 	if not _expect(container.expand_slots(1), "测试容器应该能够扩容一个格子。"):

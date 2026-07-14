@@ -79,8 +79,6 @@ func _gui_input(event: InputEvent) -> void:
 	var mouse_event := event as InputEventMouseButton
 	if mouse_event == null or not mouse_event.pressed:
 		return
-	if mouse_event.double_click:
-		return
 	if mouse_event.button_index != MOUSE_BUTTON_LEFT and mouse_event.button_index != MOUSE_BUTTON_RIGHT:
 		return
 	if slot_id < 0:
