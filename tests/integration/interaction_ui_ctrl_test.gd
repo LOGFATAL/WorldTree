@@ -35,6 +35,7 @@ class MockPlayerInteractor:
 
 # 验证目标进入、离开和纯 UI 路由行为。形参：无。
 func _ready() -> void:
+	_reset_ui_state()
 	InteractionService.interaction_finished.connect(_on_interaction_finished)
 
 	var interactor := MockPlayerInteractor.new()
@@ -48,6 +49,14 @@ func _ready() -> void:
 	ctrl.player_interactor = interactor
 	ctrl.interaction_prompt = prompt
 	add_child(ctrl)
+
+	var player := PlayerCtrl.new()
+	player.name = "Player"
+	var player_container := ItemContainerComp.new()
+	player_container.name = "Inventory"
+	player.item_container = player_container
+	player.add_child(player_container)
+	add_child(player)
 
 	var target_root := Node2D.new()
 	target_root.name = "PromptTarget"
@@ -71,6 +80,20 @@ func _ready() -> void:
 	if not _expect(_interaction_finished_count == 0, "InteractionUiCtrl 不应该执行交互业务。"):
 		return
 
+	if not _expect(UiStateService.open_player_panel(player).succeeded, "测试应该能够进入玩家面板模态状态。"):
+		return
+	if not _expect(not prompt.visible and prompt.text.is_empty(), "模态面板打开时应该隐藏普通交互提示。"):
+		return
+
+	interactor.set_active_interactable(null)
+	interactor.set_active_interactable(interactable)
+	if not _expect(not prompt.visible, "模态面板期间目标变化不得重新显示普通提示。"):
+		return
+	if not _expect(UiStateService.commit_close(UiStateService.ModalUi.PLAYER_PANEL).succeeded, "测试应该能够关闭玩家面板模态状态。"):
+		return
+	if not _expect(prompt.visible and prompt.text == "采集", "模态面板关闭后应该重新路由当前交互目标。"):
+		return
+
 	interactor.set_active_interactable(null)
 	if not _expect(not prompt.visible and prompt.text.is_empty(), "离开交互范围后没有清空普通提示。"):
 		return
@@ -79,6 +102,7 @@ func _ready() -> void:
 	ctrl.free()
 	prompt.free()
 	interactor.free()
+	player.free()
 	print("[WorldTreeTest] interaction UI ctrl passed")
 	get_tree().quit(0)
 
@@ -88,6 +112,14 @@ func _ready() -> void:
 # _result：交互结果；当前测试不读取。
 func _on_interaction_finished(_ctx: InteractionCtx, _result: SystemResult) -> void:
 	_interaction_finished_count += 1
+
+
+# 把测试开始前残留的模态状态恢复为 NONE。
+func _reset_ui_state() -> void:
+	if not UiStateService.is_modal_open():
+		return
+	var result := UiStateService.commit_close(UiStateService.active_modal)
+	assert(result.succeeded, "InteractionUiCtrlTest：测试初始化时清理模态状态失败。")
 
 
 # 验证测试条件，失败时输出错误并结束测试。

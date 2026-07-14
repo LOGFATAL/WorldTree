@@ -1,19 +1,25 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://tests/integration/facility_panel_ctrl_test.gd" id="1_test"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/simple_purifier.tscn" id="2_purifier"]
 [ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="3_player"]
 [ext_resource type="PackedScene" path="res://scenes/ui/facility/facility_panel.tscn" id="4_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/components/item_ui_session.tscn" id="5_session"]
+[ext_resource type="PackedScene" path="res://scenes/ui/player/player_panel.tscn" id="6_player_panel"]
 
 [node name="FacilityPanelCtrlTest" type="Node"]
 script = ExtResource("1_test")
 
 [node name="SimplePurifier" parent="." instance=ExtResource("2_purifier")]
 
+[node name="RecoveryPurifier" parent="." instance=ExtResource("2_purifier")]
+
 [node name="Player" parent="." instance=ExtResource("3_player")]
 
 [node name="ItemUiSession" parent="." instance=ExtResource("5_session")]
 
 [node name="FacilityPanel" parent="." node_paths=PackedStringArray("item_ui_session") instance=ExtResource("4_panel")]
+item_ui_session = NodePath("../ItemUiSession")
+
+[node name="PlayerPanel" parent="." node_paths=PackedStringArray("item_ui_session") instance=ExtResource("6_player_panel")]
 item_ui_session = NodePath("../ItemUiSession")

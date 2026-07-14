@@ -166,10 +166,22 @@ func _on_detail_target_tree_exiting() -> void:
 
 	var prepare_result := item_ui_session.try_prepare_close()
 	if not prepare_result.succeeded:
-		GameLog.error(GameLog.UI, "设施退出场景时无法安置鼠标物品。", {
+		GameLog.warn(GameLog.UI, "设施退出场景时无法安置鼠标物品，已进入玩家恢复面板。", {
 			"return_result": prepare_result.to_dictionary(),
 		})
-		_feedback_label.text = "设施已经失效，但玩家背包没有空间接收鼠标物品。"
+
+		_disconnect_detail_target()
+		_clear_detail_view()
+		_player_view.unbind_container()
+		hide()
+
+		_player_container = null
+		_facility_ui_comp = null
+		_facility_title.text = ""
+		_feedback_label.text = ""
+
+		var recovery_result := UiStateService.recover_facility_to_player_panel()
+		assert(recovery_result.succeeded, "FacilityPanelCtrl：进入玩家面板恢复模式失败。")
 		return
 
 	var close_result := _close_after_prepare()

@@ -5,11 +5,17 @@ extends Node
 # 测试使用的真实净水器场景。
 @onready var _purifier: Node2D = $SimplePurifier
 
+# 测试设施失效恢复模式的第二个真实净水器场景。
+@onready var _recovery_purifier: Node2D = $RecoveryPurifier
+
 # 测试使用的真实玩家场景。
 @onready var _player: PlayerCtrl = $Player
 
 # 测试使用的通用设施面板。
 @onready var _panel: FacilityPanelCtrl = $FacilityPanel
+
+# 设施失效且鼠标物品无法归还时使用的玩家恢复面板。
+@onready var _player_panel: PlayerPanelCtrl = $PlayerPanel
 
 # 测试使用的公共物品 UI 会话。
 @onready var _item_ui_session: ItemUiSessionCtrl = $ItemUiSession
@@ -20,6 +26,9 @@ extends Node
 # 净水器场景中的真实输入容器。
 @onready var _input_container: ItemContainerComp = $SimplePurifier/InputContainer
 
+# 恢复模式净水器的真实输入容器。
+@onready var _recovery_input_container: ItemContainerComp = $RecoveryPurifier/InputContainer
+
 # 净水器场景中的真实输出容器。
 @onready var _output_container: ItemContainerComp = $SimplePurifier/OutputContainer
 
@@ -28,6 +37,9 @@ extends Node
 
 # 净水器场景中的主交互组件。
 @onready var _interactable: InteractableComp = $SimplePurifier/MainInteractable
+
+# 恢复模式净水器的主交互组件。
+@onready var _recovery_interactable: InteractableComp = $RecoveryPurifier/MainInteractable
 
 # 公共会话中真实保存鼠标物品的单槽容器。
 @onready var _cursor_container: ItemContainerComp = $ItemUiSession/CursorContainer
@@ -47,6 +59,8 @@ func _ready() -> void:
 	if not _test_output_put_permission():
 		return
 	if not _test_complete_cross_container_swap():
+		return
+	if not await _test_target_exit_recovery():
 		return
 	if not await _test_target_exit_cleanup():
 		return
@@ -233,6 +247,43 @@ func _test_target_exit_cleanup() -> bool:
 	if not _expect(not _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE, "设施退出后应该关闭面板并清理 UI 状态。"):
 		return false
 	return _expect(_player.process_mode == previous_process_mode, "设施退出后应该恢复玩家进程模式。")
+
+
+# 验证设施销毁且鼠标物品无法归还时切换到玩家恢复面板。
+# 形参：无。
+func _test_target_exit_recovery() -> bool:
+	if not _expect(_player_inventory.try_add_item(1000, 480), "恢复模式测试应该填满玩家背包。"):
+		return false
+	if not _expect(_recovery_input_container.try_add_item(1000, 40), "恢复模式测试应该向设施输入槽加入污水。"):
+		return false
+
+	var previous_process_mode := Node.PROCESS_MODE_ALWAYS
+	_player.process_mode = previous_process_mode
+	var opened := _recovery_interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
+	if not _expect(opened.succeeded and _panel.visible, "恢复模式测试应该打开第二个净水器面板。"):
+		return false
+	if not _expect(_item_ui_session.try_primary_click(_recovery_input_container, 0).succeeded, "恢复模式测试应该把设施物品拿到鼠标。"):
+		return false
+	if not _expect(_recovery_input_container.try_add_item(1000, 50), "恢复模式测试应该重新填满设施来源槽。"):
+		return false
+
+	_recovery_purifier.queue_free()
+	await get_tree().process_frame
+
+	if not _expect(not _panel.visible and _player_panel.visible, "设施失效且无法归还时应该隐藏设施面板并显示玩家面板。"):
+		return false
+	if not _expect(UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL and _item_ui_session.is_active(), "恢复模式应该保留物品会话并切换模态状态。"):
+		return false
+	if not _expect(_cursor_container.get_amount(1000) == 40 and _player.process_mode == Node.PROCESS_MODE_DISABLED, "恢复模式应该保留鼠标物品和玩家冻结状态。"):
+		return false
+
+	if not _expect(_player_inventory.try_remove_item(1000, 40), "恢复模式测试应该能够释放玩家背包空间。"):
+		return false
+	if not _expect(_player_panel.try_close_panel().succeeded, "释放空间后玩家恢复面板应该能够安全关闭。"):
+		return false
+	if not _expect(_cursor_container.get_total_amount() == 0 and _player.process_mode == previous_process_mode, "恢复面板关闭后应该清空鼠标并恢复玩家状态。"):
+		return false
+	return _expect(_player_inventory.try_remove_item(1000, 480), "恢复模式测试结束后应该能够清理玩家物品。")
 
 
 # 通过真实 PRIMARY 交互打开当前净水器面板。
