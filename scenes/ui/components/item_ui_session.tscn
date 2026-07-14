@@ -1,0 +1,28 @@
+[gd_scene format=3 uid="uid://dsu67lg88byv"]
+
+[ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="1_wmg8l"]
+[ext_resource type="Script" uid="uid://clrkr1y80rpb4" path="res://scripts/ui/components/item_ui_session_ctrl.gd" id="1_wv06g"]
+[ext_resource type="PackedScene" uid="uid://cvgqfbc6pgg85" path="res://scenes/ui/components/item_slot_view.tscn" id="2_wv06g"]
+
+[node name="ItemUiSession" type="Control" unique_id=1972833727]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_wv06g")
+
+[node name="CursorContainer" type="Node" parent="." unique_id=2039828841]
+unique_name_in_owner = true
+script = ExtResource("1_wmg8l")
+metadata/_custom_type_script = "uid://cpqxeiestr44v"
+
+[node name="CursorItemView" parent="." unique_id=645414466 instance=ExtResource("2_wv06g")]
+unique_name_in_owner = true
+visible = false
+z_index = 100
+layout_mode = 0
+focus_mode = 0
+mouse_filter = 2

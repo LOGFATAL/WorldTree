@@ -29,7 +29,7 @@ var _processing_comp: ProcessingComp = null
 var _selected_recipe_id: int = 0
 
 # 暴露给公共设施面板的容器绑定规则。
-var _container_bindings: Array[FacilityContainerBinding] = []
+var _container_bindings: Array[ItemContainerBinding] = []
 
 
 # 节点就绪时验证必要的容器视图。
@@ -62,14 +62,14 @@ func setup(detail_target: Node, _player_container: ItemContainerComp) -> void:
 	_output_view.bind_container(_processing_comp.output_container)
 
 	_container_bindings.clear()
-	_container_bindings.append(FacilityContainerBinding.new(
+	_container_bindings.append(ItemContainerBinding.new(
 		_input_view,
 		_processing_comp.input_container,
 		true,
 		true,
 		true
 	))
-	_container_bindings.append(FacilityContainerBinding.new(
+	_container_bindings.append(ItemContainerBinding.new(
 		_output_view,
 		_processing_comp.output_container,
 		true,
@@ -96,7 +96,7 @@ func teardown() -> void:
 
 # 返回公共面板可以操作的输入仓和输出仓规则。
 # 形参：无。
-func get_container_bindings() -> Array[FacilityContainerBinding]:
+func get_container_bindings() -> Array[ItemContainerBinding]:
 	assert(_processing_comp != null, "ProcessingView：必须先执行 setup。")
 	return _container_bindings
 

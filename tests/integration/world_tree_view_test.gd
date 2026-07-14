@@ -38,7 +38,7 @@ func _ready() -> void:
 	if not _expect(bindings.size() == 1, "WorldTreeView 应该只暴露中央淡水槽。"):
 		return
 	var binding := bindings[0]
-	if not _expect(binding.container == water and binding.allow_take and binding.allow_put and binding.quick_deposit_target, "世界树水槽应该允许存取并作为快捷投入目标。"):
+	if not _expect(binding.container == water and binding.allow_take and binding.allow_put and binding.quick_transfer_target, "世界树水槽应该允许存取并作为快捷转移目标。"):
 		return
 
 	player_items.try_add_item(1003, 1)

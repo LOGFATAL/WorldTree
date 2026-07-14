@@ -1,0 +1,19 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://tests/integration/item_ui_session_ctrl_test.gd" id="1_test"]
+[ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/components/item_container_view.tscn" id="3_view"]
+[ext_resource type="PackedScene" path="res://scenes/ui/components/item_ui_session.tscn" id="4_session"]
+
+[node name="ItemUiSessionCtrlTest" type="Node"]
+script = ExtResource("1_test")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+
+[node name="PlayerView" parent="." instance=ExtResource("3_view")]
+title_text = "玩家背包"
+
+[node name="RecoveryView" parent="." instance=ExtResource("3_view")]
+title_text = "恢复背包"
+
+[node name="ItemUiSession" parent="." instance=ExtResource("4_session")]

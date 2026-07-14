@@ -11,6 +11,9 @@ extends Node
 # 测试使用的通用设施面板。
 @onready var _panel: FacilityPanelCtrl = $FacilityPanel
 
+# 测试使用的公共物品 UI 会话。
+@onready var _item_ui_session: ItemUiSessionCtrl = $ItemUiSession
+
 # 世界树中央淡水容器。
 @onready var _water_container: ItemContainerComp = $WorldTreeRoot/WaterContainer
 
@@ -53,8 +56,8 @@ func _ready() -> void:
 
 	if not _expect(_player_items.try_add_item(1001, 10), "场景测试应该能够向玩家背包加入十份淡水。"):
 		return
-	var quick_deposit := _panel.try_left_click(_player_items, 0, true, true)
-	if not _expect(quick_deposit.succeeded, "Shift+Ctrl 应该把玩家淡水投入世界树快捷目标。"):
+	var quick_transfer := _item_ui_session.try_left_click(_player_items, 0, true, true)
+	if not _expect(quick_transfer.succeeded, "Shift+Ctrl 应该把玩家淡水投入世界树快捷目标。"):
 		return
 	if not _expect(_player_items.get_amount(1001) == 0 and _water_container.get_amount(1001) == 10, "快捷投入后淡水应该从玩家背包进入世界树水槽。"):
 		return

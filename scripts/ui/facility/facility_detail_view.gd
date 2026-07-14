@@ -20,4 +20,4 @@ signal feedback_requested(message: String)
 
 # 返回当前具体视图暴露给公共面板的容器绑定规则。
 # 形参：无。
-@abstract func get_container_bindings() -> Array[FacilityContainerBinding]
+@abstract func get_container_bindings() -> Array[ItemContainerBinding]

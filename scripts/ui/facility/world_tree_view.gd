@@ -29,7 +29,7 @@ var _ctrl: WorldTreeCtrl = null
 var _player_container: ItemContainerComp = null
 
 # 暴露给公共设施面板的水槽绑定。
-var _container_bindings: Array[FacilityContainerBinding] = []
+var _container_bindings: Array[ItemContainerBinding] = []
 
 
 # 节点就绪时验证场景中的必要控件。形参：无。
@@ -59,7 +59,7 @@ func setup(detail_target: Node, player_container: ItemContainerComp) -> void:
 	_water_view.bind_container(_ctrl.water_container)
 
 	_container_bindings.clear()
-	_container_bindings.append(FacilityContainerBinding.new(
+	_container_bindings.append(ItemContainerBinding.new(
 		_water_view,
 		_ctrl.water_container,
 		true,
@@ -82,7 +82,7 @@ func teardown() -> void:
 
 
 # 返回公共设施面板可以操作的世界树水槽绑定。形参：无。
-func get_container_bindings() -> Array[FacilityContainerBinding]:
+func get_container_bindings() -> Array[ItemContainerBinding]:
 	assert(_ctrl != null, "WorldTreeView：必须先执行 setup。")
 	return _container_bindings
 

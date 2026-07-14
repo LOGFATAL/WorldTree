@@ -11,6 +11,9 @@ extends Node
 # 测试使用的通用设施面板。
 @onready var _panel: FacilityPanelCtrl = $FacilityPanel
 
+# 测试使用的公共物品 UI 会话。
+@onready var _item_ui_session: ItemUiSessionCtrl = $ItemUiSession
+
 # 玩家场景中的真实背包容器。
 @onready var _player_inventory: ItemContainerComp = $Player/Inventory
 
@@ -26,8 +29,8 @@ extends Node
 # 净水器场景中的主交互组件。
 @onready var _interactable: InteractableComp = $SimplePurifier/MainInteractable
 
-# 面板中真实保存鼠标物品的单槽容器。
-@onready var _cursor_container: ItemContainerComp = $FacilityPanel/CursorContainer
+# 公共会话中真实保存鼠标物品的单槽容器。
+@onready var _cursor_container: ItemContainerComp = $ItemUiSession/CursorContainer
 
 
 # 依次执行通用设施面板的全部验收场景。
@@ -92,23 +95,23 @@ func _test_cursor_return_and_shortcuts() -> bool:
 	if not _expect(_open_panel(), "鼠标与快捷转移测试应该能够打开面板。"):
 		return false
 
-	var picked := _panel.try_left_click(_player_inventory, 0, false, false)
+	var picked := _item_ui_session.try_left_click(_player_inventory, 0, false, false)
 	if not _expect(picked.succeeded, "普通左键应该把整组物品真实拿到鼠标。"):
 		return false
 	if not _expect(_player_inventory.get_stack(0) == null and _cursor_container.get_amount(1000) == 40, "拿取后来源槽应为空且鼠标持有 40 份污水。"):
 		return false
-	if not _expect(_panel.try_return_cursor_item().succeeded, "右键语义应该能够归还鼠标物品。"):
+	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "右键语义应该能够归还鼠标物品。"):
 		return false
 
 	if not _expect(_player_inventory.try_add_item(1000, 40), "玩家背包应该能够加入第二组污水。"):
 		return false
-	var batch_transfer := _panel.try_left_click(_player_inventory, 0, true, true)
+	var batch_transfer := _item_ui_session.try_left_click(_player_inventory, 0, true, true)
 	if not _expect(batch_transfer.succeeded, "Shift+Ctrl 应该尝试投入全部同类物品。"):
 		return false
 	if not _expect(_input_container.get_amount(1000) == 50 and _player_inventory.get_amount(1000) == 30, "输入仓装满 50 后玩家应保留 30 份污水。"):
 		return false
 
-	var quick_return := _panel.try_left_click(_input_container, 0, true, false)
+	var quick_return := _item_ui_session.try_left_click(_input_container, 0, true, false)
 	if not _expect(quick_return.succeeded, "Ctrl 点击设施输入仓应该把当前物品堆转回背包。"):
 		return false
 	if not _expect(_input_container.get_amount(1000) == 0 and _player_inventory.get_amount(1000) == 80, "快捷取回后玩家应持有全部 80 份污水。"):
@@ -154,15 +157,15 @@ func _test_output_put_permission() -> bool:
 		return false
 	if not _expect(_open_panel(), "输出权限测试应该能够打开面板。"):
 		return false
-	if not _expect(_panel.try_primary_click(_player_inventory, 0).succeeded, "输出权限测试应该先拿起玩家物品。"):
+	if not _expect(_item_ui_session.try_primary_click(_player_inventory, 0).succeeded, "输出权限测试应该先拿起玩家物品。"):
 		return false
 
-	var denied := _panel.try_primary_click(_output_container, 0)
+	var denied := _item_ui_session.try_primary_click(_output_container, 0)
 	if not _expect(not denied.succeeded, "output 容器应该拒绝手动放入物品。"):
 		return false
 	if not _expect(_cursor_container.get_amount(1000) == 40, "放入被拒绝后鼠标物品必须保持不变。"):
 		return false
-	if not _expect(_panel.try_return_cursor_item().succeeded, "权限拒绝后应该能够归还鼠标物品。"):
+	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "权限拒绝后应该能够归还鼠标物品。"):
 		return false
 	if not _expect(_panel.try_close_panel().succeeded, "输出权限测试结束后应该能够关闭面板。"):
 		return false
@@ -178,25 +181,25 @@ func _test_complete_cross_container_swap() -> bool:
 
 	if not _expect(_player_inventory.try_add_item(1000, 40) and _input_container.try_add_item(1003, 999), "超量交换测试物品初始化失败。"):
 		return false
-	if not _expect(_panel.try_primary_click(_player_inventory, 0).succeeded, "超量交换测试应该先拿起玩家污水。"):
+	if not _expect(_item_ui_session.try_primary_click(_player_inventory, 0).succeeded, "超量交换测试应该先拿起玩家污水。"):
 		return false
 
-	var rejected := _panel.try_primary_click(_input_container, 0)
+	var rejected := _item_ui_session.try_primary_click(_input_container, 0)
 	if not _expect(not rejected.succeeded, "目标槽的 999 个物品无法完整进入玩家来源槽，交换必须被拒绝。"):
 		return false
 	if not _expect(_cursor_container.get_amount(1000) == 40 and _input_container.get_amount(1003) == 999, "交换失败后鼠标和目标槽必须保持不变。"):
 		return false
-	if not _expect(_panel.try_return_cursor_item().succeeded, "交换失败后应该能够归还鼠标物品。"):
+	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "交换失败后应该能够归还鼠标物品。"):
 		return false
 
 	if not _expect(_player_inventory.try_remove_item(1000, 40) and _input_container.try_remove_item(1003, 999), "超量交换测试清理失败。"):
 		return false
 	if not _expect(_player_inventory.try_add_item(1000, 40) and _input_container.try_add_item(1003, 40), "完整交换测试物品初始化失败。"):
 		return false
-	if not _expect(_panel.try_primary_click(_player_inventory, 0).succeeded, "完整交换测试应该先拿起玩家污水。"):
+	if not _expect(_item_ui_session.try_primary_click(_player_inventory, 0).succeeded, "完整交换测试应该先拿起玩家污水。"):
 		return false
 
-	var swapped := _panel.try_primary_click(_input_container, 0)
+	var swapped := _item_ui_session.try_primary_click(_input_container, 0)
 	if not _expect(swapped.succeeded, "双方都能完整容纳时应该允许跨容器交换。"):
 		return false
 	if not _expect(_cursor_container.get_total_amount() == 0, "完整交换后鼠标容器应该清空。"):
@@ -219,7 +222,7 @@ func _test_target_exit_cleanup() -> bool:
 	_player.process_mode = previous_process_mode
 	if not _expect(_open_panel(), "目标退出测试应该能够打开面板。"):
 		return false
-	if not _expect(_panel.try_primary_click(_player_inventory, 0).succeeded, "设施退出前应该能够把玩家物品拿到鼠标。"):
+	if not _expect(_item_ui_session.try_primary_click(_player_inventory, 0).succeeded, "设施退出前应该能够把玩家物品拿到鼠标。"):
 		return false
 
 	_purifier.queue_free()
