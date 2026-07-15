@@ -18,9 +18,7 @@ signal slot_clicked(
 
 
 # 用于动态创建格子视图的场景。
-const ITEM_SLOT_VIEW_SCENE: PackedScene = preload(
-	"res://scenes/ui/components/item_slot_view.tscn"
-)
+const ITEM_SLOT_VIEW_SCENE: PackedScene = preload("res://scenes/ui/components/item_slot_view.tscn")
 
 
 # Inspector 中配置的容器标题。
@@ -140,11 +138,7 @@ func _refresh_count() -> void:
 # slot_id：发生变化的稳定格子 ID。
 # _previous_stack：变化前的数据，本视图不需要使用。
 # current_stack：变化后的最新数据。
-func _on_slot_changed(
-	slot_id: int,
-	_previous_stack: ItemStack,
-	current_stack: ItemStack
-) -> void:
+func _on_slot_changed(slot_id: int, _previous_stack: ItemStack, current_stack: ItemStack) -> void:
 	assert(slot_id >= 0 and slot_id < _slot_views.size(), "ItemContainerView：收到无效 slot_id。")
 	_slot_views[slot_id].refresh(current_stack)
 	_refresh_count()
@@ -162,19 +156,8 @@ func _on_slot_count_changed(_previous_count: int, _current_count: int) -> void:
 # button_index：触发输入的鼠标按键。
 # ctrl_pressed：触发时是否按住 Ctrl。
 # shift_pressed：触发时是否按住 Shift。
-func _on_slot_view_clicked(
-	slot_id: int,
-	button_index: int,
-	ctrl_pressed: bool,
-	shift_pressed: bool
-) -> void:
+func _on_slot_view_clicked(slot_id: int, button_index: int, ctrl_pressed: bool, shift_pressed: bool) -> void:
 	assert(slot_id >= 0 and slot_id < _slot_views.size(), "ItemContainerView：点击了无效槽位。")
 	assert(is_instance_valid(_container), "ItemContainerView：槽位输入缺少有效容器。")
 
-	slot_clicked.emit(
-		_container,
-		slot_id,
-		button_index,
-		ctrl_pressed,
-		shift_pressed
-	)
+	slot_clicked.emit(_container, slot_id, button_index, ctrl_pressed, shift_pressed)

@@ -1,0 +1,43 @@
+[gd_scene format=3 uid="uid://wqyxcvijf6xc"]
+
+[ext_resource type="Script" uid="uid://c04p44pnasnwv" path="res://scripts/world/regions/region_ctrl.gd" id="1_4rpnr"]
+[ext_resource type="PackedScene" uid="uid://cb2h61yl0f7y6" path="res://scenes/world/world_tree_middle/world_tree_middle_map_layers.tscn" id="2_da8ni"]
+[ext_resource type="PackedScene" uid="uid://d8l6yqj2pk1a" path="res://scenes/interactables/travel_passage.tscn" id="3_travel_passage"]
+
+[node name="WorldTreeMiddle" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points")]
+script = ExtResource("1_4rpnr")
+region_id = &"world_tree_middle"
+map_layers = NodePath("MapLayers")
+actors = NodePath("Actors")
+spawn_points = NodePath("SpawnPoints")
+
+[node name="MapLayers" parent="." unique_id=456770353 instance=ExtResource("2_da8ni")]
+
+[node name="SetPieces" type="Node2D" parent="." unique_id=731751347]
+y_sort_enabled = true
+
+[node name="Interactables" type="Node2D" parent="." unique_id=409801269]
+y_sort_enabled = true
+
+[node name="RootSurfaceReturn" parent="Interactables" instance=ExtResource("3_travel_passage")]
+position = Vector2(512, 496)
+
+[node name="FacilityComp" parent="Interactables/RootSurfaceReturn" index="1"]
+instance_id = &"facility_2000_0002"
+
+[node name="TravelComp" parent="Interactables/RootSurfaceReturn" index="2"]
+destination_region = &"root_surface"
+destination_spawn = &"from_world_tree_middle"
+
+[node name="Actors" type="Node2D" parent="." unique_id=541885314]
+y_sort_enabled = true
+
+[node name="SpawnPoints" type="Node2D" parent="." unique_id=2042280935]
+
+[node name="FromRootSurface" type="Marker2D" parent="SpawnPoints" unique_id=1266671995]
+position = Vector2(512, 400)
+rotation = -1.5707964
+
+[node name="Debug" type="Node2D" parent="." unique_id=982786619]
+
+[editable path="Interactables/RootSurfaceReturn"]

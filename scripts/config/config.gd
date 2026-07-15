@@ -62,7 +62,7 @@ enum FacilityType
     ## 世界对象
     WORLD_OBJECT = 2,
     ## 交互点
-    INTERACTION_POINT = 3,
+    TRAVEL_POINT = 3,
 }
 
 
@@ -87,6 +87,7 @@ enum InteractCmd
     NONE = 0,
     PRIMARY = 1,
     SECONDARY = 2,
+    AUTO = 3,
 }
 
 

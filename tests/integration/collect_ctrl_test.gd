@@ -21,7 +21,13 @@ func _ready() -> void:
 		return
 	if not _test_target_invalidation():
 		return
+	if not _test_disabled_target_cancellation():
+		return
+	if not _test_destroyed_target_cancellation():
+		return
 	if not _test_completion_capacity_change():
+		return
+	if not await _test_nearer_target_does_not_replace_lock():
 		return
 	if not await _test_held_continuous_collection():
 		return
@@ -34,17 +40,18 @@ func _ready() -> void:
 # 形参：无。
 func _test_repeated_request_blocked() -> bool:
 	var fixture := _create_fixture()
-	var interactor := fixture["interactor"] as Area2D
+	var interactor := fixture["interactor"] as PlayerInteractor
 	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var duration: float = fixture["duration"]
 
-	if not _expect(interactor.call(&"try_interact"), "第一次世界交互应该启动采集。"):
+	if not _expect(interactor.try_interact(), "第一次世界交互应该启动采集。"):
 		return false
 	if not _expect(collect_ctrl.is_collecting(), "第一次交互后应该处于采集中。"):
 		return false
-	if not _expect(not interactor.call(&"try_interact"), "采集中再次交互应该被静默阻断。"):
+	if not _expect(not interactor.try_interact(), "采集中再次交互应该被静默阻断。"):
 		return false
 
-	collect_ctrl._physics_process(1.0)
+	collect_ctrl._physics_process(duration)
 	_dispose_fixture(fixture)
 	return true
 
@@ -56,11 +63,15 @@ func _test_movement_cancellation() -> bool:
 	var player := fixture["player"] as PlayerCtrl
 	var container := fixture["container"] as ItemContainerComp
 	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
+	var output_item_id: int = fixture["output_item_id"]
 
 	if not _expect(_start_collection(fixture).succeeded, "移动取消测试应该成功开始采集。"):
 		return false
 	player.movement_started.emit()
-	if not _expect(not collect_ctrl.is_collecting() and container.get_amount(1000) == 0, "移动取消后必须回到空闲且不产出。"):
+	if not _expect(not collect_ctrl.is_collecting() and container.get_amount(output_item_id) == 0, "移动取消后必须回到空闲且不产出。"):
+		return false
+	if not _expect(not progress_view.visible, "移动取消后采集进度条应该隐藏。"):
 		return false
 	if not _expect(FeedbackService.get_latest_message() == "采集已取消。", "移动取消应该显示明确反馈。"):
 		return false
@@ -75,12 +86,15 @@ func _test_modal_cancellation() -> bool:
 	var fixture := _create_fixture()
 	var player := fixture["player"] as PlayerCtrl
 	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
 
 	if not _expect(_start_collection(fixture).succeeded, "模态取消测试应该成功开始采集。"):
 		return false
 	if not _expect(UiStateService.open_player_panel(player).succeeded, "测试应该能够打开玩家面板状态。"):
 		return false
 	if not _expect(not collect_ctrl.is_collecting(), "模态界面打开后采集应该立即取消。"):
+		return false
+	if not _expect(not progress_view.visible, "模态界面取消采集后进度条应该隐藏。"):
 		return false
 	if not _expect(UiStateService.commit_close(UiStateService.ModalUi.PLAYER_PANEL).succeeded, "测试结束后应该关闭玩家面板状态。"):
 		return false
@@ -94,16 +108,60 @@ func _test_modal_cancellation() -> bool:
 func _test_target_invalidation() -> bool:
 	var fixture := _create_fixture()
 	var interactable := fixture["interactable"] as Area2D
-	var interactor := fixture["interactor"] as Area2D
+	var interactor := fixture["interactor"] as PlayerInteractor
 	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var player := fixture["player"] as PlayerCtrl
+	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
 
 	if not _expect(_start_collection(fixture).succeeded, "目标失效测试应该成功开始采集。"):
 		return false
-	interactor.call(&"_on_area_exited", interactable)
+	interactor._on_area_exited(interactable)
 	collect_ctrl._physics_process(0.1)
 	if not _expect(not collect_ctrl.is_collecting(), "锁定目标离开范围后采集应该取消。"):
 		return false
+	if not _expect(not progress_view.visible, "目标离开范围后采集进度条应该隐藏。"):
+		return false
 	if not _expect(FeedbackService.get_latest_message() == "采集目标已失效。", "目标失效应该显示明确反馈。"):
+		return false
+
+	_dispose_fixture(fixture)
+	return true
+
+
+# 验证锁定目标被禁用后取消当前轮。
+# 形参：无。
+func _test_disabled_target_cancellation() -> bool:
+	var fixture := _create_fixture()
+	var interactable := fixture["interactable"] as InteractableComp
+	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+
+	if not _expect(_start_collection(fixture).succeeded, "目标禁用测试应该成功开始采集。"):
+		return false
+	interactable.enabled = false
+	collect_ctrl._physics_process(0.1)
+	if not _expect(not collect_ctrl.is_collecting(), "锁定目标被禁用后采集应该取消。"):
+		return false
+	if not _expect(FeedbackService.get_latest_message() == "采集目标已失效。", "目标禁用应该显示目标失效反馈。"):
+		return false
+
+	_dispose_fixture(fixture)
+	return true
+
+
+# 验证锁定目标被销毁后取消当前轮。
+# 形参：无。
+func _test_destroyed_target_cancellation() -> bool:
+	var fixture := _create_fixture()
+	var interactable := fixture["interactable"] as InteractableComp
+	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+
+	if not _expect(_start_collection(fixture).succeeded, "目标销毁测试应该成功开始采集。"):
+		return false
+	interactable.free()
+	collect_ctrl._physics_process(0.1)
+	if not _expect(not collect_ctrl.is_collecting(), "锁定目标被销毁后采集应该取消。"):
+		return false
+	if not _expect(FeedbackService.get_latest_message() == "采集目标已失效。", "目标销毁应该显示目标失效反馈。"):
 		return false
 
 	_dispose_fixture(fixture)
@@ -116,17 +174,64 @@ func _test_completion_capacity_change() -> bool:
 	var fixture := _create_fixture()
 	var container := fixture["container"] as ItemContainerComp
 	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var output_item_id: int = fixture["output_item_id"]
+	var duration: float = fixture["duration"]
 
 	if not _expect(_start_collection(fixture).succeeded, "容量变化测试应该成功开始采集。"):
 		return false
 	if not _expect(container.try_add_item(1003, 1), "计时期间应该能够由其他系统占用唯一格子。"):
 		return false
-	collect_ctrl._physics_process(1.0)
-	if not _expect(container.get_amount(1000) == 0 and container.get_amount(1003) == 1, "完成提交失败时不能产生部分采集产物。"):
+	collect_ctrl._physics_process(duration)
+	if not _expect(container.get_amount(output_item_id) == 0 and container.get_amount(1003) == 1, "完成提交失败时不能产生部分采集产物。"):
 		return false
 	if not _expect(not collect_ctrl.is_collecting(), "完成提交失败后应该回到空闲状态。"):
 		return false
 
+	_dispose_fixture(fixture)
+	return true
+
+
+# 验证更近目标出现后，连续下一轮仍然使用最初锁定目标。
+# 形参：无。
+func _test_nearer_target_does_not_replace_lock() -> bool:
+	var fixture := _create_fixture(2)
+	var player := fixture["player"] as PlayerCtrl
+	var original_pool := fixture["pool"] as Node2D
+	var original_target := fixture["interactable"] as Area2D
+	var interactor := fixture["interactor"] as PlayerInteractor
+	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var duration: float = fixture["duration"]
+	var started_targets: Array[Area2D] = []
+	collect_ctrl.collection_started.connect(func(ctx: InteractionCtx, _duration: float) -> void:
+		started_targets.append(ctx.target as Area2D)
+	)
+
+	original_pool.global_position = Vector2(20.0, 0.0)
+	if not _expect(_start_collection(fixture).succeeded, "目标锁定测试应该成功开始第一轮。"):
+		return false
+
+	var nearer_pool := POLLUTED_POOL_SCENE.instantiate() as Node2D
+	nearer_pool.global_position = player.global_position
+	add_child(nearer_pool)
+	var nearer_target := nearer_pool.get_node("MainInteractable") as Area2D
+	interactor._on_area_entered(nearer_target)
+	if not _expect(interactor.get_active_interactable() == nearer_target, "新增目标应该成为当前更近交互目标。"):
+		return false
+
+	Input.action_press(&"interact")
+	collect_ctrl._physics_process(duration)
+	await get_tree().process_frame
+	if not _expect(started_targets.size() == 2, "按住 E 时应该开始连续第二轮。"):
+		return false
+	if not _expect(
+		started_targets[0] == original_target and started_targets[1] == original_target,
+		"连续下一轮必须继续使用最初锁定目标。"
+	):
+		return false
+
+	Input.action_release(&"interact")
+	collect_ctrl._physics_process(duration)
+	nearer_pool.free()
 	_dispose_fixture(fixture)
 	return true
 
@@ -137,21 +242,24 @@ func _test_held_continuous_collection() -> bool:
 	var fixture := _create_fixture(2)
 	var container := fixture["container"] as ItemContainerComp
 	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var output_item_id: int = fixture["output_item_id"]
+	var output_amount: int = fixture["output_amount"]
+	var duration: float = fixture["duration"]
 
 	Input.action_press(&"interact")
 	if not _expect(_start_collection(fixture).succeeded, "连续采集测试应该成功开始第一轮。"):
 		return false
-	collect_ctrl._physics_process(1.0)
+	collect_ctrl._physics_process(duration)
 	await get_tree().process_frame
 
-	if not _expect(container.get_amount(1000) == 10, "第一轮完成后应该获得 10 份污水。"):
+	if not _expect(container.get_amount(output_item_id) == output_amount, "第一轮完成后应该获得配置数量的采集产物。"):
 		return false
 	if not _expect(collect_ctrl.is_collecting(), "E 仍按住时应该自动开始第二轮。"):
 		return false
 
 	Input.action_release(&"interact")
-	collect_ctrl._physics_process(1.0)
-	if not _expect(container.get_amount(1000) == 20, "第二轮完成后累计数量应该为 20。"):
+	collect_ctrl._physics_process(duration)
+	if not _expect(container.get_amount(output_item_id) == output_amount * 2, "第二轮完成后应该累计两轮配置产物。"):
 		return false
 	if not _expect(not collect_ctrl.is_collecting(), "E 已松开时第二轮完成后不应继续采集。"):
 		return false
@@ -176,8 +284,17 @@ func _create_fixture(slot_count: int = 1) -> Dictionary:
 	add_child(polluted_pool)
 
 	var interactable := polluted_pool.get_node("MainInteractable") as Area2D
-	var interactor := player.get_node("InteractionDetector") as Area2D
-	interactor.call(&"_on_area_entered", interactable)
+	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
+	var typed_interactable := interactable as InteractableComp
+	var collection_info := ConfigDb.facility.get_collection_info(
+		typed_interactable.facility_comp.facility_id,
+		typed_interactable.facility_comp.level
+	)
+	assert(collection_info != null, "CollectCtrlTest：污水池缺少采集配置。")
+	assert(collection_info.outputs.size() == 1, "CollectCtrlTest：当前测试要求污水池恰好配置一种产物。")
+	assert(collection_info.time_cost > 0.0, "CollectCtrlTest：采集时间必须大于 0。")
+	assert(collection_info.outputs[0].amount > 0, "CollectCtrlTest：采集产物数量必须大于 0。")
+	interactor._on_area_entered(interactable)
 
 	return {
 		"player": player,
@@ -187,6 +304,9 @@ func _create_fixture(slot_count: int = 1) -> Dictionary:
 		"interactor": interactor,
 		"collect_ctrl": player.get_node("CollectCtrl") as CollectCtrl,
 		"input_ctrl": input_ctrl,
+		"output_item_id": collection_info.outputs[0].id,
+		"output_amount": collection_info.outputs[0].amount,
+		"duration": collection_info.time_cost,
 	}
 
 

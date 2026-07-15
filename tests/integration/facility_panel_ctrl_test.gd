@@ -8,6 +8,9 @@ extends Node
 # 测试设施失效恢复模式的第二个真实净水器场景。
 @onready var _recovery_purifier: Node2D = $RecoveryPurifier
 
+# 测试设施来源物品安全归还的第三个真实净水器场景。
+@onready var _return_purifier: Node2D = $ReturnPurifier
+
 # 测试使用的真实玩家场景。
 @onready var _player: PlayerCtrl = $Player
 
@@ -29,6 +32,9 @@ extends Node
 # 恢复模式净水器的真实输入容器。
 @onready var _recovery_input_container: ItemContainerComp = $RecoveryPurifier/InputContainer
 
+# 安全归还净水器的真实输入容器。
+@onready var _return_input_container: ItemContainerComp = $ReturnPurifier/InputContainer
+
 # 净水器场景中的真实输出容器。
 @onready var _output_container: ItemContainerComp = $SimplePurifier/OutputContainer
 
@@ -40,6 +46,9 @@ extends Node
 
 # 恢复模式净水器的主交互组件。
 @onready var _recovery_interactable: InteractableComp = $RecoveryPurifier/MainInteractable
+
+# 安全归还净水器的主交互组件。
+@onready var _return_interactable: InteractableComp = $ReturnPurifier/MainInteractable
 
 # 公共会话中真实保存鼠标物品的单槽容器。
 @onready var _cursor_container: ItemContainerComp = $ItemUiSession/CursorContainer
@@ -58,7 +67,11 @@ func _ready() -> void:
 		return
 	if not _test_output_put_permission():
 		return
+	if not _test_container_role_directions():
+		return
 	if not _test_complete_cross_container_swap():
+		return
+	if not await _test_facility_origin_target_exit_cleanup():
 		return
 	if not await _test_target_exit_recovery():
 		return
@@ -76,7 +89,10 @@ func _test_open_dynamic_detail_and_close() -> bool:
 	var opened := _interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
 	if not _expect(opened.succeeded, "净水器 PRIMARY 交互应该打开通用设施面板。"):
 		return false
-	if not _expect(_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.FACILITY, "打开请求后面板和 UI 状态服务都应该处于设施状态。"):
+	if not _expect(
+		_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.FACILITY,
+		"打开请求后面板和 UI 状态服务都应该处于设施状态。"
+	):
 		return false
 	if not _expect(_player.process_mode == Node.PROCESS_MODE_DISABLED, "面板打开期间应该禁用玩家处理。"):
 		return false
@@ -112,7 +128,10 @@ func _test_cursor_return_and_shortcuts() -> bool:
 	var picked := _item_ui_session.try_left_click(_player_inventory, 0, false, false)
 	if not _expect(picked.succeeded, "普通左键应该把整组物品真实拿到鼠标。"):
 		return false
-	if not _expect(_player_inventory.get_stack(0) == null and _cursor_container.get_amount(1000) == 40, "拿取后来源槽应为空且鼠标持有 40 份污水。"):
+	if not _expect(
+		_player_inventory.get_stack(0) == null and _cursor_container.get_amount(1000) == 40,
+		"拿取后来源槽应为空且鼠标持有 40 份污水。"
+	):
 		return false
 	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "右键语义应该能够归还鼠标物品。"):
 		return false
@@ -122,13 +141,19 @@ func _test_cursor_return_and_shortcuts() -> bool:
 	var batch_transfer := _item_ui_session.try_left_click(_player_inventory, 0, true, true)
 	if not _expect(batch_transfer.succeeded, "Shift+Ctrl 应该尝试投入全部同类物品。"):
 		return false
-	if not _expect(_input_container.get_amount(1000) == 50 and _player_inventory.get_amount(1000) == 30, "输入仓装满 50 后玩家应保留 30 份污水。"):
+	if not _expect(
+		_input_container.get_amount(1000) == 50 and _player_inventory.get_amount(1000) == 30,
+		"输入仓装满 50 后玩家应保留 30 份污水。"
+	):
 		return false
 
 	var quick_return := _item_ui_session.try_left_click(_input_container, 0, true, false)
 	if not _expect(quick_return.succeeded, "Ctrl 点击设施输入仓应该把当前物品堆转回背包。"):
 		return false
-	if not _expect(_input_container.get_amount(1000) == 0 and _player_inventory.get_amount(1000) == 80, "快捷取回后玩家应持有全部 80 份污水。"):
+	if not _expect(
+		_input_container.get_amount(1000) == 0 and _player_inventory.get_amount(1000) == 80,
+		"快捷取回后玩家应持有全部 80 份污水。"
+	):
 		return false
 
 	if not _expect(_panel.try_close_panel().succeeded, "鼠标为空时应该能够安全关闭面板。"):
@@ -136,10 +161,10 @@ func _test_cursor_return_and_shortcuts() -> bool:
 	return _expect(_player_inventory.try_remove_item(1000, 80), "快捷转移测试结束后应该能够清理污水。")
 
 
-# 验证 ProcessingView 的配方控件能够启动并完成真实加工。
+# 验证 ProcessingView 在关闭重开后恢复运行状态，并能请求延迟停止。
 # 形参：无。
 func _test_processing_view_start() -> bool:
-	if not _expect(_input_container.try_add_item(1000, 1), "加工视图测试应该能够加入一份污水。"):
+	if not _expect(_input_container.try_add_item(1000, 2), "加工视图测试应该能够加入两份污水。"):
 		return false
 	if not _expect(_open_panel(), "加工视图测试应该能够打开面板。"):
 		return false
@@ -149,17 +174,52 @@ func _test_processing_view_start() -> bool:
 	if not _expect(processing_view != null, "加工视图测试应该取得 ProcessingView。"):
 		return false
 
-	var start_button := processing_view.get_node("StorageRow/ActionCenter/ActionVBox/StartButton") as Button
-	start_button.pressed.emit()
+	var process_button := processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
+	process_button.pressed.emit()
 	if not _expect(_processing_comp.state == ProcessingComp.State.RUNNING, "点击开始加工后 ProcessingComp 应进入运行状态。"):
 		return false
-	if not _expect(_input_container.get_amount(1000) == 0, "开始加工后应该立即扣除一份污水。"):
+	if not _expect(_input_container.get_amount(1000) == 1, "开始加工后应该只扣除当前轮的一份污水。"):
+		return false
+	if not _expect(process_button.text == "停止加工", "连续加工启动后按钮应该切换为停止加工。"):
 		return false
 
-	_processing_comp._process(5.0)
-	if not _expect(_processing_comp.state == ProcessingComp.State.IDLE and _output_container.get_amount(1001) == 1, "加工完成后应该回到空闲并产出一份净水。"):
+	if not _expect(_panel.try_close_panel().succeeded, "关闭设施面板不应该停止加工。"):
+		return false
+	if not _expect(_processing_comp.state == ProcessingComp.State.RUNNING, "面板关闭后 ProcessingComp 应继续运行。"):
+		return false
+	if not _expect(_open_panel(), "加工运行期间应该能够重新打开设施面板。"):
+		return false
+
+	detail_host = _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
+	processing_view = detail_host.get_child(0) as ProcessingView
+	process_button = processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
+	if not _expect(process_button.text == "停止加工", "重新打开面板后应该恢复连续加工按钮状态。"):
+		return false
+
+	process_button.pressed.emit()
+	if not _expect(_processing_comp.is_stopping() and process_button.text == "停止中", "停止请求应该等待当前轮完成。"):
+		return false
+	if not _expect(_panel.try_close_panel().succeeded, "等待停止期间应该允许关闭面板。"):
+		return false
+
+	_processing_comp._process(_processing_comp.active_duration)
+	if not _expect(_processing_comp.state == ProcessingComp.State.IDLE, "当前轮完成后应该正式停止加工。"):
+		return false
+	if not _expect(_processing_comp.last_stop_reason == ProcessingComp.StopReason.MANUAL, "延迟停止应该记录手动停机原因。"):
+		return false
+	if not _expect(_input_container.get_amount(1000) == 1 and _output_container.get_amount(1001) == 1, "延迟停止不能提前扣除下一轮原料。"):
+		return false
+
+	if not _expect(_open_panel(), "加工停止后应该能够再次打开设施面板。"):
+		return false
+	detail_host = _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
+	processing_view = detail_host.get_child(0) as ProcessingView
+	process_button = processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
+	if not _expect(process_button.text == "开始加工", "重新打开面板后应该恢复已停止状态。"):
 		return false
 	if not _expect(_panel.try_close_panel().succeeded, "加工视图测试结束后应该能够关闭面板。"):
+		return false
+	if not _expect(_input_container.try_remove_item(1000, 1), "加工视图测试应该能够清理剩余污水。"):
 		return false
 	return _expect(_output_container.try_remove_item(1001, 1), "加工视图测试应该能够清理产出净水。")
 
@@ -186,6 +246,50 @@ func _test_output_put_permission() -> bool:
 	return _expect(_player_inventory.try_remove_item(1000, 40), "输出权限测试应该能够清理污水。")
 
 
+# 验证 output 可以取出后放入 input，而 input 物品不能手动放入 output。
+# 形参：无。
+func _test_container_role_directions() -> bool:
+	_input_container.setup_configured_slots(_make_role_test_slot_infos())
+	if not _expect(_output_container.try_add_item(1001, 1), "容器方向测试应该能够向 output 加入净水。"):
+		return false
+	if not _expect(_open_panel(), "容器方向测试应该能够打开面板。"):
+		return false
+
+	if not _expect(_item_ui_session.try_primary_click(_output_container, 0).succeeded, "output 应该允许拿取物品。"):
+		return false
+	if not _expect(_item_ui_session.try_primary_click(_input_container, 0).succeeded, "从 output 取出的物品应该允许放入兼容的 input。"):
+		return false
+	if not _expect(
+		_output_container.get_total_amount() == 0 and _input_container.get_amount(1001) == 1,
+		"output -> input 后物品应该完整转移。"
+	):
+		return false
+
+	if not _expect(_item_ui_session.try_primary_click(_input_container, 0).succeeded, "input 应该允许拿取物品。"):
+		return false
+	var denied := _item_ui_session.try_primary_click(_output_container, 0)
+	if not _expect(not denied.succeeded, "input -> output 应该被 output 的禁止放入规则拒绝。"):
+		return false
+	if not _expect(
+		_cursor_container.get_amount(1001) == 1 and _output_container.get_total_amount() == 0,
+		"input -> output 被拒绝后鼠标和 output 必须保持不变。"
+	):
+		return false
+	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "方向测试结束前应该能够归还鼠标物品。"):
+		return false
+	if not _expect(_panel.try_close_panel().succeeded, "容器方向测试结束后应该能够关闭面板。"):
+		return false
+	if not _expect(_input_container.try_remove_item(1001, 1), "容器方向测试应该能够清理净水。"):
+		return false
+
+	_input_container.setup_configured_slots(ConfigDb.facility.get_storage_slots(
+		_processing_comp.facility_comp.facility_id,
+		_processing_comp.facility_comp.level,
+		&"input"
+	))
+	return true
+
+
 # 验证跨容器交换只有在双方权限和容量都允许时才会执行。
 # 形参：无。
 func _test_complete_cross_container_swap() -> bool:
@@ -193,7 +297,10 @@ func _test_complete_cross_container_swap() -> bool:
 	if not _expect(_open_panel(), "跨容器交换测试应该能够打开面板。"):
 		return false
 
-	if not _expect(_player_inventory.try_add_item(1000, 40) and _input_container.try_add_item(1003, 999), "超量交换测试物品初始化失败。"):
+	if not _expect(
+		_player_inventory.try_add_item(1000, 40) and _input_container.try_add_item(1003, 999),
+		"超量交换测试物品初始化失败。"
+	):
 		return false
 	if not _expect(_item_ui_session.try_primary_click(_player_inventory, 0).succeeded, "超量交换测试应该先拿起玩家污水。"):
 		return false
@@ -201,12 +308,18 @@ func _test_complete_cross_container_swap() -> bool:
 	var rejected := _item_ui_session.try_primary_click(_input_container, 0)
 	if not _expect(not rejected.succeeded, "目标槽的 999 个物品无法完整进入玩家来源槽，交换必须被拒绝。"):
 		return false
-	if not _expect(_cursor_container.get_amount(1000) == 40 and _input_container.get_amount(1003) == 999, "交换失败后鼠标和目标槽必须保持不变。"):
+	if not _expect(
+		_cursor_container.get_amount(1000) == 40 and _input_container.get_amount(1003) == 999,
+		"交换失败后鼠标和目标槽必须保持不变。"
+	):
 		return false
 	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "交换失败后应该能够归还鼠标物品。"):
 		return false
 
-	if not _expect(_player_inventory.try_remove_item(1000, 40) and _input_container.try_remove_item(1003, 999), "超量交换测试清理失败。"):
+	if not _expect(
+		_player_inventory.try_remove_item(1000, 40) and _input_container.try_remove_item(1003, 999),
+		"超量交换测试清理失败。"
+	):
 		return false
 	if not _expect(_player_inventory.try_add_item(1000, 40) and _input_container.try_add_item(1003, 40), "完整交换测试物品初始化失败。"):
 		return false
@@ -218,12 +331,50 @@ func _test_complete_cross_container_swap() -> bool:
 		return false
 	if not _expect(_cursor_container.get_total_amount() == 0, "完整交换后鼠标容器应该清空。"):
 		return false
-	if not _expect(_player_inventory.get_amount(1003) == 40 and _input_container.get_amount(1000) == 40, "交换后双方应该持有对方原物品。"):
+	if not _expect(
+		_player_inventory.get_amount(1003) == 40 and _input_container.get_amount(1000) == 40,
+		"交换后双方应该持有对方原物品。"
+	):
 		return false
 
-	if not _expect(_player_inventory.try_remove_item(1003, 40) and _input_container.try_remove_item(1000, 40), "完整交换测试清理失败。"):
+	if not _expect(
+		_player_inventory.try_remove_item(1003, 40) and _input_container.try_remove_item(1000, 40),
+		"完整交换测试清理失败。"
+	):
 		return false
 	return _expect(_panel.try_close_panel().succeeded, "完整交换测试结束后应该能够关闭面板。")
+
+
+# 验证鼠标物品来自设施时，设施销毁会把物品转入玩家背包并正常关闭面板。
+# 形参：无。
+func _test_facility_origin_target_exit_cleanup() -> bool:
+	if not _expect(_return_input_container.try_add_item(1000, 40), "设施来源退出测试应该向设施输入槽加入污水。"):
+		return false
+
+	var previous_process_mode := Node.PROCESS_MODE_ALWAYS
+	_player.process_mode = previous_process_mode
+	var opened := _return_interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
+	if not _expect(opened.succeeded and _panel.visible, "设施来源退出测试应该能够打开面板。"):
+		return false
+	if not _expect(_item_ui_session.try_primary_click(_return_input_container, 0).succeeded, "设施销毁前应该能够把设施物品拿到鼠标。"):
+		return false
+
+	_return_purifier.queue_free()
+	await get_tree().process_frame
+
+	if not _expect(
+		_cursor_container.get_total_amount() == 0 and _player_inventory.get_amount(1000) == 40,
+		"设施销毁时应该把设施来源的鼠标物品安全转入玩家背包。"
+	):
+		return false
+	if not _expect(
+		not _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE,
+		"设施来源物品归还后应该正常关闭设施面板。"
+	):
+		return false
+	if not _expect(_player.process_mode == previous_process_mode, "设施来源物品归还后应该恢复玩家进程模式。"):
+		return false
+	return _expect(_player_inventory.try_remove_item(1000, 40), "设施来源退出测试应该能够清理玩家物品。")
 
 
 # 验证设施销毁时归还鼠标物品、关闭面板并恢复玩家状态。
@@ -242,9 +393,15 @@ func _test_target_exit_cleanup() -> bool:
 	_purifier.queue_free()
 	await get_tree().process_frame
 
-	if not _expect(_cursor_container.get_total_amount() == 0 and _player_inventory.get_amount(1000) == 40, "设施退出时应该把鼠标物品归还玩家背包。"):
+	if not _expect(
+		_cursor_container.get_total_amount() == 0 and _player_inventory.get_amount(1000) == 40,
+		"设施退出时应该把鼠标物品归还玩家背包。"
+	):
 		return false
-	if not _expect(not _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE, "设施退出后应该关闭面板并清理 UI 状态。"):
+	if not _expect(
+		not _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE,
+		"设施退出后应该关闭面板并清理 UI 状态。"
+	):
 		return false
 	return _expect(_player.process_mode == previous_process_mode, "设施退出后应该恢复玩家进程模式。")
 
@@ -272,16 +429,25 @@ func _test_target_exit_recovery() -> bool:
 
 	if not _expect(not _panel.visible and _player_panel.visible, "设施失效且无法归还时应该隐藏设施面板并显示玩家面板。"):
 		return false
-	if not _expect(UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL and _item_ui_session.is_active(), "恢复模式应该保留物品会话并切换模态状态。"):
+	if not _expect(
+		UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL and _item_ui_session.is_active(),
+		"恢复模式应该保留物品会话并切换模态状态。"
+	):
 		return false
-	if not _expect(_cursor_container.get_amount(1000) == 40 and _player.process_mode == Node.PROCESS_MODE_DISABLED, "恢复模式应该保留鼠标物品和玩家冻结状态。"):
+	if not _expect(
+		_cursor_container.get_amount(1000) == 40 and _player.process_mode == Node.PROCESS_MODE_DISABLED,
+		"恢复模式应该保留鼠标物品和玩家冻结状态。"
+	):
 		return false
 
 	if not _expect(_player_inventory.try_remove_item(1000, 40), "恢复模式测试应该能够释放玩家背包空间。"):
 		return false
 	if not _expect(_player_panel.try_close_panel().succeeded, "释放空间后玩家恢复面板应该能够安全关闭。"):
 		return false
-	if not _expect(_cursor_container.get_total_amount() == 0 and _player.process_mode == previous_process_mode, "恢复面板关闭后应该清空鼠标并恢复玩家状态。"):
+	if not _expect(
+		_cursor_container.get_total_amount() == 0 and _player.process_mode == previous_process_mode,
+		"恢复面板关闭后应该清空鼠标并恢复玩家状态。"
+	):
 		return false
 	return _expect(_player_inventory.try_remove_item(1000, 480), "恢复模式测试结束后应该能够清理玩家物品。")
 
@@ -308,6 +474,18 @@ func _make_exchange_slot_infos() -> Array[GlobalConfig.StorageSlotInfo]:
 		"slot_id": 0,
 		"max_stack": 999,
 		"item_ids": [1000, 1003],
+		"item_types": [],
+	})
+	return [slot_info]
+
+
+# 创建允许净水、单槽容量为 50 的 input 权限测试配置。
+# 形参：无。
+func _make_role_test_slot_infos() -> Array[GlobalConfig.StorageSlotInfo]:
+	var slot_info := GlobalConfig.StorageSlotInfo.new({
+		"slot_id": 0,
+		"max_stack": 50,
+		"item_ids": [1001],
 		"item_types": [],
 	})
 	return [slot_info]

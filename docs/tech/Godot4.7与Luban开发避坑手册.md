@@ -504,7 +504,9 @@ return SystemResult.success("采集完成。", changes)
 - 避免为了检查一次、执行一次而无条件遍历大型数组两遍；静态合法性放到生成期，运行时只计算真正需要的容量与数量。
 - `can_execute()` 应尽早发现玩家缺少容器、背包已满等可预见拒绝，让提示和按钮状态准确；`execute()` 仍需复查动态状态。
 - 文件名、类名和领域术语优先采用行业常见、项目一致且足够短的命名，例如 `InteractableComp`、`ProcessingComp`、`CollectHandler`。
-- 手写 GDScript 的信号、成员、函数和形参都使用简短中文注释；简单语句不做无意义换行。
+- 手写 GDScript 的信号、成员、函数和形参都使用简短中文注释。
+- 完整语句按制表符展开为四个空格后不超过 120 字符时保持单行，不保留仅用于换行的括号和缩进。
+- 结构化字典、数组和匿名函数体可以为层次清晰而保留多行；Luban 生成脚本不执行手工格式整理。
 
 ## 七、场景与继承场景常见问题
 
@@ -583,6 +585,12 @@ D:\Godot\Godot_v4.7-stable_win64_console.exe --headless --editor --path . --quit
 ```
 
 `.godot/` 是本地编辑器缓存，应由 `.gitignore` 忽略。
+
+### 3. 项目内临时 GDScript 必须使用 .gdignore
+
+Godot 会扫描项目树中的 GDScript，即使目录已经被 Git 忽略。若临时生成代码声明了正式 `class_name`，仍可能覆盖 `.godot/global_script_class_cache.cfg` 中的正式路径。
+
+本项目的 Luban 质量门会在 `tmp/quality-gate/.gdignore` 写入忽略标记，避免临时 `schema.gd` 把 `GlobalConfig` 指向历史质量门目录。若缓存已经被污染，先确认 `.gdignore` 存在，再执行一次 Godot 4.7 headless editor scan 刷新类缓存。
 
 ## 九、测试与命令行验证
 

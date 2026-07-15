@@ -1,0 +1,87 @@
+[gd_scene format=3 uid="uid://2kb32g6xigx0"]
+
+[ext_resource type="Texture2D" uid="uid://ddckidr44c1u8" path="res://assets/art/placeholder/interactables/simple_purifier_aseprite_broken_placeholder_64x64.png" id="1_qm5gm"]
+[ext_resource type="Script" uid="uid://b01eygegpj0r8" path="res://scripts/components/facility_comp.gd" id="2_0unka"]
+[ext_resource type="Texture2D" uid="uid://dpvvk4qcfvr3d" path="res://assets/art/placeholder/interactables/simple_purifier_aseprite_placeholder_64x64.png" id="2_u4ro8"]
+[ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="3_7k7bk"]
+[ext_resource type="Script" uid="uid://cgvct65wsmrrk" path="res://scripts/components/facility_storage_binder.gd" id="4_ihevr"]
+[ext_resource type="Script" uid="uid://crslifpgto2bn" path="res://scripts/components/processing_comp.gd" id="5_yi5v5"]
+[ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="6_p8jta"]
+[ext_resource type="Script" uid="uid://buewtpj0i06no" path="res://scripts/components/facility_ui_comp.gd" id="7_0cn63"]
+[ext_resource type="PackedScene" uid="uid://bedesay6pj13c" path="res://scenes/ui/facility/processing_view.tscn" id="8_v1ist"]
+[ext_resource type="Script" uid="uid://dokc54fvf5joi" path="res://scripts/components/facility_repair_comp.gd" id="9_yjh68"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
+radius = 48.0
+
+[node name="RootWaterPurifier" type="Node2D" unique_id=1033723131]
+
+[node name="Visuals" type="Node2D" parent="." unique_id=1460814015]
+
+[node name="BrokenVisual" type="Sprite2D" parent="Visuals" unique_id=117113303]
+texture = ExtResource("1_qm5gm")
+offset = Vector2(0, -32)
+
+[node name="ActiveVisual" type="Sprite2D" parent="Visuals" unique_id=692753631]
+visible = false
+texture = ExtResource("2_u4ro8")
+offset = Vector2(0, -32)
+
+[node name="RepairUiAnchor" type="Marker2D" parent="." unique_id=2081623954]
+position = Vector2(0, -76)
+
+[node name="FacilityComp" type="Node" parent="." unique_id=1040164874]
+script = ExtResource("2_0unka")
+facility_id = 1001
+level = 0
+instance_id = &"facility_1001_0002"
+
+[node name="InputContainer" type="Node" parent="." unique_id=82737628]
+script = ExtResource("3_7k7bk")
+
+[node name="OutputContainer" type="Node" parent="." unique_id=414263562]
+script = ExtResource("3_7k7bk")
+
+[node name="InputStorageBinder" type="Node" parent="." unique_id=603187207 node_paths=PackedStringArray("facility_comp", "container")]
+script = ExtResource("4_ihevr")
+facility_comp = NodePath("../FacilityComp")
+storage_key = &"input"
+container = NodePath("../InputContainer")
+
+[node name="OutputStorageBinder" type="Node" parent="." unique_id=810735248 node_paths=PackedStringArray("facility_comp", "container")]
+script = ExtResource("4_ihevr")
+facility_comp = NodePath("../FacilityComp")
+storage_key = &"output"
+container = NodePath("../OutputContainer")
+
+[node name="ProcessingComp" type="Node" parent="." unique_id=1355608451 node_paths=PackedStringArray("facility_comp", "input_container", "output_container")]
+script = ExtResource("5_yi5v5")
+facility_comp = NodePath("../FacilityComp")
+input_container = NodePath("../InputContainer")
+output_container = NodePath("../OutputContainer")
+
+[node name="FacilityUiComp" type="Node" parent="." unique_id=70559424 node_paths=PackedStringArray("facility_comp", "detail_target")]
+script = ExtResource("7_0cn63")
+facility_comp = NodePath("../FacilityComp")
+detail_scene = ExtResource("8_v1ist")
+detail_target = NodePath("../ProcessingComp")
+
+[node name="FacilityRepairComp" type="Node" parent="." unique_id=1919959703 node_paths=PackedStringArray("facility_comp", "interactable_comp", "broken_visual", "active_visual", "repair_ui_anchor", "main_action_target", "storage_binders")]
+script = ExtResource("9_yjh68")
+facility_comp = NodePath("../FacilityComp")
+interactable_comp = NodePath("../MainInteractable")
+broken_visual = NodePath("../Visuals/BrokenVisual")
+active_visual = NodePath("../Visuals/ActiveVisual")
+repair_ui_anchor = NodePath("../RepairUiAnchor")
+main_action_target = NodePath("../FacilityUiComp")
+storage_binders = [NodePath("../InputStorageBinder"), NodePath("../OutputStorageBinder")]
+metadata/_custom_type_script = "uid://dokc54fvf5joi"
+
+[node name="MainInteractable" type="Area2D" parent="." unique_id=1066336944 node_paths=PackedStringArray("facility_comp", "action_target")]
+script = ExtResource("6_p8jta")
+facility_comp = NodePath("../FacilityComp")
+slot = &"repair"
+action_target = NodePath("../FacilityRepairComp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable" unique_id=249788475]
+shape = SubResource("CircleShape2D_wxuo1")

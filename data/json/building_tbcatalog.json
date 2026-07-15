@@ -50,7 +50,7 @@
   },
   {
     "id": 1007,
-    "type": 3,
+    "type": 2,
     "key": "personal_storage_pouch",
     "name": "个人储物根囊",
     "desc": "根庭内的个人储物空间，用于存放工具、种子、纪念物和少量材料。"
@@ -281,9 +281,16 @@
   },
   {
     "id": 1040,
-    "type": 1,
+    "type": 3,
     "key": "skyroot_gate",
     "name": "树冠空岛门",
     "desc": "后期连接树冠与空岛的入口设施。"
+  },
+  {
+    "id": 2000,
+    "type": 3,
+    "key": "travel_point",
+    "name": "传送点 门",
+    "desc": ""
   }
 ]

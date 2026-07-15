@@ -28,9 +28,16 @@
     "id": 1001,
     "info": [
       [
-        2,
+        1,
         {
-          "conds": []
+          "conds": [
+            {
+              "target_id": 1001,
+              "target_value": 5,
+              "opt": 7,
+              "type": 6
+            }
+          ]
         }
       ]
     ],

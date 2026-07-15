@@ -7,12 +7,7 @@ class_name ItemSlotView
 # button_index：触发输入的鼠标按键。
 # ctrl_pressed：触发时是否按住 Ctrl。
 # shift_pressed：触发时是否按住 Shift。
-signal slot_clicked(
-	slot_id: int,
-	button_index: int,
-	ctrl_pressed: bool,
-	shift_pressed: bool
-)
+signal slot_clicked(slot_id: int, button_index: int, ctrl_pressed: bool, shift_pressed: bool)
 
 
 # 显示物品图标的节点；当前没有正式图标资源。
@@ -84,10 +79,5 @@ func _gui_input(event: InputEvent) -> void:
 	if slot_id < 0:
 		return
 
-	slot_clicked.emit(
-		slot_id,
-		mouse_event.button_index,
-		mouse_event.ctrl_pressed,
-		mouse_event.shift_pressed
-	)
+	slot_clicked.emit(slot_id, mouse_event.button_index, mouse_event.ctrl_pressed, mouse_event.shift_pressed)
 	accept_event()

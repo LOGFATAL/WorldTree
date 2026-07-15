@@ -1,4 +1,5 @@
 extends Area2D
+class_name PlayerInteractor
 
 # 玩家交互检测器：负责找最近的交互点，并把按键请求转交给目标。
 # 具体玩法行为交给 InteractableComp 和 InteractionService 处理。
@@ -15,6 +16,9 @@ var _nearby_interactables: Array[Area2D] = []
 # 本帧计算出的最近可用交互点；没有目标时为 null。
 var _active_interactable: Area2D = null
 
+# 区域事务是否允许检测和触发世界交互目标。
+var _detection_enabled: bool = true
+
 
 # 连接 Area2D 的进入/离开信号，用来维护附近交互点列表。
 # 形参：无。
@@ -27,6 +31,9 @@ func _ready() -> void:
 # 形参：无。
 # 返回：成功发出交互请求时返回 true。
 func try_interact() -> bool:
+	if not _detection_enabled:
+		return false
+
 	var player := _get_interactor_actor() as PlayerCtrl
 	if player != null and not player.can_request_world_interaction():
 		return false
@@ -53,6 +60,9 @@ func try_interact() -> bool:
 # 返回当前优先交互目标；调用前会刷新一次候选列表。
 # 形参：无。
 func get_active_interactable() -> Area2D:
+	if not _detection_enabled:
+		return null
+
 	_refresh_active_interactable()
 	return _active_interactable
 
@@ -63,14 +73,35 @@ func get_active_interactable() -> Area2D:
 func is_interactable_available(interactable: Area2D) -> bool:
 	return (
 		is_instance_valid(interactable)
+		and _detection_enabled
 		and _nearby_interactables.has(interactable)
 		and _can_use_interactable(interactable)
 	)
 
 
+# 设置玩家交互检测是否启用，并在停用时清空当前目标。
+# enabled：false 关闭 Area2D monitoring 并清空候选列表。
+func set_detection_enabled(enabled: bool) -> void:
+	if _detection_enabled == enabled:
+		return
+
+	_detection_enabled = enabled
+	monitoring = enabled
+
+	if enabled:
+		return
+
+	_nearby_interactables.clear()
+	if _active_interactable != null:
+		_active_interactable = null
+		active_interactable_changed.emit(null)
+
+
 # 当检测范围进入一个 Area2D 时，把合格目标加入候选列表。
 # 形参 area：刚进入玩家交互检测范围的 Area2D。
 func _on_area_entered(area: Area2D) -> void:
+	if not _detection_enabled:
+		return
 	if not _is_interactable_candidate(area):
 		return
 	if not _nearby_interactables.has(area):
@@ -124,10 +155,14 @@ func _find_nearest_interactable() -> Area2D:
 	return nearest
 
 
-# 判断一个 Area2D 是否具备最基本的交互接口。
-# 形参 area：需要检查的 Area2D。
+# 判断一个 Area2D 是否具备手动交互接口。
+# area：需要检查的 Area2D。
 func _is_interactable_candidate(area: Area2D) -> bool:
-	return is_instance_valid(area) and area.has_method("interact")
+	if not is_instance_valid(area) or not area.has_method("interact"):
+		return false
+
+	var interactable := area as InteractableComp
+	return interactable == null or interactable.is_manual_activation()
 
 
 # 判断一个候选交互点当前是否允许玩家使用。

@@ -10,7 +10,7 @@ var actor: Node = null
 # 被交互的具体节点，通常是设施的 InteractableComp。
 var target: Node = null
 
-# 本次动作对应的明确执行目标，例如 ProcessingComp。
+# 本次动作交给 Handler 使用的明确目标，具体类型由动作决定，例如 OPEN 使用 FacilityUiComp。
 var action_target: Node = null
 
 # 对应 facility.catalog 的设施 ID。
@@ -75,7 +75,7 @@ func is_valid_request() -> bool:
 		is_instance_valid(actor)
 		and is_instance_valid(target)
 		and facility_id > 0
-		and level > 0
+		and level >= 0
 		and not slot.is_empty()
 		and cmd > 0
 	)

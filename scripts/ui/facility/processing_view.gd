@@ -1,6 +1,8 @@
 extends FacilityDetailView
 class_name ProcessingView
 
+# 加工详情视图：显示加工状态、配方和容器，并向 ProcessingComp 发送开始或停止命令。
+
 # 显示设施输入仓的容器视图。
 @onready var _input_view: ItemContainerView = %InputView
 
@@ -19,8 +21,8 @@ class_name ProcessingView
 # 显示当前加工完成比例。
 @onready var _progress_bar: ProgressBar = %ProgressBar
 
-# 启动当前选中配方的加工按钮。
-@onready var _start_button: Button = %StartButton
+# 根据当前加工状态启动连续加工或请求延迟停止。
+@onready var _process_button: Button = %ProcessButton
 
 # 当前视图绑定的加工组件。
 var _processing_comp: ProcessingComp = null
@@ -41,7 +43,7 @@ func _ready() -> void:
 	assert(_recipe_option != null, "ProcessingView：缺少 RecipeOption。")
 	assert(_process_label != null, "ProcessingView：缺少 ProcessLabel。")
 	assert(_progress_bar != null, "ProcessingView：缺少 ProgressBar。")
-	assert(_start_button != null, "ProcessingView：缺少 StartButton。")
+	assert(_process_button != null, "ProcessingView：缺少 ProcessButton。")
 	set_process(false)
 
 
@@ -112,9 +114,11 @@ func _process(_delta: float) -> void:
 # 形参：无。
 func _connect_signals() -> void:
 	_recipe_option.item_selected.connect(_on_recipe_option_selected)
-	_start_button.pressed.connect(_on_start_button_pressed)
+	_process_button.pressed.connect(_on_process_button_pressed)
 	_processing_comp.state_changed.connect(_on_processing_state_changed)
-	_processing_comp.processing_completed.connect(_on_processing_completed)
+	_processing_comp.stop_requested.connect(_on_stop_requested)
+	_processing_comp.cycle_completed.connect(_on_cycle_completed)
+	_processing_comp.processing_stopped.connect(_on_processing_stopped)
 	_processing_comp.tree_exiting.connect(_on_processing_target_tree_exiting)
 
 
@@ -123,15 +127,19 @@ func _connect_signals() -> void:
 func _disconnect_signals() -> void:
 	if _recipe_option.item_selected.is_connected(_on_recipe_option_selected):
 		_recipe_option.item_selected.disconnect(_on_recipe_option_selected)
-	if _start_button.pressed.is_connected(_on_start_button_pressed):
-		_start_button.pressed.disconnect(_on_start_button_pressed)
+	if _process_button.pressed.is_connected(_on_process_button_pressed):
+		_process_button.pressed.disconnect(_on_process_button_pressed)
 
 	if not is_instance_valid(_processing_comp):
 		return
 	if _processing_comp.state_changed.is_connected(_on_processing_state_changed):
 		_processing_comp.state_changed.disconnect(_on_processing_state_changed)
-	if _processing_comp.processing_completed.is_connected(_on_processing_completed):
-		_processing_comp.processing_completed.disconnect(_on_processing_completed)
+	if _processing_comp.stop_requested.is_connected(_on_stop_requested):
+		_processing_comp.stop_requested.disconnect(_on_stop_requested)
+	if _processing_comp.cycle_completed.is_connected(_on_cycle_completed):
+		_processing_comp.cycle_completed.disconnect(_on_cycle_completed)
+	if _processing_comp.processing_stopped.is_connected(_on_processing_stopped):
+		_processing_comp.processing_stopped.disconnect(_on_processing_stopped)
 	if _processing_comp.tree_exiting.is_connected(_on_processing_target_tree_exiting):
 		_processing_comp.tree_exiting.disconnect(_on_processing_target_tree_exiting)
 
@@ -143,10 +151,7 @@ func _setup_recipe_options() -> void:
 	_selected_recipe_id = 0
 
 	var facility_comp := _processing_comp.facility_comp
-	var processing_info := ConfigDb.facility.get_processing_info(
-		facility_comp.facility_id,
-		facility_comp.level
-	)
+	var processing_info := ConfigDb.facility.get_processing_info(facility_comp.facility_id, facility_comp.level)
 	assert(processing_info != null, "ProcessingView：当前设施缺少加工配置。")
 
 	var selected_index := 0
@@ -168,14 +173,21 @@ func _on_recipe_option_selected(index: int) -> void:
 	_refresh_processing_controls()
 
 
-# 使用当前选中的配方尝试启动加工。
+# 根据当前状态启动连续加工或请求延迟停止。
 # 形参：无。
-func _on_start_button_pressed() -> void:
-	if _selected_recipe_id <= 0:
-		feedback_requested.emit("当前没有可用配方。")
-		return
+func _on_process_button_pressed() -> void:
+	var result: SystemResult
 
-	var result := _processing_comp.try_start(_selected_recipe_id)
+	if _processing_comp.state == ProcessingComp.State.IDLE:
+		if _selected_recipe_id <= 0:
+			feedback_requested.emit("当前没有可用配方。")
+			return
+		result = _processing_comp.try_start(_selected_recipe_id)
+	else:
+		if _processing_comp.is_stopping():
+			return
+		result = _processing_comp.request_stop()
+
 	feedback_requested.emit(result.message)
 	_refresh_processing_controls()
 
@@ -188,10 +200,22 @@ func _on_processing_state_changed(_previous_state: int, current_state: int) -> v
 	_refresh_processing_controls()
 
 
-# 一次加工完成时请求公共面板显示反馈。
-# recipe_id：刚刚完成的配方 ID。
-func _on_processing_completed(recipe_id: int) -> void:
-	feedback_requested.emit("%s加工完成。" % _get_recipe_display_name(recipe_id))
+# 加工进入延迟停止时立即刷新按钮状态。
+# 形参：无。
+func _on_stop_requested() -> void:
+	_refresh_processing_controls()
+
+
+# 一轮产物写入后刷新当前轮显示，不发送公共完成提示。
+# _recipe_id：刚刚完成的配方 ID，本函数不直接使用。
+func _on_cycle_completed(_recipe_id: int) -> void:
+	_refresh_processing_controls()
+
+
+# 连续加工正式停止后刷新停机原因。
+# _recipe_id：停止前锁定的配方 ID，本函数不直接使用。
+# _reason：本次停止原因，本函数从 ProcessingComp 当前状态统一读取。
+func _on_processing_stopped(_recipe_id: int, _reason: ProcessingComp.StopReason) -> void:
 	_refresh_processing_controls()
 
 
@@ -208,23 +232,60 @@ func _refresh_processing_controls() -> void:
 	if not is_instance_valid(_processing_comp):
 		return
 
+	var is_idle := _processing_comp.state == ProcessingComp.State.IDLE
+	var is_stopping := _processing_comp.is_stopping()
+
 	match _processing_comp.state:
 		ProcessingComp.State.IDLE:
 			_status_label.text = "状态：空闲"
-			_process_label.text = "等待开始" if _selected_recipe_id > 0 else "没有可用配方"
 			_progress_bar.value = 0.0
-		ProcessingComp.State.RUNNING:
-			_status_label.text = "状态：加工中"
-			_process_label.text = "剩余 %.1f 秒" % _processing_comp.remaining_time
-			_progress_bar.value = _processing_comp.get_progress_ratio()
-		ProcessingComp.State.BLOCKED_OUTPUT:
-			_status_label.text = "状态：输出受阻"
-			_process_label.text = "输出仓空间不足"
-			_progress_bar.value = 1.0
+			if _selected_recipe_id <= 0:
+				_process_label.text = "没有可用配方"
+			else:
+				match _processing_comp.last_stop_reason:
+					ProcessingComp.StopReason.MANUAL:
+						_process_label.text = "加工已停止"
+					ProcessingComp.StopReason.INPUT_SHORTAGE:
+						_process_label.text = "原料不足，已停止加工"
+					ProcessingComp.StopReason.RECIPE_UNAVAILABLE:
+						_process_label.text = "当前等级不再支持该配方"
+					_:
+						_process_label.text = "等待开始"
 
-	var is_idle := _processing_comp.state == ProcessingComp.State.IDLE
+		ProcessingComp.State.WAITING_OUTPUT:
+			_status_label.text = "状态：等待输出"
+			_process_label.text = "输出仓空间不足"
+			_progress_bar.value = 0.0
+
+		ProcessingComp.State.RUNNING:
+			_progress_bar.value = _processing_comp.get_progress_ratio()
+			if is_stopping:
+				_status_label.text = "状态：停止中"
+				_process_label.text = "当前轮完成后停止"
+			else:
+				_status_label.text = "状态：加工中"
+				_process_label.text = "剩余 %.1f 秒" % _processing_comp.remaining_time
+
+		ProcessingComp.State.BLOCKED_OUTPUT:
+			_progress_bar.value = 1.0
+			if is_stopping:
+				_status_label.text = "状态：停止中"
+				_process_label.text = "取出产物后停止"
+			else:
+				_status_label.text = "状态：输出受阻"
+				_process_label.text = "输出仓空间不足，等待取出"
+
 	_recipe_option.disabled = not is_idle
-	_start_button.disabled = not is_idle or _selected_recipe_id <= 0
+
+	if is_idle:
+		_process_button.text = "开始加工"
+		_process_button.disabled = _selected_recipe_id <= 0
+	elif is_stopping:
+		_process_button.text = "停止中"
+		_process_button.disabled = true
+	else:
+		_process_button.text = "停止加工"
+		_process_button.disabled = false
 
 
 # 返回指定配方用于界面显示的名称。

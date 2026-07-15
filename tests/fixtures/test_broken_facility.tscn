@@ -1,0 +1,67 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/components/facility_comp.gd" id="1_facility"]
+[ext_resource type="Script" path="res://scripts/components/item_container_comp.gd" id="2_container"]
+[ext_resource type="Script" path="res://scripts/components/facility_storage_binder.gd" id="3_binder"]
+[ext_resource type="Script" path="res://scripts/components/facility_repair_comp.gd" id="4_repair"]
+[ext_resource type="Script" path="res://scripts/components/interactable_comp.gd" id="5_interactable"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_test"]
+radius = 32.0
+
+[node name="TestBrokenFacility" type="Node2D"]
+
+[node name="Visuals" type="Node2D" parent="."]
+
+[node name="Level0Visual" type="Node2D" parent="Visuals"]
+
+[node name="Level1Visual" type="Node2D" parent="Visuals"]
+visible = false
+
+[node name="RepairUiAnchor" type="Marker2D" parent="."]
+position = Vector2(0, -48)
+
+[node name="FacilityComp" type="Node" parent="."]
+script = ExtResource("1_facility")
+facility_id = 990001
+level = 0
+instance_id = &"test_broken_facility"
+
+[node name="InputContainer" type="Node" parent="."]
+script = ExtResource("2_container")
+
+[node name="OutputContainer" type="Node" parent="."]
+script = ExtResource("2_container")
+
+[node name="InputStorageBinder" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "container")]
+script = ExtResource("3_binder")
+facility_comp = NodePath("../FacilityComp")
+storage_key = &"input"
+container = NodePath("../InputContainer")
+
+[node name="OutputStorageBinder" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "container")]
+script = ExtResource("3_binder")
+facility_comp = NodePath("../FacilityComp")
+storage_key = &"output"
+container = NodePath("../OutputContainer")
+
+[node name="MainActionTarget" type="Node" parent="."]
+
+[node name="FacilityRepairComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "interactable_comp", "broken_visual", "active_visual", "repair_ui_anchor", "main_action_target", "storage_binders")]
+script = ExtResource("4_repair")
+facility_comp = NodePath("../FacilityComp")
+interactable_comp = NodePath("../MainInteractable")
+broken_visual = NodePath("../Visuals/Level0Visual")
+active_visual = NodePath("../Visuals/Level1Visual")
+repair_ui_anchor = NodePath("../RepairUiAnchor")
+main_action_target = NodePath("../MainActionTarget")
+storage_binders = [NodePath("../InputStorageBinder"), NodePath("../OutputStorageBinder")]
+
+[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("facility_comp", "action_target")]
+script = ExtResource("5_interactable")
+facility_comp = NodePath("../FacilityComp")
+slot = &"repair"
+action_target = NodePath("../FacilityRepairComp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable"]
+shape = SubResource("CircleShape2D_test")

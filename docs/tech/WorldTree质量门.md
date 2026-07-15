@@ -55,6 +55,8 @@ full 额外执行：
 tmp/quality-gate/<UTC时间>-<进程ID>/
 ```
 
+质量门会在 `tmp/quality-gate/.gdignore` 写入 Godot 忽略标记。Luban 临时生成的 `schema.gd` 含有 `class_name GlobalConfig`，若被 Godot 扫描，会污染全局类缓存并让运行时错误引用旧临时文件。
+
 Codex 应优先读取 `summary.json`；只有失败时才读取对应步骤日志尾部。
 
 单个集成测试默认限时 30 秒，其他 Godot、Luban 和 Python 子进程默认限时 120 秒。超时会终止对应进程树并返回质量失败，防止门禁永久阻塞。

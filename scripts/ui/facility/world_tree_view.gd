@@ -59,13 +59,7 @@ func setup(detail_target: Node, player_container: ItemContainerComp) -> void:
 	_water_view.bind_container(_ctrl.water_container)
 
 	_container_bindings.clear()
-	_container_bindings.append(ItemContainerBinding.new(
-		_water_view,
-		_ctrl.water_container,
-		true,
-		true,
-		true
-	))
+	_container_bindings.append(ItemContainerBinding.new(_water_view, _ctrl.water_container, true, true, true))
 
 	_connect_signals()
 	_refresh()

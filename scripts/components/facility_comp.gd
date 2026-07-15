@@ -13,11 +13,16 @@ enum InstanceIdMode {
 # 设施实例身份组件：保存设施配置 ID 和当前等级。
 # 采集、存储、生产等系统通过这个组件定位 Luban 配置。
 
+# 设施等级正式变化后发出。
+# previous_level：变化前的设施等级。
+# current_level：变化后的设施等级。
+signal level_changed(previous_level: int, current_level: int)
+
 # 对应 facility.catalog 中的设施 ID。
 @export var facility_id: int = 0
 
 # 当前设施等级，用于查询 collection、storage 等表中的等级配置。
-@export_range(1, 999, 1) var level: int = 1
+@export_range(0, 999, 1) var level: int = 1
 
 # 当前设施实例 ID 的分配方式。
 @export var instance_id_mode: InstanceIdMode = InstanceIdMode.MANUAL
@@ -29,7 +34,7 @@ enum InstanceIdMode {
 # 节点进入场景树后检查设施配置，并准备实例 ID。
 # 形参：无。
 func _ready() -> void:
-	if facility_id <= 0 or level <= 0:
+	if facility_id <= 0 or level < 0:
 		GameLog.error(GameLog.FACILITY, "设施身份配置无效。", {
 			"node": get_parent().name,
 			"facility_id": facility_id,
@@ -49,7 +54,19 @@ func _ready() -> void:
 # 判断当前设施身份是否完整有效。
 # 形参：无。
 func is_valid_facility() -> bool:
-	return facility_id > 0 and level > 0 and not instance_id.is_empty()
+	return facility_id > 0 and level >= 0 and not instance_id.is_empty()
+
+
+# 把设施提升到指定等级，并在状态写入后发送等级变化信号。
+# new_level：准备设置的新设施等级；必须大于等于当前等级。
+func set_level(new_level: int) -> void:
+	assert(new_level >= level, "FacilityComp：设施等级不能降低。")
+	if new_level == level:
+		return
+
+	var previous_level := level
+	level = new_level
+	level_changed.emit(previous_level, level)
 
 
 # 根据分配模式准备设施实例 ID。

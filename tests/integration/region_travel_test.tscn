@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bjdy0qu70uuk"]
+
+[ext_resource type="Script" uid="uid://b4t6e9q2m7xkc" path="res://tests/integration/region_travel_test.gd" id="1_test"]
+
+[node name="RegionTravelTest" type="Node"]
+script = ExtResource("1_test")

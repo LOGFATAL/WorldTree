@@ -25,6 +25,9 @@ var _movement_input_active := false
 # Main 场景为当前玩家绑定的输入控制器。
 var _input_ctrl: GameInputCtrl = null
 
+# 区域事务是否允许玩家读取移动输入。
+var _movement_enabled: bool = true
+
 
 # 玩家进入场景树后验证必要组件引用。
 # 形参：无。
@@ -84,6 +87,11 @@ func suppress_interact_until_release() -> void:
 # 每个物理帧读取移动输入，并把速度交给 CharacterBody2D。
 # 形参 _delta：Godot 传入的物理帧间隔；当前逻辑不直接使用。
 func _physics_process(_delta: float) -> void:
+	if not _movement_enabled:
+		velocity = Vector2.ZERO
+		_movement_input_active = false
+		return
+
 	var input_vector := _read_movement_input()
 	var was_movement_input_active := _movement_input_active
 	_movement_input_active = input_vector != Vector2.ZERO
@@ -98,18 +106,24 @@ func _physics_process(_delta: float) -> void:
 	move_and_slide()
 
 
-# 汇总 WASD / 方向键输入，并返回标准化方向。
+# 从 InputMap 汇总玩家移动输入，并返回强度不超过 1 的方向。
 # 形参：无。
 func _read_movement_input() -> Vector2:
-	var input_vector := Vector2.ZERO
+	return Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
 
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		input_vector.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		input_vector.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		input_vector.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		input_vector.y += 1.0
 
-	return input_vector.normalized()
+# 设置玩家是否允许通过输入移动。
+# enabled：false 时立即清零速度和当前移动输入状态。
+func set_movement_enabled(enabled: bool) -> void:
+	_movement_enabled = enabled
+	if enabled:
+		return
+
+	velocity = Vector2.ZERO
+	_movement_input_active = false
+
+
+# 返回当前是否允许玩家读取移动输入。
+# 形参：无。
+func is_movement_enabled() -> bool:
+	return _movement_enabled

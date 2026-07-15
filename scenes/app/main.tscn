@@ -1,12 +1,17 @@
 [gd_scene format=3 uid="uid://bwy0s2upy1ofx"]
 
+[ext_resource type="Script" uid="uid://b0nseejnwpmux" path="res://scripts/world/regions/region_host_ctrl.gd" id="1_r5qur"]
 [ext_resource type="PackedScene" uid="uid://bgacx7i1dr6sr" path="res://scenes/world/root_surface/root_surface_formal.tscn" id="1_root_surface"]
 [ext_resource type="PackedScene" path="res://scenes/ui/interaction_prompt.tscn" id="2_interaction_prompt"]
+[ext_resource type="PackedScene" uid="uid://bpd2igx6d2ab0" path="res://scenes/actors/player/player.tscn" id="2_mahpm"]
 [ext_resource type="PackedScene" uid="uid://cdr7cy1l8sq1l" path="res://scenes/ui/hud.tscn" id="3_hud"]
+[ext_resource type="Script" uid="uid://pomiax67soo3" path="res://scripts/world/pixel_camera_follow.gd" id="3_r5qur"]
 [ext_resource type="PackedScene" uid="uid://c5ko0ygu6fk2c" path="res://scenes/ui/facility/facility_panel.tscn" id="4_r51t7"]
 [ext_resource type="PackedScene" uid="uid://dsu67lg88byv" path="res://scenes/ui/components/item_ui_session.tscn" id="5_0h4a7"]
 [ext_resource type="Script" uid="uid://byu0yfyvn1ln3" path="res://scripts/ui/interaction_ui_ctrl.gd" id="5_b3uu4"]
 [ext_resource type="PackedScene" uid="uid://tq4omgbr8xly" path="res://scenes/ui/player/player_panel.tscn" id="5_laar2"]
+[ext_resource type="PackedScene" path="res://scenes/ui/repair_overlay.tscn" id="5_repair"]
+[ext_resource type="PackedScene" path="res://scenes/ui/debug/debug_console.tscn" id="6_debug_console"]
 [ext_resource type="Script" uid="uid://csl75s8n46ayf" path="res://scripts/input/game_input_ctrl.gd" id="8_hbcfe"]
 
 [node name="Main" type="Node" unique_id=201568741]
@@ -15,13 +20,38 @@
 
 [node name="WorldRoot" type="Node2D" parent="." unique_id=210889546]
 
-[node name="RootSurfaceFormal" parent="WorldRoot" unique_id=1350342029 instance=ExtResource("1_root_surface")]
+[node name="RegionHost" type="Node2D" parent="WorldRoot" unique_id=1841927721 node_paths=PackedStringArray("initial_region", "player", "game_input_ctrl", "player_interactor", "camera_follow", "travel_fade")]
+script = ExtResource("1_r5qur")
+initial_region = NodePath("RootSurfaceFormal")
+player = NodePath("../ActorsRoot/Player")
+game_input_ctrl = NodePath("../../GameInputCtrl")
+player_interactor = NodePath("../ActorsRoot/Player/InteractionDetector")
+camera_follow = NodePath("../CameraRig")
+travel_fade = NodePath("../../UiRoot/TravelFade")
+
+[node name="RootSurfaceFormal" parent="WorldRoot/RegionHost" unique_id=1350342029 instance=ExtResource("1_root_surface")]
+
+[node name="ActorsRoot" type="Node2D" parent="WorldRoot" unique_id=1211161314]
+y_sort_enabled = true
+
+[node name="Player" parent="WorldRoot/ActorsRoot" unique_id=1112908991 instance=ExtResource("2_mahpm")]
+position = Vector2(512, 512)
+
+[node name="CameraRig" type="Node2D" parent="WorldRoot" unique_id=997783554]
+script = ExtResource("3_r5qur")
+target_path = NodePath("../ActorsRoot/Player")
+map_layers_path = NodePath("../RegionHost/RootSurfaceFormal/MapLayers")
+
+[node name="Camera2D" type="Camera2D" parent="WorldRoot/CameraRig" unique_id=922731698]
+zoom = Vector2(2, 2)
 
 [node name="UiRoot" type="CanvasLayer" parent="." unique_id=139328078]
 
 [node name="Hud" parent="UiRoot" unique_id=1358565568 instance=ExtResource("3_hud")]
 
 [node name="InteractionPrompt" parent="UiRoot" unique_id=692975270 instance=ExtResource("2_interaction_prompt")]
+
+[node name="RepairOverlay" parent="UiRoot" unique_id=973793090 instance=ExtResource("5_repair")]
 
 [node name="FacilityPanel" parent="UiRoot" unique_id=2143169831 node_paths=PackedStringArray("item_ui_session") instance=ExtResource("4_r51t7")]
 item_ui_session = NodePath("../ItemUiSession")
@@ -31,15 +61,33 @@ item_ui_session = NodePath("../ItemUiSession")
 
 [node name="ItemUiSession" parent="UiRoot" unique_id=1972833727 instance=ExtResource("5_0h4a7")]
 
-[node name="InteractionUiCtrl" type="Node" parent="UiRoot" unique_id=1167860503 node_paths=PackedStringArray("player_interactor", "interaction_prompt")]
+[node name="InteractionUiCtrl" type="Node" parent="UiRoot" unique_id=1167860503 node_paths=PackedStringArray("player_interactor", "interaction_prompt", "repair_overlay")]
 script = ExtResource("5_b3uu4")
-player_interactor = NodePath("../../WorldRoot/RootSurfaceFormal/Actors/Player/InteractionDetector")
+player_interactor = NodePath("../../WorldRoot/ActorsRoot/Player/InteractionDetector")
 interaction_prompt = NodePath("../InteractionPrompt")
+repair_overlay = NodePath("../RepairOverlay")
+
+[node name="TravelFade" type="ColorRect" parent="UiRoot" unique_id=1540316300]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0)
+mouse_filter = 0
+
+[node name="DebugConsole" parent="UiRoot" node_paths=PackedStringArray("player", "region_host", "game_input_ctrl") instance=ExtResource("6_debug_console")]
+player = NodePath("../../WorldRoot/ActorsRoot/Player")
+region_host = NodePath("../../WorldRoot/RegionHost")
+game_input_ctrl = NodePath("../../GameInputCtrl")
 
 [node name="GameInputCtrl" type="Node" parent="." unique_id=648172959 node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel")]
 script = ExtResource("8_hbcfe")
-player = NodePath("../WorldRoot/RootSurfaceFormal/Actors/Player")
-player_interactor = NodePath("../WorldRoot/RootSurfaceFormal/Actors/Player/InteractionDetector")
+player = NodePath("../WorldRoot/ActorsRoot/Player")
+player_interactor = NodePath("../WorldRoot/ActorsRoot/Player/InteractionDetector")
 player_panel = NodePath("../UiRoot/PlayerPanel")
 facility_panel = NodePath("../UiRoot/FacilityPanel")
 metadata/_custom_type_script = "uid://csl75s8n46ayf"
+
+[editable path="WorldRoot/ActorsRoot/Player"]

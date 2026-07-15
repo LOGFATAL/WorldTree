@@ -6,11 +6,11 @@
         1,
         {
           "time_cost": 1,
-          "stamina_cost": 1,
+          "stamina_cost": 0,
           "outputs": [
             {
               "id": 1000,
-              "amount": 10
+              "amount": 20
             }
           ]
         }

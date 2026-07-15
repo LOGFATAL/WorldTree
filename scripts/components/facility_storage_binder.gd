@@ -18,11 +18,34 @@ func _ready() -> void:
 	assert(not storage_key.is_empty(), "FacilityStorageBinder：storage_key 不能为空。")
 	assert(container != null, "FacilityStorageBinder：缺少目标 ItemContainerComp。")
 
-	var slot_infos := ConfigDb.facility.get_storage_slots(
-		facility_comp.facility_id,
-		facility_comp.level,
-		storage_key
-	)
-	assert(not slot_infos.is_empty(), "FacilityStorageBinder：找不到对应的设施存储配置。")
+	if facility_comp.level == 0:
+		return
 
-	container.setup_configured_slots(slot_infos)
+	apply_level(facility_comp.level)
+
+
+# 判断目标容器能否在保留已有物品的情况下应用指定等级配置。
+# level_value：准备应用的设施等级。
+func can_apply_level(level_value: int) -> bool:
+	if level_value <= 0:
+		return false
+
+	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, level_value, storage_key)
+	if slot_infos.is_empty():
+		return false
+	if container.get_total_amount() == 0:
+		return true
+	return container.can_reconfigure_slots(slot_infos)
+
+
+# 把已经通过预检的指定等级存储配置应用到目标容器。
+# level_value：准备应用的设施等级。
+func apply_level(level_value: int) -> void:
+	assert(can_apply_level(level_value), "FacilityStorageBinder：指定等级存储配置不能应用。")
+
+	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, level_value, storage_key)
+
+	if container.get_total_amount() == 0:
+		container.setup_configured_slots(slot_infos)
+	else:
+		container.reconfigure_slots(slot_infos)

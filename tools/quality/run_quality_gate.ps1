@@ -697,6 +697,10 @@ try {
     $logRoot = Join-Path $resolvedRoot ([string]$config.logRoot)
     $logDirectory = Join-Path $logRoot $runId
     [System.IO.Directory]::CreateDirectory($logDirectory) | Out-Null
+    $godotIgnorePath = Join-Path $logRoot ".gdignore"
+    if (-not (Test-Path -LiteralPath $godotIgnorePath)) {
+        [System.IO.File]::WriteAllText($godotIgnorePath, "", [System.Text.UTF8Encoding]::new($false))
+    }
 
     $baselineSnapshot = Get-ProtectedSnapshot -Root $resolvedRoot -ProtectedPaths $protectedPaths
     $baselineSnapshot | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $logDirectory "protected-before.json") -Encoding UTF8

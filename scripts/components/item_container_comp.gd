@@ -375,11 +375,7 @@ func try_transfer_slot_to_slot(
 # target：参与交换的另一个物品容器。
 # source_slot_id：当前容器中的源槽位 ID。
 # target_slot_id：目标容器中的目标槽位 ID。
-func try_swap_slots(
-	target: ItemContainerComp,
-	source_slot_id: int,
-	target_slot_id: int
-) -> SystemResult:
+func try_swap_slots(target: ItemContainerComp, source_slot_id: int, target_slot_id: int) -> SystemResult:
 	if not is_instance_valid(target):
 		return SystemResult.failure("交换目标容器已经失效。")
 	if target == self:
@@ -636,9 +632,7 @@ func _build_removed_slots(items: Array[ItemStack]) -> Array[ItemSlot]:
 
 # 在槽位副本中模拟应用新配置，失败时返回空数组。
 # slot_infos：准备模拟应用的新存储槽位配置。
-func _build_reconfigured_slots(
-	slot_infos: Array[GlobalConfig.StorageSlotInfo]
-) -> Array[ItemSlot]:
+func _build_reconfigured_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> Array[ItemSlot]:
 	if slot_infos.is_empty():
 		return []
 

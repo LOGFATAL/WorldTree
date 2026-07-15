@@ -3,7 +3,7 @@ extends Node
 # 全局输入操作矩阵、事件单分支和 held-interact 屏蔽集成测试。
 @onready var _player: PlayerCtrl = $Player
 @onready var _player_container: ItemContainerComp = $Player/Inventory
-@onready var _interactor: Area2D = $Player/InteractionDetector
+@onready var _interactor: PlayerInteractor = $Player/InteractionDetector
 @onready var _interactable: Area2D = $SimplePurifier/MainInteractable
 @onready var _player_panel: PlayerPanelCtrl = $PlayerPanel
 @onready var _facility_panel: FacilityPanelCtrl = $FacilityPanel
@@ -16,7 +16,7 @@ var _interaction_request_count := 0
 func _ready() -> void:
 	_reset_ui_state()
 	_interactor.connect(&"interaction_requested", _on_interaction_requested)
-	_interactor.call(&"_on_area_entered", _interactable)
+	_interactor._on_area_entered(_interactable)
 
 	if not await _test_player_panel_actions():
 		return
@@ -33,7 +33,10 @@ func _ready() -> void:
 
 func _test_player_panel_actions() -> bool:
 	await _send_action(&"player_panel_toggle")
-	if not _expect(_player_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL, "世界状态按 B 应打开玩家面板。"):
+	if not _expect(
+		_player_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL,
+		"世界状态按 B 应打开玩家面板。"
+	):
 		return false
 
 	await _send_action(&"interact")
@@ -49,12 +52,18 @@ func _test_player_panel_actions() -> bool:
 		return false
 
 	await _send_action(&"player_panel_toggle")
-	if not _expect(not _player_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE, "玩家面板中的 B 应安全关闭面板。"):
+	if not _expect(
+		not _player_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE,
+		"玩家面板中的 B 应安全关闭面板。"
+	):
 		return false
 
 	await _send_action(&"player_panel_toggle")
 	await _send_action(&"ui_cancel")
-	return _expect(not _player_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE, "玩家面板中的 Esc 应安全关闭面板。")
+	return _expect(
+		not _player_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE,
+		"玩家面板中的 Esc 应安全关闭面板。"
+	)
 
 
 func _test_close_failure_feedback() -> bool:
@@ -68,7 +77,10 @@ func _test_close_failure_feedback() -> bool:
 
 	await _send_action(&"player_panel_toggle")
 	var feedback_label := _player_panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/FeedbackLabel") as Label
-	if not _expect(_player_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL, "鼠标物品无法归还时 B 不得关闭玩家面板。"):
+	if not _expect(
+		_player_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL,
+		"鼠标物品无法归还时 B 不得关闭玩家面板。"
+	):
 		return false
 	if not _expect(not feedback_label.text.is_empty(), "键盘关闭失败时玩家面板应显示反馈。"):
 		return false
@@ -82,8 +94,12 @@ func _test_close_failure_feedback() -> bool:
 
 
 func _test_facility_actions() -> bool:
+	_interactor._on_area_entered(_interactable)
 	await _send_action(&"interact")
-	if not _expect(_facility_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.FACILITY, "世界状态按 E 应只执行一次交互并打开设施面板。"):
+	if not _expect(
+		_facility_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.FACILITY,
+		"世界状态按 E 应只执行一次交互并打开设施面板。"
+	):
 		return false
 	if not _expect(_interaction_request_count == 1, "一次 E 事件只能发出一次世界交互请求。"):
 		return false
@@ -93,7 +109,10 @@ func _test_facility_actions() -> bool:
 		return false
 
 	await _send_action(&"interact")
-	if not _expect(not _facility_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE, "设施面板中的 E 应安全关闭设施面板。"):
+	if not _expect(
+		not _facility_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE,
+		"设施面板中的 E 应安全关闭设施面板。"
+	):
 		return false
 	return _expect(_interaction_request_count == 1, "关闭设施面板的 E 不得穿透成第二次世界交互。")
 

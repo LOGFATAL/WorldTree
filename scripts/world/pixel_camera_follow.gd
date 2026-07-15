@@ -1,4 +1,5 @@
 extends Node2D
+class_name PixelCameraFollow
 
 # 像素相机跟随：让 CameraRig 跟随目标，并按真实窗口尺寸显示更多或更少的地图。
 # 跟随目标路径；默认指向 WorldObjects 下的玩家节点。
@@ -45,6 +46,34 @@ func _ready() -> void:
 	_update_camera_position()
 
 
+# 绑定永久相机需要跟随的运行时目标。
+# target：新的相机跟随目标，当前正式目标为永久 Player。
+func bind_target(target: Node2D) -> void:
+	assert(is_instance_valid(target), "PixelCameraFollow：不能绑定无效目标。")
+	_target = target
+	_has_warned_missing_target = false
+
+
+# 绑定当前活动区域的地图层，并重新读取地图像素尺寸。
+# map_layers：必须提供 get_map_size_pixels() 的区域地图层节点。
+func bind_map_layers(map_layers: Node) -> void:
+	assert(is_instance_valid(map_layers), "PixelCameraFollow：不能绑定无效 MapLayers。")
+	assert(map_layers.has_method("get_map_size_pixels"), "PixelCameraFollow：MapLayers 缺少 get_map_size_pixels()。")
+
+	var map_size_result: Variant = map_layers.call("get_map_size_pixels")
+	assert(map_size_result is Vector2, "PixelCameraFollow：地图尺寸必须是 Vector2。")
+
+	var map_size: Vector2 = map_size_result
+	assert(map_size.x > 0.0 and map_size.y > 0.0, "PixelCameraFollow：地图尺寸必须大于零。")
+	_map_size_pixels = map_size
+
+
+# 立即把 CameraRig 吸附到当前目标，不等待下一帧。
+# 形参：无。
+func snap_to_target() -> void:
+	_update_camera_position()
+
+
 # 每帧把相机移动到玩家附近；窗口尺寸变化后，可见世界范围会自动重新计算。
 # 形参 _delta：上一帧到当前帧经过的秒数；当前不需要使用。
 func _process(_delta: float) -> void:
@@ -59,28 +88,32 @@ func _resolve_camera() -> void:
 		push_warning("PixelCameraFollow: Camera2D not found: %s" % str(camera_path))
 
 
-# 解析需要跟随的目标节点。
+# 解析需要跟随的初始目标。
 # 形参：无。
 func _resolve_target() -> void:
-	_target = get_node_or_null(target_path) as Node2D
-	if _target == null and not _has_warned_missing_target:
+	var target := get_node_or_null(target_path) as Node2D
+	if target != null:
+		bind_target(target)
+		return
+
+	if not _has_warned_missing_target:
 		push_warning("PixelCameraFollow: target not found: %s" % str(target_path))
 		_has_warned_missing_target = true
 
 
-# 解析地图像素尺寸；优先从地图层读取，失败时使用备用尺寸。
+# 解析初始区域地图尺寸；路径不可用时保留备用尺寸。
 # 形参：无。
 func _resolve_map_size() -> void:
 	_map_size_pixels = fallback_map_size_pixels
-	var map_layers: Node = get_node_or_null(map_layers_path)
+
+	var map_layers := get_node_or_null(map_layers_path)
 	if map_layers == null:
 		return
 	if not map_layers.has_method("get_map_size_pixels"):
+		push_warning("PixelCameraFollow: MapLayers lacks get_map_size_pixels().")
 		return
 
-	var map_size_result: Variant = map_layers.call("get_map_size_pixels")
-	if map_size_result is Vector2:
-		_map_size_pixels = map_size_result
+	bind_map_layers(map_layers)
 
 
 # 准备 Camera2D 子节点，确保它处于 CameraRig 原点并使用整数缩放。

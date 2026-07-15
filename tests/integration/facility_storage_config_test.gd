@@ -27,8 +27,8 @@ func _ready() -> void:
 	if not _expect(ConfigDb.facility.get_storage_slot(9999, 1, &"input", 0) == null, "不存在的设施应返回 null。"):
 		return
 
-	var purifier_upgrade := ConfigDb.facility.get_upgrade_info(1001, 2)
-	if not _expect(purifier_upgrade != null, "应能按设施 ID 和目标等级查询净水器 Lv2 升级配置。"):
+	var repair_upgrade := ConfigDb.facility.get_upgrade_info(1001, 1)
+	if not _expect(repair_upgrade != null, "应能按设施 ID 和目标等级查询净水器 Lv1 修复配置。"):
 		return
 	if not _expect(ConfigDb.facility.get_upgrade_info(1001, 999) == null, "不存在的目标等级应返回 null。"):
 		return

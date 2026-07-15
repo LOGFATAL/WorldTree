@@ -5,17 +5,16 @@ extends Node
 # 正式普通交互提示场景。
 const INTERACTION_PROMPT_SCENE: PackedScene = preload("res://scenes/ui/interaction_prompt.tscn")
 
+# 正式非模态修复 Overlay 场景。
+const REPAIR_OVERLAY_SCENE: PackedScene = preload("res://scenes/ui/repair_overlay.tscn")
+
 # 记录测试期间实际完成的业务交互次数。
 var _interaction_request_finished_count: int = 0
 
 
 # 测试使用的最小玩家交互检测器。
 class MockPlayerInteractor:
-	extends Area2D
-
-	# 当前交互目标变化时发出。
-	# interactable：新的当前目标；离开全部范围时为 null。
-	signal active_interactable_changed(interactable: Area2D)
+	extends PlayerInteractor
 
 	# 当前模拟的交互目标。
 	var active_interactable: Area2D = null
@@ -44,10 +43,13 @@ func _ready() -> void:
 
 	var prompt := INTERACTION_PROMPT_SCENE.instantiate() as InteractionPromptCtrl
 	add_child(prompt)
+	var repair_overlay := REPAIR_OVERLAY_SCENE.instantiate() as RepairOverlay
+	add_child(repair_overlay)
 
 	var ctrl := InteractionUiCtrl.new()
 	ctrl.player_interactor = interactor
 	ctrl.interaction_prompt = prompt
+	ctrl.repair_overlay = repair_overlay
 	add_child(ctrl)
 
 	var player := PlayerCtrl.new()
@@ -100,6 +102,7 @@ func _ready() -> void:
 
 	target_root.free()
 	ctrl.free()
+	repair_overlay.free()
 	prompt.free()
 	interactor.free()
 	player.free()

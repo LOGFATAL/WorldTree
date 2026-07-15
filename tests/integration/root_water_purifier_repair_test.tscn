@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://b2gn3t7v6m4qs"]
+
+[ext_resource type="Script" uid="uid://cl3fhr4q7a2nk" path="res://tests/integration/root_water_purifier_repair_test.gd" id="1_test"]
+
+[node name="RootWaterPurifierRepairTest" type="Node"]
+script = ExtResource("1_test")

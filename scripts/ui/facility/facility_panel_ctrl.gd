@@ -94,19 +94,13 @@ func _create_detail_view() -> void:
 	_detail_view = detail
 	_detail_view.feedback_requested.connect(_on_detail_feedback_requested)
 	_detail_view.setup(_detail_target, _player_container)
-	_container_bindings = _detail_view.get_container_bindings()
+	_container_bindings.assign(_detail_view.get_container_bindings())
 
 
 # 构建玩家背包和当前设施详情共同使用的容器绑定。
 func _build_session_bindings() -> Array[ItemContainerBinding]:
 	var bindings: Array[ItemContainerBinding] = []
-	bindings.append(ItemContainerBinding.new(
-		_player_view,
-		_player_container,
-		true,
-		true,
-		false
-	))
+	bindings.append(ItemContainerBinding.new(_player_view, _player_container, true, true, false))
 	bindings.append_array(_container_bindings)
 	return bindings
 
@@ -135,8 +129,7 @@ func _on_close_button_pressed() -> void:
 
 # 在鼠标物品已经安全归还后关闭设施面板。
 func _close_after_prepare() -> SystemResult:
-	assert(item_ui_session.is_cursor_empty(),
-		"FacilityPanelCtrl：鼠标仍有物品时不能关闭面板。")
+	assert(item_ui_session.is_cursor_empty(), "FacilityPanelCtrl：鼠标仍有物品时不能关闭面板。")
 
 	_disconnect_detail_target()
 	_clear_detail_view()
@@ -150,11 +143,8 @@ func _close_after_prepare() -> SystemResult:
 	_feedback_label.text = ""
 	_container_bindings.clear()
 
-	var commit_result := UiStateService.commit_close(
-		UiStateService.ModalUi.FACILITY
-	)
-	assert(commit_result.succeeded,
-		"FacilityPanelCtrl：设施面板清理后提交关闭失败。")
+	var commit_result := UiStateService.commit_close(UiStateService.ModalUi.FACILITY)
+	assert(commit_result.succeeded, "FacilityPanelCtrl：设施面板清理后提交关闭失败。")
 	return SystemResult.success("设施面板已关闭。")
 
 
@@ -164,7 +154,7 @@ func _on_detail_target_tree_exiting() -> void:
 	if not visible:
 		return
 
-	var prepare_result := item_ui_session.try_prepare_close()
+	var prepare_result := item_ui_session.try_prepare_close(_get_detail_containers())
 	if not prepare_result.succeeded:
 		GameLog.warn(GameLog.UI, "设施退出场景时无法安置鼠标物品，已进入玩家恢复面板。", {
 			"return_result": prepare_result.to_dictionary(),
@@ -186,6 +176,16 @@ func _on_detail_target_tree_exiting() -> void:
 
 	var close_result := _close_after_prepare()
 	assert(close_result.succeeded, "FacilityPanelCtrl：设施退出后关闭面板失败。")
+
+
+# 返回当前详情视图提供的全部设施容器，供目标失效时排除归还目标。
+# 形参：无。
+func _get_detail_containers() -> Array[ItemContainerComp]:
+	var containers: Array[ItemContainerComp] = []
+	for binding: ItemContainerBinding in _container_bindings:
+		if is_instance_valid(binding.container):
+			containers.append(binding.container)
+	return containers
 
 
 # 接收公共物品会话请求显示的操作反馈。

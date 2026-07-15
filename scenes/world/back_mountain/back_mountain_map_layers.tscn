@@ -1,0 +1,43 @@
+[gd_scene format=3 uid="uid://ci6vm0t08mq86"]
+
+[ext_resource type="Script" uid="uid://cecccqudrkgv3" path="res://scripts/world/regions/region_map_layers.gd" id="1_fp5co"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
+size = Vector2(1024, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_t0p5b"]
+size = Vector2(1024, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ktyhg"]
+size = Vector2(32, 576)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_sp5r8"]
+size = Vector2(32, 576)
+
+[node name="BackMountainMapLayers" type="Node2D" unique_id=456770353]
+script = ExtResource("1_fp5co")
+
+[node name="Ground" type="ColorRect" parent="." unique_id=816744272]
+z_index = -100
+offset_right = 1024.0
+offset_bottom = 576.0
+mouse_filter = 2
+color = Color(0.20392157, 0.2509804, 0.17254902, 1)
+
+[node name="MapBounds" type="StaticBody2D" parent="." unique_id=1987770548]
+
+[node name="TopBoundary" type="CollisionShape2D" parent="MapBounds" unique_id=1345706999]
+position = Vector2(512, -16)
+shape = SubResource("RectangleShape2D_wxuo1")
+
+[node name="BottomBoundary" type="CollisionShape2D" parent="MapBounds" unique_id=1048174110]
+position = Vector2(512, 592)
+shape = SubResource("RectangleShape2D_t0p5b")
+
+[node name="LeftBoundary" type="CollisionShape2D" parent="MapBounds" unique_id=1073167388]
+position = Vector2(-16, 288)
+shape = SubResource("RectangleShape2D_ktyhg")
+
+[node name="RightBoundary" type="CollisionShape2D" parent="MapBounds" unique_id=1471652972]
+position = Vector2(1040, 288)
+shape = SubResource("RectangleShape2D_sp5r8")

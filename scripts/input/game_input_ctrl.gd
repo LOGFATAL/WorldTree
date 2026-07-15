@@ -17,7 +17,7 @@ const CANCEL_ACTION := &"ui_cancel"
 @export var player: PlayerCtrl = null
 
 # 当前玩家用于选择和触发世界交互目标的检测器。
-@export var player_interactor: Area2D = null
+@export var player_interactor: PlayerInteractor = null
 
 # 当前场景中的玩家背包面板控制器。
 @export var player_panel: PlayerPanelCtrl = null
@@ -28,13 +28,15 @@ const CANCEL_ACTION := &"ui_cancel"
 # 当前是否需要等待物理交互键真正松开后才恢复 held 查询。
 var _interact_suppressed_until_release := false
 
+# 区域切换期间是否消费全部正式游戏输入。
+var _input_blocked: bool = false
+
 
 # 节点就绪后验证场景引用、绑定玩家并监听模态状态。
 # 形参：无。
 func _ready() -> void:
 	assert(player != null, "GameInputCtrl：缺少 Player。")
 	assert(player_interactor != null, "GameInputCtrl：缺少 PlayerInteractor。")
-	assert(player_interactor.has_method("try_interact"), "GameInputCtrl：PlayerInteractor 缺少 try_interact()。")
 	assert(player_panel != null, "GameInputCtrl：缺少 PlayerPanel。")
 	assert(facility_panel != null, "GameInputCtrl：缺少 FacilityPanel。")
 
@@ -55,6 +57,15 @@ func _process(_delta: float) -> void:
 # 根据一次未处理输入事件和当前模态状态执行唯一输入分支。
 # event：Godot 传入的未处理输入事件。
 func _unhandled_input(event: InputEvent) -> void:
+	if _input_blocked:
+		if (
+			event.is_action_pressed(INTERACT_ACTION)
+			or event.is_action_pressed(PLAYER_PANEL_ACTION)
+			or event.is_action_pressed(CANCEL_ACTION)
+		):
+			get_viewport().set_input_as_handled()
+		return
+
 	var key_event := event as InputEventKey
 	if key_event != null and key_event.echo:
 		return
@@ -64,7 +75,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(INTERACT_ACTION):
 		get_viewport().set_input_as_handled()
 		if modal == UiStateService.ModalUi.NONE:
-			player_interactor.call(&"try_interact")
+			player_interactor.try_interact()
 		elif modal == UiStateService.ModalUi.FACILITY:
 			facility_panel.try_close_panel()
 		return
@@ -92,6 +103,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func is_world_interact_held() -> bool:
 	return (
 		UiStateService.active_modal == UiStateService.ModalUi.NONE
+		and not _input_blocked
 		and not _interact_suppressed_until_release
 		and Input.is_action_pressed(INTERACT_ACTION)
 	)
@@ -111,3 +123,9 @@ func _on_active_modal_changed(previous: UiStateService.ModalUi, current: UiState
 	if previous != UiStateService.ModalUi.NONE and current == UiStateService.ModalUi.NONE:
 		if Input.is_action_pressed(INTERACT_ACTION):
 			suppress_interact_until_release()
+
+
+# 设置区域切换期间的正式输入阻塞状态。
+# blocked：true 消费 E、B、Esc；false 恢复正常路由。
+func set_input_blocked(blocked: bool) -> void:
+	_input_blocked = blocked

@@ -2,7 +2,7 @@
   {
     "id": 1000,
     "name": "",
-    "speed": 5,
+    "speed": 0.1,
     "desc": "污水->净水",
     "inputs": [
       {

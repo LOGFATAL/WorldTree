@@ -52,11 +52,7 @@ func _input(event: InputEvent) -> void:
 		return
 
 	var mouse_event := event as InputEventMouseButton
-	if (
-		mouse_event == null
-		or not mouse_event.pressed
-		or mouse_event.button_index != MOUSE_BUTTON_RIGHT
-	):
+	if mouse_event == null or not mouse_event.pressed or mouse_event.button_index != MOUSE_BUTTON_RIGHT:
 		return
 
 	get_viewport().set_input_as_handled()
@@ -83,10 +79,7 @@ func _process(_delta: float) -> void:
 # 开始一段公共物品 UI 会话，并冻结当前玩家。
 # player：需要冻结并提供背包的玩家。
 # bindings：当前面板允许操作的全部容器绑定。
-func begin_session(
-	player: PlayerCtrl,
-	bindings: Array[ItemContainerBinding]
-) -> SystemResult:
+func begin_session(player: PlayerCtrl, bindings: Array[ItemContainerBinding]) -> SystemResult:
 	if is_active():
 		return SystemResult.failure("当前已经存在活动物品会话。")
 	if not is_instance_valid(player) or not is_instance_valid(player.item_container):
@@ -151,10 +144,7 @@ func end_session() -> void:
 # 验证绑定列表中必须包含唯一玩家背包，且快捷目标不冲突。
 # bindings：需要验证的容器绑定。
 # player_container：当前玩家的真实背包。
-func _validate_bindings(
-	bindings: Array[ItemContainerBinding],
-	player_container: ItemContainerComp
-) -> SystemResult:
+func _validate_bindings(bindings: Array[ItemContainerBinding], player_container: ItemContainerComp) -> SystemResult:
 	if bindings.is_empty():
 		return SystemResult.failure("物品会话至少需要一个容器绑定。")
 
@@ -212,23 +202,21 @@ func _on_container_slot_clicked(
 	ctrl_pressed: bool,
 	shift_pressed: bool
 ) -> void:
-	var result := try_handle_slot_input(
-		container,
-		slot_id,
-		button_index,
-		ctrl_pressed,
-		shift_pressed
-	)
+	var result := try_handle_slot_input(container, slot_id, button_index, ctrl_pressed, shift_pressed)
 	feedback_requested.emit(result.message)
 
 
 # 按来源槽、来源容器和玩家背包的顺序归还鼠标物品。
-func try_return_cursor_item() -> SystemResult:
+# excluded_containers：正在失效、不能再作为归还目标的容器。
+func try_return_cursor_item(excluded_containers: Array[ItemContainerComp] = []) -> SystemResult:
 	if is_cursor_empty():
 		_clear_cursor_origin()
 		return SystemResult.success("鼠标当前没有持有物品。")
 
-	var origin_container_valid := is_instance_valid(_cursor_origin_container)
+	var origin_container_valid := (
+		is_instance_valid(_cursor_origin_container)
+		and not excluded_containers.has(_cursor_origin_container)
+	)
 	var origin_slot_valid := (
 		origin_container_valid
 		and _cursor_origin_slot_id >= 0
@@ -236,10 +224,7 @@ func try_return_cursor_item() -> SystemResult:
 	)
 
 	if origin_slot_valid:
-		_try_return_to_slot(
-			_cursor_origin_container,
-			_cursor_origin_slot_id
-		)
+		_try_return_to_slot(_cursor_origin_container, _cursor_origin_slot_id)
 
 	if not is_cursor_empty() and origin_container_valid:
 		_try_return_to_container(_cursor_origin_container)
@@ -247,6 +232,7 @@ func try_return_cursor_item() -> SystemResult:
 	if (
 		not is_cursor_empty()
 		and is_instance_valid(_player_container)
+		and not excluded_containers.has(_player_container)
 		and _cursor_origin_container != _player_container
 	):
 		_try_return_to_container(_player_container)
@@ -265,10 +251,7 @@ func try_return_cursor_item() -> SystemResult:
 # 尝试把鼠标物品归还到指定稳定槽位。
 # target：准备接收物品的目标容器。
 # target_slot_id：优先接收物品的目标槽位。
-func _try_return_to_slot(
-	target: ItemContainerComp,
-	target_slot_id: int
-) -> void:
+func _try_return_to_slot(target: ItemContainerComp, target_slot_id: int) -> void:
 	var cursor_stack := _cursor_container.get_stack(CURSOR_SLOT_ID)
 	if cursor_stack == null:
 		return
@@ -289,17 +272,13 @@ func _try_return_to_container(target: ItemContainerComp) -> void:
 	if cursor_stack == null:
 		return
 
-	_cursor_container.try_transfer_slot_to_container(
-		target,
-		CURSOR_SLOT_ID,
-		cursor_stack.item_id,
-		cursor_stack.amount
-	)
+	_cursor_container.try_transfer_slot_to_container(target, CURSOR_SLOT_ID, cursor_stack.item_id, cursor_stack.amount)
 
 
 # 尝试在关闭面板前归还鼠标物品。
-func try_prepare_close() -> SystemResult:
-	var return_result := try_return_cursor_item()
+# excluded_containers：正在失效、不能再作为归还目标的容器。
+func try_prepare_close(excluded_containers: Array[ItemContainerComp] = []) -> SystemResult:
+	var return_result := try_return_cursor_item(excluded_containers)
 	if not is_cursor_empty():
 		return SystemResult.failure("请先放置鼠标上的物品，当前不能关闭物品界面。", {
 			"return_result": return_result.to_dictionary(),
@@ -320,7 +299,13 @@ func _clear_cursor_origin() -> void:
 # button_index：触发点击的鼠标按键。
 # ctrl_pressed：是否按住 Ctrl。
 # shift_pressed：是否按住 Shift。
-func try_handle_slot_input(container: ItemContainerComp, slot_id: int, button_index: int, ctrl_pressed: bool, shift_pressed: bool) -> SystemResult:
+func try_handle_slot_input(
+	container: ItemContainerComp,
+	slot_id: int,
+	button_index: int,
+	ctrl_pressed: bool,
+	shift_pressed: bool
+) -> SystemResult:
 	if button_index == MOUSE_BUTTON_RIGHT:
 		return try_return_cursor_item()
 	if button_index != MOUSE_BUTTON_LEFT:
@@ -334,7 +319,12 @@ func try_handle_slot_input(container: ItemContainerComp, slot_id: int, button_in
 # slot_id：被点击的槽位 ID。
 # ctrl_pressed：是否按住 Ctrl。
 # shift_pressed：是否按住 Shift。
-func try_left_click(container: ItemContainerComp, slot_id: int, ctrl_pressed: bool, shift_pressed: bool) -> SystemResult:
+func try_left_click(
+	container: ItemContainerComp,
+	slot_id: int,
+	ctrl_pressed: bool,
+	shift_pressed: bool
+) -> SystemResult:
 	if not _is_known_container(container):
 		return SystemResult.failure("被点击的容器不属于当前物品会话。")
 	if slot_id < 0 or slot_id >= container.get_slot_count():
@@ -372,12 +362,7 @@ func _quick_transfer_slot(source: ItemContainerComp, source_slot_id: int) -> Sys
 			return SystemResult.failure("当前容器不允许取出物品。")
 		target = _player_container
 
-	return source.try_transfer_slot_to_container(
-		target,
-		source_slot_id,
-		source_stack.item_id,
-		source_stack.amount
-	)
+	return source.try_transfer_slot_to_container(target, source_slot_id, source_stack.item_id, source_stack.amount)
 
 
 # 把玩家背包内全部同类物品尽量转移到快捷目标。
@@ -471,7 +456,12 @@ func _place_from_cursor(target: ItemContainerComp, target_slot_id: int) -> Syste
 # target_slot_id：目标槽位 ID。
 # cursor_stack：鼠标当前物品堆副本。
 # target_stack：目标槽当前物品堆副本。
-func _complete_stack_swap(target: ItemContainerComp, target_slot_id: int, cursor_stack: ItemStack, target_stack: ItemStack) -> SystemResult:
+func _complete_stack_swap(
+	target: ItemContainerComp,
+	target_slot_id: int,
+	cursor_stack: ItemStack,
+	target_stack: ItemStack
+) -> SystemResult:
 	if not is_instance_valid(_cursor_origin_container):
 		return SystemResult.failure("鼠标物品的来源容器已经失效。")
 	if _cursor_origin_slot_id < 0 or _cursor_origin_slot_id >= _cursor_origin_container.get_slot_count():
@@ -507,11 +497,7 @@ func _complete_stack_swap(target: ItemContainerComp, target_slot_id: int, cursor
 			cursor_stack.amount
 		)
 	else:
-		swap_result = _cursor_origin_container.try_swap_slots(
-			target,
-			_cursor_origin_slot_id,
-			target_slot_id
-		)
+		swap_result = _cursor_origin_container.try_swap_slots(target, _cursor_origin_slot_id, target_slot_id)
 
 	_clear_cursor_origin()
 	return swap_result
@@ -561,11 +547,7 @@ func _can_put_into(container: ItemContainerComp) -> bool:
 
 
 # 鼠标容器内容改变时刷新跟随视图。
-func _on_cursor_slot_changed(
-	_slot_id: int,
-	_previous_stack: ItemStack,
-	current_stack: ItemStack
-) -> void:
+func _on_cursor_slot_changed(_slot_id: int, _previous_stack: ItemStack, current_stack: ItemStack) -> void:
 	_cursor_item_view.refresh(current_stack)
 	_cursor_item_view.visible = current_stack != null
 

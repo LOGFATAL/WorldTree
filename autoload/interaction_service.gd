@@ -3,16 +3,6 @@ extends Node
 # 全局交互服务：解析 Luban 交互配置，并把同步请求交给对应 Handler。
 # 它只报告交互请求是否被接受；异步玩法的最终结果由具体系统发送。
 
-# 交互配置成功解析后发出。
-# ctx：已经写入最终动作的交互上下文。
-# info：从 Luban 配置中查询到的交互信息。
-signal interaction_resolved(ctx: InteractionCtx, info: GlobalConfig.InteractInfo)
-
-# 交互请求无法解析时发出。
-# ctx：解析失败的交互上下文。
-# reason：失败原因，主要用于调试。
-signal interaction_rejected(ctx: InteractionCtx, reason: String)
-
 # 一次交互执行结束后发出，无论结果成功还是失败。
 # ctx：本次交互上下文。
 # result：动作执行结果。
@@ -30,6 +20,12 @@ var _open_handler: OpenHandler = OpenHandler.new()
 # 处理 SLEEP 动作的睡眠处理器。
 var _sleep_handler: SleepHandler = SleepHandler.new()
 
+# 处理 REPAIR 动作的设施修复处理器。
+var _repair_handler: RepairHandler = RepairHandler.new()
+
+# 处理 TRAVEL 动作的区域旅行处理器。
+var _travel_handler: TravelHandler = TravelHandler.new()
+
 
 # 服务启动时注册正式交互处理器。
 # 形参：无。
@@ -37,6 +33,8 @@ func _ready() -> void:
 	register_handler(GlobalConfig.InteractAct.OPEN, _open_handler)
 	register_handler(GlobalConfig.InteractAct.SLEEP, _sleep_handler)
 	register_handler(GlobalConfig.InteractAct.COLLECT, _collect_handler)
+	register_handler(GlobalConfig.InteractAct.REPAIR, _repair_handler)
+	register_handler(GlobalConfig.InteractAct.TRAVEL, _travel_handler)
 
 
 # 根据设施身份、交互位置和玩家指令解析最终动作。
@@ -100,18 +98,10 @@ func _resolve(ctx: InteractionCtx, report: bool) -> GlobalConfig.InteractInfo:
 			_reject(ctx, "交互上下文缺少必要数据。")
 		return null
 
-	var info: GlobalConfig.InteractInfo = ConfigDb.facility.get_interact_info(
-		ctx.facility_id,
-		ctx.slot,
-		ctx.cmd
-	)
+	var info: GlobalConfig.InteractInfo = ConfigDb.facility.get_interact_info(ctx.facility_id, ctx.slot, ctx.cmd)
 	if info == null:
 		if report:
-			_reject(
-				ctx,
-				"找不到设施 %d、位置 %s、指令 %d 对应的交互配置。"
-				% [ctx.facility_id, ctx.slot, ctx.cmd]
-			)
+			_reject(ctx, "找不到设施 %d、位置 %s、指令 %d 对应的交互配置。" % [ctx.facility_id, ctx.slot, ctx.cmd])
 		return null
 
 	if info.action <= GlobalConfig.InteractAct.NONE:
@@ -124,7 +114,6 @@ func _resolve(ctx: InteractionCtx, report: bool) -> GlobalConfig.InteractInfo:
 		var log_context := ctx.to_dict()
 		log_context["prompt"] = info.prompt
 		GameLog.debug(GameLog.INTERACTION, "交互配置解析成功。", log_context)
-		interaction_resolved.emit(ctx, info)
 	return info
 
 
@@ -145,4 +134,3 @@ func _log_result(ctx: InteractionCtx, result: SystemResult) -> void:
 # reason：具体失败原因。
 func _reject(ctx: InteractionCtx, reason: String) -> void:
 	GameLog.warn(GameLog.INTERACTION, reason, ctx.to_dict())
-	interaction_rejected.emit(ctx, reason)

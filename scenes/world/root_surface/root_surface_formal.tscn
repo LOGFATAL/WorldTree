@@ -1,14 +1,20 @@
 [gd_scene format=3 uid="uid://bgacx7i1dr6sr"]
 
-[ext_resource type="PackedScene" uid="uid://bpd2igx6d2ab0" path="res://scenes/actors/player/player.tscn" id="1_player"]
+[ext_resource type="Script" uid="uid://c04p44pnasnwv" path="res://scripts/world/regions/region_ctrl.gd" id="1_00dd8"]
 [ext_resource type="PackedScene" uid="uid://d1s10626kte6p" path="res://scenes/interactables/polluted_pool.tscn" id="2_polluted_pool"]
+[ext_resource type="PackedScene" uid="uid://2kb32g6xigx0" path="res://scenes/interactables/root_water_purifier.tscn" id="3_km7k5"]
 [ext_resource type="PackedScene" uid="uid://cihbkq7hu5rxv" path="res://scenes/interactables/simple_purifier.tscn" id="3_simple_purifier"]
 [ext_resource type="PackedScene" uid="uid://0grk00qwxqe1" path="res://scenes/interactables/treehouse_bed.tscn" id="5_bed"]
 [ext_resource type="PackedScene" uid="uid://cq3qsf10nsw6c" path="res://scenes/world/root_surface/world_tree_root.tscn" id="7_world_tree_root"]
+[ext_resource type="PackedScene" uid="uid://d8l6yqj2pk1a" path="res://scenes/interactables/travel_passage.tscn" id="8_travel_passage"]
 [ext_resource type="PackedScene" path="res://scenes/world/root_surface/root_surface_formal_map_layers.tscn" id="13_surface_layers"]
-[ext_resource type="Script" uid="uid://pomiax67soo3" path="res://scripts/world/pixel_camera_follow.gd" id="14_camera_follow"]
 
-[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200]
+[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200 node_paths=PackedStringArray("map_layers", "actors", "spawn_points")]
+script = ExtResource("1_00dd8")
+region_id = &"root_surface"
+map_layers = NodePath("MapLayers")
+actors = NodePath("Actors")
+spawn_points = NodePath("SpawnPoints")
 
 [node name="MapLayers" parent="." unique_id=1595042395 instance=ExtResource("13_surface_layers")]
 
@@ -21,6 +27,9 @@ position = Vector2(512, 448)
 [node name="Interactables" type="Node2D" parent="." unique_id=1207408348]
 y_sort_enabled = true
 
+[node name="RootWaterPurifierRuin01" parent="Interactables" unique_id=1033723131 instance=ExtResource("3_km7k5")]
+position = Vector2(384, 640)
+
 [node name="PollutedPool01" parent="Interactables" unique_id=109562203 instance=ExtResource("2_polluted_pool")]
 position = Vector2(384, 512)
 
@@ -30,21 +39,46 @@ position = Vector2(640, 512)
 [node name="TreehouseBed" parent="Interactables" unique_id=236279452 instance=ExtResource("5_bed")]
 position = Vector2(512, 640)
 
+[node name="WorldTreeMiddleEntrance" parent="Interactables" instance=ExtResource("8_travel_passage")]
+position = Vector2(512, 336)
+
+[node name="FacilityComp" parent="Interactables/WorldTreeMiddleEntrance" index="1"]
+instance_id = &"facility_2000_0001"
+
+[node name="TravelComp" parent="Interactables/WorldTreeMiddleEntrance" index="2"]
+destination_region = &"world_tree_middle"
+destination_spawn = &"from_root_surface"
+
+[node name="NorthBackMountainPassage" parent="Interactables" instance=ExtResource("8_travel_passage")]
+position = Vector2(512, 48)
+
+[node name="FacilityComp" parent="Interactables/NorthBackMountainPassage" index="1"]
+instance_id = &"facility_2000_0003"
+
+[node name="TravelComp" parent="Interactables/NorthBackMountainPassage" index="2"]
+destination_region = &"back_mountain"
+destination_spawn = &"from_root_surface"
+
+[node name="MainInteractable" parent="Interactables/NorthBackMountainPassage" index="3"]
+activation_mode = 1
+
 [node name="Actors" type="Node2D" parent="." unique_id=810571112]
 y_sort_enabled = true
 
-[node name="PlayerSpawnPoint" type="Marker2D" parent="Actors" unique_id=128342126]
-position = Vector2(512, 512)
-
-[node name="Player" parent="Actors" unique_id=1642882317 instance=ExtResource("1_player")]
-position = Vector2(512, 512)
-
-[node name="CameraRig" type="Node2D" parent="." unique_id=130837645]
-script = ExtResource("14_camera_follow")
-target_path = NodePath("../Actors/Player")
-map_layers_path = NodePath("../MapLayers")
-
-[node name="Camera2D" type="Camera2D" parent="CameraRig" unique_id=359625571]
-zoom = Vector2(2, 2)
-
 [node name="Debug" type="Node2D" parent="." unique_id=413432601]
+
+[node name="SpawnPoints" type="Node2D" parent="." unique_id=1458177897]
+
+[node name="Initial" type="Marker2D" parent="SpawnPoints" unique_id=799240557]
+position = Vector2(512, 512)
+
+[node name="FromWorldTreeMiddle" type="Marker2D" parent="SpawnPoints" unique_id=212775512]
+position = Vector2(576, 448)
+rotation = 1.5707964
+
+[node name="FromBackMountain" type="Marker2D" parent="SpawnPoints" unique_id=921255069]
+position = Vector2(512, 128)
+rotation = 1.5707964
+
+[editable path="Interactables/WorldTreeMiddleEntrance"]
+[editable path="Interactables/NorthBackMountainPassage"]

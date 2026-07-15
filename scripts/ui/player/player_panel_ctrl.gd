@@ -25,40 +25,26 @@ func _ready() -> void:
 	assert(_feedback_label != null, "PlayerPanelCtrl：缺少 FeedbackLabel。")
 
 	_close_button.pressed.connect(_on_close_button_pressed)
-	item_ui_session.feedback_requested.connect(
-		_on_item_session_feedback_requested
-	)
-	UiStateService.player_panel_open_requested.connect(
-		_on_player_panel_open_requested
-	)
+	item_ui_session.feedback_requested.connect(_on_item_session_feedback_requested)
+	UiStateService.player_panel_open_requested.connect(_on_player_panel_open_requested)
 	hide()
 
 
 # 响应玩家面板打开或设施失效恢复请求。
 # player：需要显示背包的玩家。
 # reuse_item_session：是否保留已有鼠标物品和玩家冻结状态。
-func _on_player_panel_open_requested(
-	player: PlayerCtrl,
-	reuse_item_session: bool
-) -> void:
+func _on_player_panel_open_requested(player: PlayerCtrl, reuse_item_session: bool) -> void:
 	assert(UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL,
 		"PlayerPanelCtrl：打开请求的模态状态不是 PLAYER_PANEL。")
 	assert(is_instance_valid(player), "PlayerPanelCtrl：缺少有效玩家。")
-	assert(is_instance_valid(player.item_container),
-		"PlayerPanelCtrl：玩家缺少物品容器。")
+	assert(is_instance_valid(player.item_container), "PlayerPanelCtrl：玩家缺少物品容器。")
 	assert(_active_player == null, "PlayerPanelCtrl：旧玩家引用没有清理。")
 
 	_active_player = player
 	_player_view.bind_container(player.item_container)
 
 	var bindings: Array[ItemContainerBinding] = [
-		ItemContainerBinding.new(
-			_player_view,
-			player.item_container,
-			true,
-			true,
-			false
-		),
+		ItemContainerBinding.new(_player_view, player.item_container, true, true, false),
 	]
 
 	var session_result: SystemResult
@@ -69,8 +55,7 @@ func _on_player_panel_open_requested(
 		session_result = item_ui_session.begin_session(player, bindings)
 		_feedback_label.text = ""
 
-	assert(session_result.succeeded,
-		"PlayerPanelCtrl：启动玩家物品会话失败：%s" % session_result.message)
+	assert(session_result.succeeded, "PlayerPanelCtrl：启动玩家物品会话失败：%s" % session_result.message)
 	show()
 
 
@@ -91,8 +76,7 @@ func try_close_panel() -> SystemResult:
 
 # 在鼠标物品已经安全归还后关闭玩家面板。
 func _close_after_prepare() -> SystemResult:
-	assert(item_ui_session.is_cursor_empty(),
-		"PlayerPanelCtrl：鼠标仍有物品时不能关闭面板。")
+	assert(item_ui_session.is_cursor_empty(), "PlayerPanelCtrl：鼠标仍有物品时不能关闭面板。")
 
 	_player_view.unbind_container()
 	hide()
@@ -100,11 +84,8 @@ func _close_after_prepare() -> SystemResult:
 	_active_player = null
 	_feedback_label.text = ""
 
-	var commit_result := UiStateService.commit_close(
-		UiStateService.ModalUi.PLAYER_PANEL
-	)
-	assert(commit_result.succeeded,
-		"PlayerPanelCtrl：玩家面板清理后提交关闭失败。")
+	var commit_result := UiStateService.commit_close(UiStateService.ModalUi.PLAYER_PANEL)
+	assert(commit_result.succeeded, "PlayerPanelCtrl：玩家面板清理后提交关闭失败。")
 	return SystemResult.success("玩家面板已关闭。")
 
 

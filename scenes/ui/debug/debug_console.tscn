@@ -1,0 +1,86 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/debug/console/debug_console_ctrl.gd" id="1_console"]
+
+[node name="DebugConsole" type="Control"]
+visible = false
+z_index = 100
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_console")
+
+[node name="InputShield" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0, 0, 0, 0.62)
+
+[node name="TopMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 1.0
+anchor_bottom = 0.46
+offset_left = 16.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="ConsolePanel" type="PanelContainer" parent="TopMargin"]
+layout_mode = 2
+
+[node name="ConsoleVBox" type="VBoxContainer" parent="TopMargin/ConsolePanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleRow" type="HBoxContainer" parent="TopMargin/ConsolePanel/ConsoleVBox"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="TopMargin/ConsolePanel/ConsoleVBox/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Developer Console"
+
+[node name="BuildLabel" type="Label" parent="TopMargin/ConsolePanel/ConsoleVBox/TitleRow"]
+layout_mode = 2
+text = "DEBUG"
+horizontal_alignment = 2
+
+[node name="Output" type="RichTextLabel" parent="TopMargin/ConsolePanel/ConsoleVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
+size_flags_vertical = 3
+scroll_active = true
+scroll_following = true
+
+[node name="Separator" type="HSeparator" parent="TopMargin/ConsolePanel/ConsoleVBox"]
+layout_mode = 2
+
+[node name="InputRow" type="HBoxContainer" parent="TopMargin/ConsolePanel/ConsoleVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PromptLabel" type="Label" parent="TopMargin/ConsolePanel/ConsoleVBox/InputRow"]
+layout_mode = 2
+text = ">"
+
+[node name="CommandInput" type="LineEdit" parent="TopMargin/ConsolePanel/ConsoleVBox/InputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+max_length = 512
+placeholder_text = "help"

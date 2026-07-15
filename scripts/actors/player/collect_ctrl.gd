@@ -27,7 +27,7 @@ signal collection_completed(ctx: InteractionCtx, result: SystemResult)
 signal collection_cancelled(ctx: InteractionCtx, reason: String)
 
 # 玩家用于判断锁定目标是否仍在交互范围内的检测器。
-@export var player_interactor: Area2D = null
+@export var player_interactor: PlayerInteractor = null
 
 # 当前采集状态。
 var state: State = State.IDLE
@@ -57,7 +57,6 @@ func _ready() -> void:
 	_player = get_parent() as PlayerCtrl
 	assert(_player != null, "CollectCtrl：父节点必须是 PlayerCtrl。")
 	assert(player_interactor != null, "CollectCtrl：缺少 PlayerInteractor。")
-	assert(player_interactor.has_method("is_interactable_available"), "CollectCtrl：PlayerInteractor 缺少指定目标查询接口。")
 
 	_player.movement_started.connect(_on_movement_started)
 	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
@@ -68,6 +67,14 @@ func _ready() -> void:
 # 形参：无。
 func is_collecting() -> bool:
 	return state == State.COLLECTING
+
+
+# 由区域旅行等外部事务取消当前采集轮次。
+# reason：取消时显示和发送的原因。
+# notify_player：是否显示反馈并屏蔽持续交互输入。
+func cancel_current(reason: String, notify_player: bool) -> void:
+	if state == State.COLLECTING:
+		_cancel_round(reason, notify_player)
 
 
 # 无副作用检查当前采集请求能否开始。
@@ -127,7 +134,7 @@ func _validate_start(
 	var target := ctx.target as Area2D
 	if target == null:
 		return SystemResult.failure("采集目标不可用。")
-	if not bool(player_interactor.call(&"is_interactable_available", target)):
+	if not player_interactor.is_interactable_available(target):
 		return SystemResult.failure("采集目标不可用。")
 	if info.time_cost <= 0.0 or info.stamina_cost != 0 or outputs.is_empty():
 		return SystemResult.failure("采集配置不可用。")
@@ -139,9 +146,7 @@ func _validate_start(
 
 # 汇总相同物品并按 item_id 升序生成当前轮产物快照。
 # outputs：Luban 生成的采集产出配置。
-func _make_output_snapshot(
-	outputs: Array[GlobalConfig.ItemPair]
-) -> Array[ItemStack]:
+func _make_output_snapshot(outputs: Array[GlobalConfig.ItemPair]) -> Array[ItemStack]:
 	var totals: Dictionary[int, int] = {}
 	for output: GlobalConfig.ItemPair in outputs:
 		totals[output.id] = totals.get(output.id, 0) + output.amount
@@ -196,10 +201,7 @@ func _on_movement_started() -> void:
 # 模态面板打开时立即取消当前轮。
 # _previous：变化前的模态状态；当前逻辑不读取。
 # current：变化后的模态状态。
-func _on_active_modal_changed(
-	_previous: UiStateService.ModalUi,
-	current: UiStateService.ModalUi
-) -> void:
+func _on_active_modal_changed(_previous: UiStateService.ModalUi, current: UiStateService.ModalUi) -> void:
 	if state == State.COLLECTING and current != UiStateService.ModalUi.NONE:
 		_cancel_round("采集已取消。")
 
@@ -207,13 +209,7 @@ func _on_active_modal_changed(
 # 判断当前锁定目标是否仍在原交互范围内且可以使用。
 # 形参：无。
 func _is_locked_target_available() -> bool:
-	return (
-		is_instance_valid(_locked_target)
-		and bool(player_interactor.call(
-			&"is_interactable_available",
-			_locked_target
-		))
-	)
+	return is_instance_valid(_locked_target) and player_interactor.is_interactable_available(_locked_target)
 
 
 # 原子提交当前轮全部产物并决定是否尝试连续下一轮。
@@ -233,9 +229,7 @@ func _complete_round() -> void:
 
 	for output: ItemStack in _outputs_snapshot:
 		added_items[output.item_id] = output.amount
-		item_totals[output.item_id] = _player.item_container.get_amount(
-			output.item_id
-		)
+		item_totals[output.item_id] = _player.item_container.get_amount(output.item_id)
 
 	var result := SystemResult.success("采集完成。", {
 		"facility_id": completed_ctx.facility_id,
@@ -250,11 +244,7 @@ func _complete_round() -> void:
 	collection_completed.emit(completed_ctx, result)
 
 	if _player.is_world_interact_held():
-		call_deferred(
-			&"_try_continue_collection",
-			completed_target,
-			completed_cmd
-		)
+		call_deferred(&"_try_continue_collection", completed_target, completed_cmd)
 
 
 # 清理当前轮状态，并按需通知玩家和屏蔽持续交互输入。
@@ -292,13 +282,7 @@ func _clear_round() -> void:
 func _try_continue_collection(target: Area2D, cmd: int) -> void:
 	if state != State.IDLE or not _player.is_world_interact_held():
 		return
-	if (
-		not is_instance_valid(target)
-		or not bool(player_interactor.call(
-			&"is_interactable_available",
-			target
-		))
-	):
+	if not is_instance_valid(target) or not player_interactor.is_interactable_available(target):
 		_stop_continuous_attempt("采集目标已失效。")
 		return
 
