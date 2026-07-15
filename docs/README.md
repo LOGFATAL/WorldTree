@@ -10,6 +10,12 @@
 
 - [项目需求总纲](requirements/WorldTree_项目需求总纲.md)：基于系统设计库和建筑设计库整理的长期产品需求、系统需求和建筑需求路线。
 
+## 规划与事项
+
+- [事项总表](planning/事项总表.md)：当前需求、架构事项和后续设计任务的统一排期入口。
+- [当前架构严苛审视与待办清单](planning/当前架构严苛审视与待办清单.md)：当前仍有效的架构待办与独立重构需求。
+- [正式生产检查清单](planning/正式生产检查清单.md)：每次生产化提交需要验证的场景、配置、交互、容器、世界树和 UI 条目。
+
 ## 已冻结功能设计
 
 - [背包快捷入口与全局 UI 输入规则](design/features/背包快捷入口与全局UI输入规则设计.md)：PlayerPanel、公共物品会话、模态状态和输入传播规则。
@@ -34,18 +40,17 @@
 - [Godot 版本适配记录](tech/Godot版本适配记录.md)：跨 Godot 版本保存编辑器、API、节点行为和工程升级差异。
 - [Godot 4.7 与 Luban 开发避坑手册](tech/Godot4.7与Luban开发避坑手册.md)：当前引擎版本规则、Luban 正式流程、架构约束、测试方法和已遇到问题的长期记录。
 - [当前运行时架构](tech/当前运行时架构.md)：当前七个 Autoload、新交互、设施组件、通用面板和夜晚链路。
-- [当前架构严苛审视与待办清单](tech/当前架构严苛审视与待办清单.md)：当前仍有效的架构待办与独立重构需求。
 - [根部地表正式场景入口](tech/根部地表正式场景入口.md)：唯一正式根部地表场景的节点结构和装配规则。
 - [正式 TileMapLayer 工作流](tech/正式TileMapLayer工作流.md)：正式地表 TileSet、TileMapLayer 分层和占位生成流程。
 - [启动链说明](tech/启动链说明.md)：`project.godot -> boot.tscn -> main.tscn -> root_surface_formal.tscn`。
 - [数据定义基线](tech/数据定义基线.md)：Luban Excel、生成代码和 JSON、ConfigDb 与 Repository 的当前边界。
-- [正式生产检查清单](tech/正式生产检查清单.md)：每次生产化提交需要验证的场景、配置、交互、容器、世界树和 UI 条目。
 - [运行时实例ID策略](tech/运行时实例ID策略.md)：动态对象如何生成 `simple_purifier_0001` 这类实例 ID。
 - [摄像机与显示基线](tech/摄像机与显示基线.md)：像素画面、窗口大小和摄像机策略。
 - [脚底基准与Y排序规范](tech/脚底基准与Y排序规范.md)：角色、建筑和场景物的排序基准。
 - [命名策略](tech/命名策略.md)：正式生产阶段的文件和系统命名倾向。
 - [注释风格审计](tech/注释风格审计.md)：中文注释和函数形参说明要求。
 - [Git 版本节奏](tech/Git版本节奏.md)：commit / push / tag 的正式生产规则。
+- [WorldTree 质量门](tech/WorldTree质量门.md)：受保护文件、集成测试、Godot、Luban 和 Git 的提交前自动检查。
 
 退役实现的细节保留在 `docs/progress/` 历史记录和冻结设计的删除清单中，不再作为当前技术入口。
 
@@ -68,7 +73,7 @@
 正式生产阶段提交前优先运行：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/debug/run_headless_smoke_check.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/quality/run_quality_gate.ps1 -Mode full
 ```
 
-该脚本使用 Godot 4.7 无头模式加载启动场景，确认工程能正常进入主场景。
+该质量门串行运行集成测试、Godot 解析与启动检查，并验证 Luban 生成物和受保护路径。

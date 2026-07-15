@@ -35,6 +35,7 @@ dist/
 *.swp
 *.swo
 ~$*
+/tmp/quality-gate/
 
 # Python helper-tool caches and virtual environments.
 __pycache__/
@@ -64,7 +65,11 @@ Thumbs.db
 Desktop.ini
 
 # Codex / local agent scratch state.
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/worldtree-quality-gate/
+!.agents/skills/worldtree-quality-gate/**
 .codex/
 
 # Explicitly keep Godot import sidecar files tracked.

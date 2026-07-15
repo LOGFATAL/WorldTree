@@ -1,0 +1,28 @@
+{
+  "godotPath": "D:\\Godot\\Godot_v4.7-stable_win64_console.exe",
+  "testGlob": "tests/integration/*_test.tscn",
+  "bootScene": "res://scenes/app/boot.tscn",
+  "bootQuitAfterSeconds": 5,
+  "processTimeoutSeconds": 120,
+  "integrationTestTimeoutSeconds": 30,
+  "logRoot": "tmp/quality-gate",
+  "luban": {
+    "executable": "tools/luban/Luban.exe",
+    "conf": "config/luban/luban.conf",
+    "expectedCode": "scripts/config/config.gd",
+    "expectedJsonDir": "data/json"
+  },
+  "protectedPaths": [
+    "config/luban/__beans__.xlsx",
+    "config/luban/__enums__.xlsx",
+    "config/luban/__tables__.xlsx",
+    "config/tables/facility.xlsx",
+    "config/tables/item.xlsx",
+    "config/tables/recipe.xlsx",
+    "data/json/building_tbcollection.json",
+    "scenes/interactables/interaction_area.tscn",
+    "scenes/interactables/purification_basin_ruin.tscn",
+    "scenes/interactables/world_tree_feed_point.tscn",
+    "scenes/ui/processing_panel.tscn"
+  ]
+}

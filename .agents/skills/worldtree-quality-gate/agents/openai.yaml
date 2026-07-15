@@ -1,0 +1,4 @@
+interface:
+  display_name: "WorldTree Quality Gate"
+  short_description: "Run WorldTree local deterministic quality checks."
+  default_prompt: "Run the appropriate WorldTree quality gate mode, read summary.json first, and report only the concise result or failed step."
