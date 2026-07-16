@@ -165,8 +165,8 @@ func complete_pending_upgrade() -> SystemResult:
 	var previous_level := facility_comp.level
 
 	water_container.reconfigure_slots(slot_infos)
-	facility_comp.level = target_level
 	pending_upgrade_level = 0
+	facility_comp.set_level(target_level)
 	upgrade_completed.emit(previous_level, facility_comp.level)
 	return SystemResult.success("世界树升级已经完成。")
 

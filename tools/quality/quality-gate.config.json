@@ -6,6 +6,9 @@
   "processTimeoutSeconds": 120,
   "integrationTestTimeoutSeconds": 30,
   "logRoot": "tmp/quality-gate",
+  "diffCheckExcludedPaths": [
+    "scripts/config/config.gd"
+  ],
   "luban": {
     "executable": "tools/luban/Luban.exe",
     "conf": "config/luban/luban.conf",

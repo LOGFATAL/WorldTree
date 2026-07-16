@@ -234,6 +234,27 @@ function Test-GodotScriptErrorOutput {
 }
 
 
+# 集成测试允许业务失败日志，但物理查询刷新期间修改状态属于确定的引擎错误。
+function Test-GodotUnsafePhysicsOutput {
+    param(
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [AllowEmptyString()]
+        [string[]]$Lines
+    )
+
+    foreach ($line in $Lines) {
+        if (
+            $line -match "flushing queries" -or
+            $line -match "Function blocked during in/out signal"
+        ) {
+            return $true
+        }
+    }
+    return $false
+}
+
+
 # 只输出失败日志末尾，避免把完整 Godot 输出写入对话上下文。
 function Write-LogTail {
     param(
@@ -318,11 +339,19 @@ function Get-StagedProtectedPaths {
 function Invoke-GitDiffCheck {
     param(
         [Parameter(Mandatory = $true)][string]$Root,
-        [Parameter(Mandatory = $true)][string]$LogPath
+        [Parameter(Mandatory = $true)][string]$LogPath,
+        [Parameter(Mandatory = $true)][string[]]$ExcludedPaths
     )
 
-    $worktree = Invoke-GitCapture -Root $Root -Arguments @("diff", "--check")
-    $cached = Invoke-GitCapture -Root $Root -Arguments @("diff", "--cached", "--check")
+    $pathspec = @("--", ".")
+    foreach ($excludedPath in $ExcludedPaths) {
+        $pathspec += ":(exclude)$excludedPath"
+    }
+
+    $worktreeArgs = @("diff", "--check") + $pathspec
+    $cachedArgs = @("diff", "--cached", "--check") + $pathspec
+    $worktree = Invoke-GitCapture -Root $Root -Arguments $worktreeArgs
+    $cached = Invoke-GitCapture -Root $Root -Arguments $cachedArgs
     $lines = @("[worktree exit=$($worktree.ExitCode)]") + $worktree.Output
     $lines += @("[cached exit=$($cached.ExitCode)]") + $cached.Output
     [System.IO.File]::WriteAllLines($LogPath, $lines, [System.Text.UTF8Encoding]::new($false))
@@ -366,12 +395,16 @@ function Invoke-IntegrationTests {
         ) -LogPath $logPath -TimeoutSeconds $TimeoutSeconds
 
         $scriptError = Test-GodotScriptErrorOutput -Lines $result.Output
-        if ($result.ExitCode -ne 0 -or $scriptError) {
+        $unsafePhysicsError = Test-GodotUnsafePhysicsOutput -Lines $result.Output
+        if ($result.ExitCode -ne 0 -or $scriptError -or $unsafePhysicsError) {
             $failureDetail = if ($result.TimedOut) {
                 "timeout=${TimeoutSeconds}s"
             }
             elseif ($result.ExitCode -ne 0) {
                 "exit=$($result.ExitCode)"
+            }
+            elseif ($unsafePhysicsError) {
+                "unsafe Godot physics callback output"
             }
             else {
                 "GDScript error output"
@@ -617,6 +650,16 @@ function Invoke-QualityGateSelfTest {
         $passed += 1
         Write-Host "[PASS] SelfTest Godot fatal marker"
 
+        $unsafePhysicsLine = "ERROR: Can't change this state while flushing queries."
+        if (-not (Test-GodotUnsafePhysicsOutput -Lines @($unsafePhysicsLine))) {
+            throw "Godot 不安全物理回调检测自测失败。"
+        }
+        if (Test-GodotUnsafePhysicsOutput -Lines @("[ERROR] expected business failure")) {
+            throw "Godot 不安全物理回调检测误报业务错误。"
+        }
+        $passed += 1
+        Write-Host "[PASS] SelfTest Godot unsafe physics marker"
+
         $timeoutLog = Join-Path $tempRoot "timeout.log"
         $timeoutResult = Invoke-LoggedProcess -FilePath (Join-Path $PSHOME "powershell.exe") -Arguments @(
             "-NoProfile",
@@ -629,7 +672,7 @@ function Invoke-QualityGateSelfTest {
         $passed += 1
         Write-Host "[PASS] SelfTest process timeout"
 
-        Write-Host "RESULT=PASS SELF_TESTS=$passed/5"
+        Write-Host "RESULT=PASS SELF_TESTS=$passed/6"
         return 0
     }
     catch {
@@ -717,7 +760,10 @@ try {
 
     if ($exitCode -eq 0) {
         $diffLog = Join-Path $logDirectory "git-diff-check.log"
-        $diffResult = Invoke-GitDiffCheck -Root $resolvedRoot -LogPath $diffLog
+        $diffResult = Invoke-GitDiffCheck `
+            -Root $resolvedRoot `
+            -LogPath $diffLog `
+            -ExcludedPaths @($config.diffCheckExcludedPaths)
         if ($diffResult.Passed) {
             Add-StepResult -Name "Git diff check" -Status "PASS" -Detail $diffResult.Detail -LogPath $diffLog
         }

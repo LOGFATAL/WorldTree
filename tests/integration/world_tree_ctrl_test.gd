@@ -108,12 +108,24 @@ func _test_duplicate_costs_are_aggregated() -> bool:
 func _test_submit_and_complete_upgrade() -> bool:
 	var fixture := _make_fixture()
 	var ctrl := fixture.ctrl as WorldTreeCtrl
+	var facility := fixture.facility as FacilityComp
 	var player_items := fixture.player_items as ItemContainerComp
 	var water := fixture.water as ItemContainerComp
 	var submitted_levels: Array[int] = []
 	var completed_levels: Array[Vector2i] = []
+	var signal_order: Array[StringName] = []
+	var level_observation := {"state_ready": false}
 	ctrl.upgrade_submitted.connect(func(target_level: int) -> void: submitted_levels.append(target_level))
-	ctrl.upgrade_completed.connect(func(previous_level: int, current_level: int) -> void: completed_levels.append(Vector2i(previous_level, current_level)))
+	facility.level_changed.connect(func(previous_level: int, current_level: int) -> void:
+		signal_order.append(&"level_changed")
+		level_observation["state_ready"] = previous_level == 1 and current_level == 2
+		level_observation["state_ready"] = level_observation["state_ready"] and ctrl.pending_upgrade_level == 0
+		level_observation["state_ready"] = level_observation["state_ready"] and water.can_add_item(1001, 70)
+	)
+	ctrl.upgrade_completed.connect(func(previous_level: int, current_level: int) -> void:
+		signal_order.append(&"upgrade_completed")
+		completed_levels.append(Vector2i(previous_level, current_level))
+	)
 	player_items.try_add_item(1003, 1)
 	water.try_add_item(1001, 20)
 
@@ -135,6 +147,10 @@ func _test_submit_and_complete_upgrade() -> bool:
 	if not _expect(completed.succeeded, "待升级状态应该能够完成。"):
 		return false
 	if not _expect(ctrl.get_current_level() == 2 and not ctrl.has_pending_upgrade(), "升级完成后等级和 pending 状态错误。"):
+		return false
+	if not _expect(level_observation["state_ready"], "level_changed 回调必须观察到已扩容水槽和已清空 pending 的最终状态。"):
+		return false
+	if not _expect(signal_order == [&"level_changed", &"upgrade_completed"], "等级变化信号必须先于世界树升级完成信号。"):
 		return false
 	if not _expect(water.get_amount(1001) == 10 and water.try_add_item(1001, 70), "升级后应该保留淡水并把容量提高到 80。"):
 		return false

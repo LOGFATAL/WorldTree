@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://bwy0s2upy1ofx"]
 
+[ext_resource type="Script" uid="uid://bs8ff610xsi2b" path="res://scripts/systems/world_unlock/world_unlock_ctrl.gd" id="1_g3loi"]
 [ext_resource type="Script" uid="uid://b0nseejnwpmux" path="res://scripts/world/regions/region_host_ctrl.gd" id="1_r5qur"]
 [ext_resource type="PackedScene" uid="uid://bgacx7i1dr6sr" path="res://scenes/world/root_surface/root_surface_formal.tscn" id="1_root_surface"]
 [ext_resource type="PackedScene" path="res://scenes/ui/interaction_prompt.tscn" id="2_interaction_prompt"]
@@ -18,9 +19,13 @@
 
 [node name="ServicesRoot" type="Node" parent="." unique_id=2070070137]
 
+[node name="WorldUnlockCtrl" type="Node" parent="ServicesRoot" unique_id=108585984 node_paths=PackedStringArray("region_host_ctrl")]
+script = ExtResource("1_g3loi")
+region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
+
 [node name="WorldRoot" type="Node2D" parent="." unique_id=210889546]
 
-[node name="RegionHost" type="Node2D" parent="WorldRoot" unique_id=1841927721 node_paths=PackedStringArray("initial_region", "player", "game_input_ctrl", "player_interactor", "camera_follow", "travel_fade")]
+[node name="RegionHost" type="Node2D" parent="WorldRoot" unique_id=1841927721 node_paths=PackedStringArray("initial_region", "player", "game_input_ctrl", "player_interactor", "camera_follow", "travel_fade", "world_unlock_ctrl")]
 script = ExtResource("1_r5qur")
 initial_region = NodePath("RootSurfaceFormal")
 player = NodePath("../ActorsRoot/Player")
@@ -28,6 +33,7 @@ game_input_ctrl = NodePath("../../GameInputCtrl")
 player_interactor = NodePath("../ActorsRoot/Player/InteractionDetector")
 camera_follow = NodePath("../CameraRig")
 travel_fade = NodePath("../../UiRoot/TravelFade")
+world_unlock_ctrl = NodePath("../../ServicesRoot/WorldUnlockCtrl")
 
 [node name="RootSurfaceFormal" parent="WorldRoot/RegionHost" unique_id=1350342029 instance=ExtResource("1_root_surface")]
 
@@ -75,9 +81,8 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 0)
-mouse_filter = 0
 
-[node name="DebugConsole" parent="UiRoot" node_paths=PackedStringArray("player", "region_host", "game_input_ctrl") instance=ExtResource("6_debug_console")]
+[node name="DebugConsole" parent="UiRoot" unique_id=1604553654 node_paths=PackedStringArray("player", "region_host", "game_input_ctrl") instance=ExtResource("6_debug_console")]
 player = NodePath("../../WorldRoot/ActorsRoot/Player")
 region_host = NodePath("../../WorldRoot/RegionHost")
 game_input_ctrl = NodePath("../../GameInputCtrl")

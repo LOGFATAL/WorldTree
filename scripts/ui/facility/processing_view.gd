@@ -118,7 +118,6 @@ func _connect_signals() -> void:
 	_processing_comp.state_changed.connect(_on_processing_state_changed)
 	_processing_comp.stop_requested.connect(_on_stop_requested)
 	_processing_comp.cycle_completed.connect(_on_cycle_completed)
-	_processing_comp.processing_stopped.connect(_on_processing_stopped)
 	_processing_comp.tree_exiting.connect(_on_processing_target_tree_exiting)
 
 
@@ -138,8 +137,6 @@ func _disconnect_signals() -> void:
 		_processing_comp.stop_requested.disconnect(_on_stop_requested)
 	if _processing_comp.cycle_completed.is_connected(_on_cycle_completed):
 		_processing_comp.cycle_completed.disconnect(_on_cycle_completed)
-	if _processing_comp.processing_stopped.is_connected(_on_processing_stopped):
-		_processing_comp.processing_stopped.disconnect(_on_processing_stopped)
 	if _processing_comp.tree_exiting.is_connected(_on_processing_target_tree_exiting):
 		_processing_comp.tree_exiting.disconnect(_on_processing_target_tree_exiting)
 
@@ -209,13 +206,6 @@ func _on_stop_requested() -> void:
 # 一轮产物写入后刷新当前轮显示，不发送公共完成提示。
 # _recipe_id：刚刚完成的配方 ID，本函数不直接使用。
 func _on_cycle_completed(_recipe_id: int) -> void:
-	_refresh_processing_controls()
-
-
-# 连续加工正式停止后刷新停机原因。
-# _recipe_id：停止前锁定的配方 ID，本函数不直接使用。
-# _reason：本次停止原因，本函数从 ProcessingComp 当前状态统一读取。
-func _on_processing_stopped(_recipe_id: int, _reason: ProcessingComp.StopReason) -> void:
 	_refresh_processing_controls()
 
 

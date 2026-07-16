@@ -36,6 +36,8 @@ func _ready() -> void:
 		return
 	if not _test_all_matching_to_container_distribution():
 		return
+	if not await _test_released_transfer_target_is_safe():
+		return
 
 	print("[WorldTreeTest] item slot transfer passed")
 	get_tree().quit(0)
@@ -48,6 +50,10 @@ func _test_partial_merge_and_empty_move() -> bool:
 	if not _expect(container.try_add_item(1000, 65), "测试容器应该能加入 65 份污水。"):
 		return false
 
+	var observed := {"item_changes": 0}
+	container.item_amount_changed.connect(func(_item_id: int, _previous: int, _current: int) -> void:
+		observed["item_changes"] += 1
+	)
 	var total_before := container.get_amount(1000)
 	var merged := container.try_transfer_slot_to_slot(container, 0, 1, 1000, 40)
 	if not _expect(merged.succeeded, "相同物品槽应该允许部分合并。"):
@@ -62,6 +68,8 @@ func _test_partial_merge_and_empty_move() -> bool:
 		return false
 	if not _expect(container.get_stack(1).amount == 30 and container.get_stack(2).amount == 10, "空槽移动后的数量不正确。"):
 		return false
+	if not _expect(observed["item_changes"] == 0, "同容器合并和移动不能发送总量未变化信号。"):
+		return false
 	return _expect(container.get_amount(1000) == total_before, "同容器转移前后污水总量必须守恒。")
 
 
@@ -72,6 +80,10 @@ func _test_full_stack_swap() -> bool:
 	if not _expect(container.try_add_item(1000, 40) and container.try_add_item(1003, 20), "交换测试物品应该能够写入两个槽位。"):
 		return false
 
+	var observed := {"item_changes": 0}
+	container.item_amount_changed.connect(func(_item_id: int, _previous: int, _current: int) -> void:
+		observed["item_changes"] += 1
+	)
 	var totals_before := container.get_all_item_amounts()
 	var swapped := container.try_transfer_slot_to_slot(container, 0, 1, 1000, 40)
 	if not _expect(swapped.succeeded and bool(swapped.changes["swapped"]), "完整的不同物品堆应该能够交换。"):
@@ -79,6 +91,8 @@ func _test_full_stack_swap() -> bool:
 	if not _expect(container.get_stack(0).item_id == 1003 and container.get_stack(0).amount == 20, "交换后源槽应该保存生命芽。"):
 		return false
 	if not _expect(container.get_stack(1).item_id == 1000 and container.get_stack(1).amount == 40, "交换后目标槽应该保存污水。"):
+		return false
+	if not _expect(observed["item_changes"] == 0, "同容器交换不能发送两种物品的总量未变化信号。"):
 		return false
 	return _expect(container.get_all_item_amounts() == totals_before, "不同物品交换前后总量必须守恒。")
 
@@ -273,6 +287,44 @@ func _test_all_matching_to_container_distribution() -> bool:
 	if not _expect(not rejected.succeeded, "净水器 input 不应该批量接收生命芽。"):
 		return false
 	return _expect(incompatible_source.get_all_item_amounts() == source_before and incompatible_target.get_all_item_amounts() == target_before, "被拒绝的批量转移不能修改源容器或目标容器。")
+
+
+# 验证目标容器释放后四个公开批量转移 API 都会安全失败且没有副作用。
+# 形参：无。
+func _test_released_transfer_target_is_safe() -> bool:
+	var source := _make_container(2)
+	var target := _make_container(2)
+	if not _expect(source.try_add_item(1000, 40), "失效目标测试应该能够初始化源物品。"):
+		return false
+
+	var observed := {"slot_changes": 0, "item_changes": 0}
+	source.slot_changed.connect(func(_slot_id: int, _previous: ItemStack, _current: ItemStack) -> void:
+		observed["slot_changes"] += 1
+	)
+	source.item_amount_changed.connect(func(_item_id: int, _previous: int, _current: int) -> void:
+		observed["item_changes"] += 1
+	)
+	var source_snapshot := source.get_all_item_amounts()
+	var items: Array[ItemStack] = [ItemStack.new(1000, 10)]
+
+	target.queue_free()
+	await get_tree().process_frame
+
+	var results: Array[bool] = [
+		source.can_transfer_items_to(target, items),
+		source.try_transfer_items_to(target, items),
+		source.can_transfer_item_to(target, 1000, 10),
+		source.try_transfer_item_to(target, 1000, 10),
+	]
+	if not _expect(results == [false, false, false, false], "目标释放后四个公开转移 API 必须全部安全失败。"):
+		return false
+	if not _expect(source.get_all_item_amounts() == source_snapshot, "失效目标调用不能修改源容器物品。"):
+		return false
+	if not _expect(observed["slot_changes"] == 0 and observed["item_changes"] == 0, "失效目标调用不能发送源容器变化信号。"):
+		return false
+
+	source.free()
+	return true
 
 
 # 创建具有指定普通槽位数量的测试容器。

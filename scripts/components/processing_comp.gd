@@ -262,8 +262,8 @@ func _stop_processing(reason: StopReason) -> void:
 	last_stop_reason = reason
 	active_recipe_id = 0
 	_clear_cycle_snapshot()
-	_set_state(State.IDLE)
 	set_process(false)
+	_set_state(State.IDLE)
 	processing_stopped.emit(stopped_recipe_id, reason)
 
 

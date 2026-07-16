@@ -3,13 +3,15 @@
 [ext_resource type="Script" uid="uid://c04p44pnasnwv" path="res://scripts/world/regions/region_ctrl.gd" id="1_m88q3"]
 [ext_resource type="PackedScene" uid="uid://ci6vm0t08mq86" path="res://scenes/world/back_mountain/back_mountain_map_layers.tscn" id="2_m88q3"]
 [ext_resource type="PackedScene" uid="uid://d8l6yqj2pk1a" path="res://scenes/interactables/travel_passage.tscn" id="3_travel_passage"]
+[ext_resource type="Script" uid="uid://bbmx8s2ag2ane" path="res://scripts/world/regions/region_unlock_ctrl.gd" id="4_5f1vk"]
 
-[node name="BackMountain" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points")]
+[node name="BackMountain" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl")]
 script = ExtResource("1_m88q3")
 region_id = &"back_mountain"
 map_layers = NodePath("MapLayers")
 actors = NodePath("Actors")
 spawn_points = NodePath("SpawnPoints")
+region_unlock_ctrl = NodePath("RegionUnlockCtrl")
 
 [node name="MapLayers" parent="." unique_id=456770353 instance=ExtResource("2_m88q3")]
 
@@ -19,7 +21,7 @@ y_sort_enabled = true
 [node name="Interactables" type="Node2D" parent="." unique_id=409801269]
 y_sort_enabled = true
 
-[node name="RootSurfaceSouthExit" parent="Interactables" instance=ExtResource("3_travel_passage")]
+[node name="RootSurfaceSouthExit" parent="Interactables" unique_id=1695324591 instance=ExtResource("3_travel_passage")]
 position = Vector2(512, 496)
 
 [node name="FacilityComp" parent="Interactables/RootSurfaceSouthExit" index="1"]
@@ -42,5 +44,8 @@ position = Vector2(512, 400)
 rotation = -1.5707964
 
 [node name="Debug" type="Node2D" parent="." unique_id=982786619]
+
+[node name="RegionUnlockCtrl" type="Node" parent="." unique_id=703119712]
+script = ExtResource("4_5f1vk")
 
 [editable path="Interactables/RootSurfaceSouthExit"]

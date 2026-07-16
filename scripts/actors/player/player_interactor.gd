@@ -68,11 +68,12 @@ func get_active_interactable() -> Area2D:
 
 
 # 判断指定交互目标是否仍在范围内且可以使用。
-# interactable：需要检查的原始锁定交互目标。
+# interactable：需要检查的原始锁定交互目标；允许传入已经失效的跨帧引用。
 # 返回：目标有效、仍在范围内且当前允许交互时返回 true。
-func is_interactable_available(interactable: Area2D) -> bool:
+func is_interactable_available(interactable: Variant) -> bool:
 	return (
 		is_instance_valid(interactable)
+		and interactable is Area2D
 		and _detection_enabled
 		and _nearby_interactables.has(interactable)
 		and _can_use_interactable(interactable)
@@ -91,6 +92,8 @@ func set_detection_enabled(enabled: bool) -> void:
 	if enabled:
 		return
 
+	for interactable: Area2D in _nearby_interactables:
+		_disconnect_interactable_state(interactable)
 	_nearby_interactables.clear()
 	if _active_interactable != null:
 		_active_interactable = null
@@ -106,24 +109,66 @@ func _on_area_entered(area: Area2D) -> void:
 		return
 	if not _nearby_interactables.has(area):
 		_nearby_interactables.append(area)
+		_connect_interactable_state(area)
 	_refresh_active_interactable()
 
 
 # 当检测范围离开一个 Area2D 时，从候选列表移除它。
 # 形参 area：刚离开玩家交互检测范围的 Area2D。
 func _on_area_exited(area: Area2D) -> void:
+	_disconnect_interactable_state(area)
 	_nearby_interactables.erase(area)
 	_refresh_active_interactable()
 
 
+# 监听候选交互区域的状态变化，以便立即重算目标并刷新当前目标界面。
+# interactable：状态刚刚发生变化的候选交互区域。
+func _connect_interactable_state(interactable: Area2D) -> void:
+	var typed_interactable := interactable as InteractableComp
+	if typed_interactable == null:
+		return
+
+	var callback := _on_interactable_state_changed.bind(interactable)
+	if not typed_interactable.interaction_state_changed.is_connected(callback):
+		typed_interactable.interaction_state_changed.connect(callback)
+
+
+# 停止监听已经离开检测范围的交互区域。
+# interactable：不再属于当前候选列表的交互区域；允许传入已经失效的引用。
+func _disconnect_interactable_state(interactable: Variant) -> void:
+	if not is_instance_valid(interactable) or not interactable is Area2D:
+		return
+
+	var typed_interactable := interactable as InteractableComp
+	if typed_interactable == null:
+		return
+
+	var callback := _on_interactable_state_changed.bind(interactable)
+	if typed_interactable.interaction_state_changed.is_connected(callback):
+		typed_interactable.interaction_state_changed.disconnect(callback)
+
+
+# 交互区域状态变化后重算最近目标；当前目标未更换时仍通知界面刷新。
+# interactable：状态刚刚发生变化的候选交互区域；设施整棵退出时可能已经失效。
+func _on_interactable_state_changed(interactable: Variant) -> void:
+	if not is_instance_valid(interactable) or not interactable is Area2D:
+		_refresh_active_interactable()
+		return
+	if not _nearby_interactables.has(interactable):
+		return
+
+	var refresh_current: bool = _active_interactable == interactable
+	_refresh_active_interactable(refresh_current)
+
+
 # 清理候选列表并重新计算当前优先交互目标。
-# 形参：无。
-func _refresh_active_interactable() -> void:
+# force_emit：当前目标身份未变化时，是否仍发出刷新信号。
+func _refresh_active_interactable(force_emit: bool = false) -> void:
 	var previous := _active_interactable
 	_prune_interactables()
 	_active_interactable = _find_nearest_interactable()
 
-	if previous != _active_interactable:
+	if force_emit or previous != _active_interactable:
 		active_interactable_changed.emit(_active_interactable)
 
 
@@ -156,22 +201,26 @@ func _find_nearest_interactable() -> Area2D:
 
 
 # 判断一个 Area2D 是否具备手动交互接口。
-# area：需要检查的 Area2D。
-func _is_interactable_candidate(area: Area2D) -> bool:
-	if not is_instance_valid(area) or not area.has_method("interact"):
+# area：需要检查的候选引用；允许传入已经失效的跨帧引用。
+func _is_interactable_candidate(area: Variant) -> bool:
+	if not is_instance_valid(area) or not area is Area2D:
+		return false
+	var area_node := area as Area2D
+	if not area_node.has_method("interact"):
 		return false
 
-	var interactable := area as InteractableComp
+	var interactable := area_node as InteractableComp
 	return interactable == null or interactable.is_manual_activation()
 
 
 # 判断一个候选交互点当前是否允许玩家使用。
-# 形参 interactable：已经具备 interact() 方法的候选交互点。
-func _can_use_interactable(interactable: Area2D) -> bool:
+# interactable：需要验证可用性的候选引用；允许传入已经失效的跨帧引用。
+func _can_use_interactable(interactable: Variant) -> bool:
 	if not _is_interactable_candidate(interactable):
 		return false
-	if interactable.has_method("can_interact"):
-		return interactable.can_interact(_get_interactor_actor())
+	var area := interactable as Area2D
+	if area.has_method("can_interact"):
+		return area.can_interact(_get_interactor_actor())
 	return true
 
 

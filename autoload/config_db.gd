@@ -34,6 +34,9 @@ var recipe: RecipeConfigRepo = null
 
 # 设施领域的配置查询仓库。
 var facility: FacilityConfigRepo = null
+
+# 世界领域的配置查询仓库。
+var world: WorldConfigRepo = null
 #----------------------------------------------------------------------------#
 
 
@@ -52,6 +55,7 @@ func reload_config() -> bool:
 	item = null
 	recipe = null
 	facility = null
+	world = null
 
 	_tables = GlobalConfig.ConfigTables.new(Callable(self, "_load_json_table"))
 	if _tables == null or not _load_errors.is_empty():
@@ -62,6 +66,7 @@ func reload_config() -> bool:
 	item = ItemConfigRepo.new(_tables.TbItem)
 	recipe = RecipeConfigRepo.new(_tables.TbRecipe)
 	facility = FacilityConfigRepo.new(_tables)
+	world = WorldConfigRepo.new(_tables)
 
 	_load_state = LoadState.READY
 	return true

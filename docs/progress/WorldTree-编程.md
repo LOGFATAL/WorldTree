@@ -1,6 +1,6 @@
 # WorldTree 编程线程进度
 
-更新日期：2026-07-15
+更新日期：2026-07-16
 
 本文只保留当前可执行状态、近期决策和下一步。2026-07-03 至 2026-07-13 的完整时间线已归档到 `docs/progress/archive/WorldTree-编程-2026-07-03至2026-07-13.md`。
 
@@ -12,6 +12,8 @@
 - 玩家背包和设施存储统一使用 `ItemContainerComp`，跨容器操作由 `ItemUiSessionCtrl` 负责。
 - `FacilityPanelCtrl + FacilityDetailView` 已支持净水器加工详情和世界树详情。
 - 世界树使用 `FacilityComp.level` 作为等级唯一真相，升级在夜晚完成。
+- `WorldUnlockCtrl + RegionUnlockCtrl` 已把世界树等级转化为永久地表变化和后山通路解锁。
+- Main 永久壳、三个正式区域缓存、手动/自动旅行和开发者控制台已接通。
 - PlayerPanel、全局 E/B/Esc 输入规则、计时采集、按住 E 连续采集和头顶进度条已接通。
 - 旧资源银行、旧 Router/Dispatcher/Executor、旧 `.tres` 定义、旧世界树阶段和地图胶水控制器已退出正式运行链。
 
@@ -26,6 +28,9 @@
 
 ## 最近完成
 
+- WT-010 通用世界解锁与首个复苏里程碑已完成：首批三个稳定 ID、区域效果、夜晚摘要和首次访问同步均已接通。
+- 枯根移除后的区域状态恢复改用实例 ID 查找，避免已释放对象作为 TypedDictionary 键导致迭代错误。
+- 世界与区域稳定 ID 改为按 `StringName` 文本排序，不依赖 Godot 内部 Name 标识顺序。
 - 计时采集冻结需求已经完成：单轮计时、目标锁定、移动/模态 UI/目标失效取消、原子产出和 held E 连续下一轮。
 - `PlayerInteractor` 已建立静态类型边界，正式消费者不再使用字符串 `call()` 或 `has_method()`。
 - 计时采集输入和取消矩阵已补齐专项集成测试。
@@ -36,9 +41,9 @@
 
 ## 下一任务顺序
 
-1. 为第一座正式修复设施建立独立设计，确认设施 ID、成本、修复后功能和资源软锁。
-2. 再评估 UI 多分辨率视觉检查。
-3. 存档、通用升级系统、物品 ID 生成和公共模态面板基类等待各自触发条件，不提前实现。
+1. 按已冻结设计实现 WT-011 正式存档、版本迁移与存档入口。
+2. 再进入地面掉落物、第一版正式资源经济和后山第一采集循环。
+3. 通用升级系统等待工作台或储物设施成为第二消费者后再评审抽取。
 
 ## 保护边界
 
@@ -66,4 +71,4 @@
 - 架构清单：`docs/planning/当前架构严苛审视与待办清单.md`
 - 职责导航：`docs/tech/代码职责与目录导航.md`
 - 一键质量门：`tools/quality/run_quality_gate.ps1`
-- 当前专项测试位于 `tests/integration`；本轮 full quality gate 已通过 24/24 集成测试、Godot 解析、启动 smoke 和 Luban 语义比较。
+- 当前专项测试位于 `tests/integration`；本轮 full quality gate 已通过 32/32 集成测试、Godot 解析、启动 smoke 和 Luban 语义比较。

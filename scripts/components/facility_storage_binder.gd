@@ -30,11 +30,13 @@ func can_apply_level(level_value: int) -> bool:
 	if level_value <= 0:
 		return false
 
-	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, level_value, storage_key)
+	var slot_infos := ConfigDb.facility.get_storage_slots(
+		facility_comp.facility_id,
+		level_value,
+		storage_key
+	)
 	if slot_infos.is_empty():
 		return false
-	if container.get_total_amount() == 0:
-		return true
 	return container.can_reconfigure_slots(slot_infos)
 
 

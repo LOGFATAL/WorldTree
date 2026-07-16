@@ -537,30 +537,36 @@ func try_transfer_all_matching_to_container(
 # 预检一批物品能否完整转移到目标容器，不修改任何状态。
 # target：接收物品的目标容器。
 # items：准备转移的物品堆列表。
-func can_transfer_items_to(target: ItemContainerComp, items: Array[ItemStack]) -> bool:
-	if target == null or target == self or items.is_empty():
+func can_transfer_items_to(target: Variant, items: Array[ItemStack]) -> bool:
+	if not is_instance_valid(target) or not target is ItemContainerComp or items.is_empty():
+		return false
+	var target_container := target as ItemContainerComp
+	if target_container == self:
 		return false
 	if _build_removed_slots(items).is_empty():
 		return false
-	return not target._build_added_slots(items).is_empty()
+	return not target_container._build_added_slots(items).is_empty()
 
 
 # 原子地把一批物品转移到目标容器。
 # target：接收物品的目标容器。
 # items：准备转移的物品堆列表。
-func try_transfer_items_to(target: ItemContainerComp, items: Array[ItemStack]) -> bool:
-	if target == null or target == self or items.is_empty():
+func try_transfer_items_to(target: Variant, items: Array[ItemStack]) -> bool:
+	if not is_instance_valid(target) or not target is ItemContainerComp or items.is_empty():
+		return false
+	var target_container := target as ItemContainerComp
+	if target_container == self:
 		return false
 
 	var source_next_slots := _build_removed_slots(items)
 	if source_next_slots.is_empty():
 		return false
 
-	var target_next_slots := target._build_added_slots(items)
+	var target_next_slots := target_container._build_added_slots(items)
 	if target_next_slots.is_empty():
 		return false
 
-	_commit_transfer(target, source_next_slots, target_next_slots, items)
+	_commit_transfer(target_container, source_next_slots, target_next_slots, items)
 	return true
 
 
@@ -568,7 +574,7 @@ func try_transfer_items_to(target: ItemContainerComp, items: Array[ItemStack]) -
 # target：接收物品的目标容器。
 # item_id：准备转移的物品配置 ID。
 # amount：准备转移的数量。
-func can_transfer_item_to(target: ItemContainerComp, item_id: int, amount: int) -> bool:
+func can_transfer_item_to(target: Variant, item_id: int, amount: int) -> bool:
 	var items: Array[ItemStack] = [ItemStack.new(item_id, amount)]
 	return can_transfer_items_to(target, items)
 
@@ -577,7 +583,7 @@ func can_transfer_item_to(target: ItemContainerComp, item_id: int, amount: int) 
 # target：接收物品的目标容器。
 # item_id：准备转移的物品配置 ID。
 # amount：准备转移的数量。
-func try_transfer_item_to(target: ItemContainerComp, item_id: int, amount: int) -> bool:
+func try_transfer_item_to(target: Variant, item_id: int, amount: int) -> bool:
 	var items: Array[ItemStack] = [ItemStack.new(item_id, amount)]
 	return try_transfer_items_to(target, items)
 
@@ -775,7 +781,10 @@ func _emit_slot_changes(previous_slots: Array[ItemSlot], previous_amounts: Dicti
 			slot_changed.emit(_slots[slot_index].slot_id, previous_stack, current_stack)
 
 	for item_id: int in previous_amounts:
-		item_amount_changed.emit(item_id, previous_amounts[item_id], get_amount(item_id))
+		var previous_amount: int = previous_amounts[item_id]
+		var current_amount := get_amount(item_id)
+		if previous_amount != current_amount:
+			item_amount_changed.emit(item_id, previous_amount, current_amount)
 
 
 # 判断两个可为空的格子内容是否完全一致。

@@ -1,29 +1,24 @@
 extends Node
 
-# 正式床场景经过配置解析、SLEEP 分发和夜晚升级的端到端集成测试。
+# 正式 Main 中床交互、夜晚升级和世界解锁的端到端集成测试。
 
-# 正式世界树场景。
-const WORLD_TREE_SCENE: PackedScene = preload("res://scenes/world/root_surface/world_tree_root.tscn")
-
-# 正式归根共鸣土床场景。
-const TREEHOUSE_BED_SCENE: PackedScene = preload("res://scenes/interactables/treehouse_bed.tscn")
-
-# 正式玩家场景。
-const PLAYER_SCENE: PackedScene = preload("res://scenes/actors/player/player.tscn")
+# 测试直接实例化的正式 Main 场景。
+const MAIN_SCENE: PackedScene = preload("res://scenes/app/main.tscn")
 
 
-# 验证床配置、正式交互和世界树夜晚升级闭环。形参：无。
+# 验证床配置、正式交互、世界树升级和首批世界解锁闭环。形参：无。
 func _ready() -> void:
 	GameClockService.reset_clock()
 	FeedbackService.clear_message()
 
-	var world_tree := WORLD_TREE_SCENE.instantiate()
-	var bed := TREEHOUSE_BED_SCENE.instantiate()
-	var player := PLAYER_SCENE.instantiate() as PlayerCtrl
-	add_child(world_tree)
-	add_child(bed)
-	add_child(player)
+	var main := MAIN_SCENE.instantiate()
+	add_child(main)
 
+	var root_surface := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
+	var world_tree := root_surface.get_node("SetPieces/WorldTreeRoot")
+	var bed := root_surface.get_node("Interactables/TreehouseBed")
+	var player := main.get_node("WorldRoot/ActorsRoot/Player") as PlayerCtrl
+	var world_unlock := main.get_node("ServicesRoot/WorldUnlockCtrl") as WorldUnlockCtrl
 	var facility := bed.get_node("FacilityComp") as FacilityComp
 	var interactable := bed.get_node("MainInteractable") as InteractableComp
 	var ctrl := world_tree.get_node("WorldTreeCtrl") as WorldTreeCtrl
@@ -39,7 +34,8 @@ func _ready() -> void:
 		return
 	if not _expect(interactable.facility_comp == facility and interactable.action_target == null, "床的交互区域装配错误。"):
 		return
-	if not _expect(info != null and info.action == GlobalConfig.InteractAct.SLEEP and info.prompt == "睡觉", "床没有解析出 SLEEP 配置。"):
+	var sleep_config_valid := info != null and info.action == GlobalConfig.InteractAct.SLEEP and info.prompt == "睡觉"
+	if not _expect(sleep_config_valid, "床没有解析出 SLEEP 配置。"):
 		return
 	if not _expect(interactable.check_interaction(player).succeeded, "正式床的睡眠交互预检应该成功。"):
 		return
@@ -56,7 +52,21 @@ func _ready() -> void:
 		return
 	if not _expect(not ctrl.has_pending_upgrade() and water.get_amount(1001) == 10, "睡眠完成升级后应该清空 pending 并保留剩余淡水。"):
 		return
-	if not _expect(first_sleep.message == "第 2 天清晨：世界树成长至 Lv2。" and FeedbackService.get_latest_message() == first_sleep.message, "第一次睡眠没有生成升级清晨反馈。"):
+	var expected_ids := _get_expected_unlock_ids(2)
+	var expected_feedback := _build_expected_upgrade_feedback(2, 2, expected_ids)
+	if not _expect(first_sleep.message == expected_feedback, "第一次睡眠没有生成升级与世界解锁清晨反馈。"):
+		return
+	if not _expect(FeedbackService.get_latest_message() == first_sleep.message, "第一次睡眠反馈没有写入 FeedbackService。"):
+		return
+	for unlock_id: StringName in expected_ids:
+		if not _expect(world_unlock.is_unlocked(unlock_id), "第一次睡眠没有提交世界解锁 %s。" % unlock_id):
+			return
+	await get_tree().process_frame
+	if not _expect(not root_surface.has_node("SetPieces/BackMountainRoots"), "首个复苏后应该移除后山入口枯根。"):
+		return
+	if not _expect((root_surface.get_node("SetPieces/RestoredPatchVisual") as Sprite2D).visible, "首个复苏后应该显示复苏地表。"):
+		return
+	if not _expect((root_surface.get_node("SetPieces/RootRuinsHintVisual") as Sprite2D).visible, "首个复苏后应该显示根下遗迹提示。"):
 		return
 
 	var second_sleep := interactable.request_interaction(player, GlobalConfig.InteractCmd.PRIMARY)
@@ -66,14 +76,77 @@ func _ready() -> void:
 		return
 	if not _expect(water.get_amount(1001) == 10, "第二次睡眠不能再次扣除世界树淡水。"):
 		return
-	if not _expect(second_sleep.message == "第 3 天清晨：一夜平静过去。" and FeedbackService.get_latest_message() == second_sleep.message, "第二次睡眠没有生成平静清晨反馈。"):
+	var calm_feedback_valid := (
+		second_sleep.message == "第 3 天清晨：一夜平静过去。"
+		and FeedbackService.get_latest_message() == second_sleep.message
+	)
+	if not _expect(calm_feedback_valid, "第二次睡眠没有生成平静清晨反馈。"):
 		return
 
-	world_tree.free()
-	bed.free()
-	player.free()
+	main.free()
 	print("[WorldTreeTest] sleep interaction passed")
 	get_tree().quit(0)
+
+
+# 返回指定世界树等级下应该满足的正式世界解锁 ID。
+# level：用于计算 BUILDING_LEVEL 条件的目标等级。
+func _get_expected_unlock_ids(level: int) -> Array[StringName]:
+	var result: Array[StringName] = []
+	var candidates := ConfigDb.world.get_ids_by_dependency(
+		GlobalConfig.CondType.BUILDING_LEVEL,
+		WorldTreeCtrl.WORLD_TREE_FACILITY_ID
+	)
+	for unlock_id: StringName in candidates:
+		var info := ConfigDb.world.get_info(unlock_id)
+		var satisfied := true
+		for condition: GlobalConfig.Condition in info.conds:
+			if condition.type != GlobalConfig.CondType.BUILDING_LEVEL or level < condition.target_value:
+				satisfied = false
+				break
+		if satisfied:
+			result.append(unlock_id)
+	result.sort_custom(Callable(self, "_string_name_precedes"))
+	return result
+
+
+# 构造正式排序和最多三条摘要下的升级清晨反馈。
+# day：日期推进后的天数。
+# level：升级完成后的世界树等级。
+# unlock_ids：本夜首次满足的解锁 ID。
+func _build_expected_upgrade_feedback(day: int, level: int, unlock_ids: Array[StringName]) -> String:
+	var sorted_ids: Array[StringName] = []
+	sorted_ids.assign(unlock_ids)
+	sorted_ids.sort_custom(Callable(self, "_summary_id_precedes"))
+
+	var lines := PackedStringArray(["第 %d 天清晨：世界树成长至 Lv%d。" % [day, level]])
+	var displayed_count := 0
+	for unlock_id: StringName in sorted_ids:
+		var message := ConfigDb.world.get_info(unlock_id).summary_text
+		if message.is_empty():
+			continue
+		lines.append("- %s" % message)
+		displayed_count += 1
+		if displayed_count >= 3:
+			break
+	return "\n".join(lines)
+
+
+# 比较两个正式解锁摘要的预期顺序。
+# left_id：左侧解锁 ID。
+# right_id：右侧解锁 ID。
+func _summary_id_precedes(left_id: StringName, right_id: StringName) -> bool:
+	var left_info := ConfigDb.world.get_info(left_id)
+	var right_info := ConfigDb.world.get_info(right_id)
+	if left_info.summary_priority != right_info.summary_priority:
+		return left_info.summary_priority > right_info.summary_priority
+	return String(left_id) < String(right_id)
+
+
+# 按 StringName 文本提供稳定字典序。
+# left_id：左侧稳定 ID。
+# right_id：右侧稳定 ID。
+func _string_name_precedes(left_id: StringName, right_id: StringName) -> bool:
+	return String(left_id) < String(right_id)
 
 
 # 验证测试条件，失败时输出错误并结束测试。

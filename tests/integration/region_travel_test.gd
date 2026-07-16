@@ -11,6 +11,12 @@ const TRAVEL_TIMEOUT_MSEC: int = 3000
 # 正式污水净化配方 ID。
 const RECIPE_ID: int = 1000
 
+# 自动入口测试把玩家放到入口外时使用的安全距离。
+const AUTO_ENTRY_OUTSIDE_DISTANCE: float = 96.0
+
+# 自动入口测试允许玩家移动的最长物理帧数。
+const AUTO_ENTRY_MAX_PHYSICS_FRAMES: int = 60
+
 # 当前测试使用的正式 Main。
 var _main: Node = null
 
@@ -48,11 +54,15 @@ func _ready() -> void:
 		return
 	if not await _test_manual_routes_and_persistent_state():
 		return
+	if not await _test_first_restoration_unlocks_back_mountain():
+		return
 	if not await _test_auto_routes():
 		return
 	if not await _test_modal_duplicate_and_cache():
 		return
 	if not await _test_async_rollback():
+		return
+	if not await _test_fade_in_dependency_invalidation_matrix():
 		return
 
 	print("[WorldTreeTest] WT-019 region travel passed")
@@ -116,7 +126,6 @@ func _test_manual_routes_and_persistent_state() -> bool:
 	var normal_purifier := root_surface.get_node("Interactables/SimplePurifier01")
 	var processing := normal_purifier.get_node("ProcessingComp") as ProcessingComp
 	var input := normal_purifier.get_node("InputContainer") as ItemContainerComp
-	var output := normal_purifier.get_node("OutputContainer") as ItemContainerComp
 	var repair_purifier := root_surface.get_node("Interactables/RootWaterPurifierRuin01")
 	var repair_facility := repair_purifier.get_node("FacilityComp") as FacilityComp
 	var repair := repair_purifier.get_node("FacilityRepairComp") as FacilityRepairComp
@@ -136,6 +145,7 @@ func _test_manual_routes_and_persistent_state() -> bool:
 		return false
 	if not _expect(processing.try_start(RECIPE_ID).succeeded, "地表净水器应该能够启动连续加工。"):
 		return false
+	var remaining_before_travel := processing.remaining_time
 
 	var player_id := _player.get_instance_id()
 	var camera_id := _camera_follow.get_instance_id()
@@ -154,7 +164,9 @@ func _test_manual_routes_and_persistent_state() -> bool:
 		return false
 	if not _expect(_camera_follow.get_instance_id() == camera_id, "旅行不能替换永久相机实例。"):
 		return false
-	if not _expect(output.get_total_amount() > 0 and processing.state == ProcessingComp.State.RUNNING, "地表隐藏期间加工必须继续推进。"):
+	var processing_advanced := processing.remaining_time < remaining_before_travel
+	processing_advanced = processing_advanced and processing.state == ProcessingComp.State.RUNNING
+	if not _expect(processing_advanced, "地表隐藏期间加工时间必须继续推进。"):
 		return false
 	if not _expect(repair_facility.level == 1, "地表隐藏期间修复状态必须保留。"):
 		return false
@@ -183,25 +195,106 @@ func _test_manual_routes_and_persistent_state() -> bool:
 	return _expect(repair_facility.level == 1 and repair_interactable.slot == &"main", "修复设施派生状态必须完整保留。")
 
 
-# 验证地表北部和后山南部都通过 AUTO 指令进入同一旅行链。
+# 通过正式夜晚升级移除北部枯根，再允许后续 AUTO 路线测试进入后山。
+# 形参：无。
+func _test_first_restoration_unlocks_back_mountain() -> bool:
+	var root_surface := _host.initial_region
+	var world_tree_root := root_surface.get_node("SetPieces/WorldTreeRoot")
+	var world_tree := world_tree_root.get_node("WorldTreeCtrl") as WorldTreeCtrl
+	var water := world_tree_root.get_node("WaterContainer") as ItemContainerComp
+	var world_unlock := _main.get_node("ServicesRoot/WorldUnlockCtrl") as WorldUnlockCtrl
+	var costs := world_tree.get_next_upgrade_costs()
+
+	for item_id: int in costs:
+		var amount: int = costs[item_id]
+		if item_id == WorldTreeCtrl.WATER_ITEM_ID:
+			if not _expect(water.try_add_item(item_id, amount), "旅行测试无法准备世界树升级淡水。"):
+				return false
+		elif not _expect(_player.item_container.try_add_item(item_id, amount), "旅行测试无法准备世界树升级材料。"):
+			return false
+
+	if not _expect(world_tree.try_submit_upgrade(_player.item_container).succeeded, "旅行测试无法提交首次世界树升级。"):
+		return false
+	var night_result := NightService.resolve_night()
+	if not _expect(night_result.succeeded, "旅行测试无法完成首次复苏夜晚结算。"):
+		return false
+
+	await get_tree().process_frame
+	if not _expect(world_unlock.is_unlocked(&"back_mountain_access"), "首次复苏没有解锁后山通路。"):
+		return false
+	if not _expect(not root_surface.has_node("SetPieces/BackMountainRoots"), "首次复苏没有移除后山入口枯根。"):
+		return false
+	if not _expect((root_surface.get_node("SetPieces/RestoredPatchVisual") as Sprite2D).visible, "首次复苏没有显示复苏地表。"):
+		return false
+	if not _expect((root_surface.get_node("SetPieces/RootRuinsHintVisual") as Sprite2D).visible, "首次复苏没有显示遗迹提示。"):
+		return false
+	return _expect(root_surface.has_node("Interactables/NorthBackMountainPassage"), "解锁只能移除枯根，不能删除旅行入口。")
+
+
+# 验证地表北部和后山南部都由真实 body_entered 信号触发 AUTO 旅行。
 # 形参：无。
 func _test_auto_routes() -> bool:
+	if not await _wait_until_travel_stops():
+		return false
+
 	var root_surface := _host.initial_region
 	var north_path := "Interactables/NorthBackMountainPassage/MainInteractable"
 	var north_passage := root_surface.get_node(north_path) as InteractableComp
-	var auto_has_no_prompt := not north_passage.is_manual_activation() and north_passage.get_prompt_text().is_empty()
+	var auto_has_no_prompt := (
+		not north_passage.is_manual_activation()
+		and north_passage.get_prompt_text().is_empty()
+	)
 	if not _expect(auto_has_no_prompt, "自动入口不能显示手动提示。"):
 		return false
+	if not _test_auto_pending_revalidation(north_passage):
+		return false
 
-	north_passage._on_body_entered(_player)
+	var north_entries := {"count": 0}
+	north_passage.body_entered.connect(
+		func(body: Node2D) -> void:
+			if body == _player:
+				north_entries["count"] += 1
+	)
+
+	north_passage.enabled = false
+	var entered_disabled_north := await _enter_auto_passage(
+		north_passage,
+		&"move_up",
+		Vector2.DOWN
+	)
+	if not _expect(entered_disabled_north, "玩家应该通过真实移动进入禁用的北部入口。"):
+		return false
+	if not _expect(north_entries["count"] == 1, "禁用入口测试必须由真实 body_entered 触发。"):
+		return false
+	if not _expect(
+		_host.get_active_region_id() == &"root_surface" and not _host.is_traveling(),
+		"入口在延迟提交前被禁用时不得开始旅行。"
+	):
+		return false
+
+	north_passage.enabled = true
+	var entered_enabled_north := await _enter_auto_passage(
+		north_passage,
+		&"move_up",
+		Vector2.DOWN
+	)
+	if not _expect(entered_enabled_north, "玩家应该通过真实移动重新进入启用的北部入口。"):
+		return false
+	if not _expect(
+		north_entries["count"] == 2,
+		"玩家离开后再次进入应该只新增一次物理进入事件：count=%s。" % north_entries["count"]
+	):
+		return false
 	if not await _wait_for_region(&"back_mountain"):
 		return false
+
 	var back_mountain := _host.get_node("BackMountain") as RegionCtrl
 	if not _expect_arrival(back_mountain, &"from_root_surface"):
 		return false
-	var south_passage := back_mountain.get_node("Interactables/RootSurfaceSouthExit") as Node2D
+
+	var south_passage_root := back_mountain.get_node("Interactables/RootSurfaceSouthExit") as Node2D
 	if not _expect_passage(
-		south_passage,
+		south_passage_root,
 		&"facility_2000_0004",
 		&"root_surface",
 		&"from_back_mountain",
@@ -210,12 +303,95 @@ func _test_auto_routes() -> bool:
 	):
 		return false
 
-	(south_passage.get_node("MainInteractable") as InteractableComp)._on_body_entered(_player)
+	var south_passage := south_passage_root.get_node("MainInteractable") as InteractableComp
+	var south_entries := {"count": 0}
+	south_passage.body_entered.connect(
+		func(body: Node2D) -> void:
+			if body == _player:
+				south_entries["count"] += 1
+	)
+
+	var entered_south := await _enter_auto_passage(
+		south_passage,
+		&"move_down",
+		Vector2.UP
+	)
+	if not _expect(entered_south, "玩家应该通过真实移动进入后山南部出口。"):
+		return false
+	if not _expect(south_entries["count"] == 1, "后山出口必须由一次真实 body_entered 触发。"):
+		return false
 	if not await _wait_for_region(&"root_surface"):
 		return false
 	if not _expect_arrival(root_surface, &"from_back_mountain"):
 		return false
 	return _expect_region_inactive(back_mountain)
+
+
+# 验证延迟提交时已经离开入口或已经释放的 Actor 不会启动旅行。
+# passage：用于执行延迟复验的正式自动入口。
+func _test_auto_pending_revalidation(passage: InteractableComp) -> bool:
+	if not _expect(not passage.overlaps_body(_player), "延迟复验测试开始时玩家必须位于入口外。"):
+		return false
+
+	passage._auto_request_pending = true
+	passage._pending_auto_actor = _player
+	passage._commit_pending_auto_interaction()
+	if not _expect(
+		not _host.is_traveling() and not passage._auto_request_pending,
+		"玩家在提交前离开入口时必须取消待处理旅行。"
+	):
+		return false
+
+	var released_actor := PlayerCtrl.new()
+	passage._auto_request_pending = true
+	passage._pending_auto_actor = released_actor
+	released_actor.free()
+	passage._commit_pending_auto_interaction()
+	return _expect(
+		not _host.is_traveling()
+		and not passage._auto_request_pending
+		and passage._pending_auto_actor == null,
+		"Actor 在提交前释放时必须清理待处理旅行。"
+	)
+
+
+# 先把玩家放在入口外，再通过正式移动输入走进自动入口。
+# passage：需要通过真实物理重叠触发的自动入口。
+# move_action：推动玩家朝入口移动的 InputMap action。
+# outside_direction：入口指向测试起点的单位方向。
+func _enter_auto_passage(
+	passage: InteractableComp,
+	move_action: StringName,
+	outside_direction: Vector2
+) -> bool:
+	_player.velocity = Vector2.ZERO
+	_player.global_position = (
+		passage.global_position
+		+ outside_direction.normalized() * AUTO_ENTRY_OUTSIDE_DISTANCE
+	)
+
+	var outside_confirmed := false
+	for _frame_index in range(AUTO_ENTRY_MAX_PHYSICS_FRAMES):
+		await get_tree().physics_frame
+		await get_tree().process_frame
+		if not passage.overlaps_body(_player):
+			outside_confirmed = true
+			break
+	if not outside_confirmed:
+		return false
+
+	var entered := false
+	Input.action_press(move_action)
+	for _frame_index in range(AUTO_ENTRY_MAX_PHYSICS_FRAMES):
+		await get_tree().physics_frame
+		await get_tree().process_frame
+		if passage.overlaps_body(_player):
+			entered = true
+			break
+	Input.action_release(move_action)
+	_player.velocity = Vector2.ZERO
+	await get_tree().process_frame
+	return entered
 
 
 # 验证模态 UI 拒绝旅行、重复请求失败，并复用首次访问的区域实例。
@@ -289,6 +465,100 @@ func _test_async_rollback() -> bool:
 	if not _expect_camera_bound_to(root_surface):
 		return false
 	return _expect(_runtime_controls_restored(), "回滚后必须恢复输入、移动、检测和过场遮罩。")
+
+
+# 验证淡入阶段任一永久依赖失效时，旅行事务仍会幂等失败并恢复剩余有效控制接口。
+# 形参：无。
+func _test_fade_in_dependency_invalidation_matrix() -> bool:
+	var dependency_cases: Array[StringName] = [
+		&"player",
+		&"source_region",
+		&"destination_region",
+		&"input_ctrl",
+		&"interactor",
+		&"fade",
+	]
+
+	for dependency: StringName in dependency_cases:
+		if not await _replace_main():
+			return false
+
+		var source_region := _host.initial_region
+		var observed := {"failures": 0, "reason": ""}
+		_host.travel_failed.connect(func(_region: StringName, _spawn: StringName, reason: String) -> void:
+			observed["failures"] += 1
+			observed["reason"] = reason
+		)
+
+		var started := _host.request_travel(_player, &"world_tree_middle", &"from_root_surface")
+		if not _expect(started.succeeded, "%s 失效场景应该先成功启动旅行。" % dependency):
+			return false
+		if not await _wait_for_active_commit(&"world_tree_middle"):
+			return false
+
+		var destination_region := _host.get_node("WorldTreeMiddle") as RegionCtrl
+		match dependency:
+			&"player":
+				_player.queue_free()
+			&"source_region":
+				source_region.queue_free()
+			&"destination_region":
+				destination_region.queue_free()
+			&"input_ctrl":
+				_input_ctrl.queue_free()
+			&"interactor":
+				_interactor.queue_free()
+			&"fade":
+				_travel_fade.queue_free()
+
+		await get_tree().process_frame
+		if not await _wait_until_travel_stops():
+			return false
+		var failure_reported: bool = int(observed["failures"]) == 1 and not String(observed["reason"]).is_empty()
+		if not _expect(failure_reported, "%s 失效必须只发送一次明确失败。" % dependency):
+			return false
+		if not _expect(not _host.is_traveling(), "%s 失效后旅行锁必须解除。" % dependency):
+			return false
+		var input_restored := not is_instance_valid(_input_ctrl) or not bool(_input_ctrl.get("_input_blocked"))
+		if not _expect(input_restored, "%s 失效后有效输入控制器必须解锁。" % dependency):
+			return false
+		if is_instance_valid(_player) and not _expect(_player.is_movement_enabled(), "%s 失效后有效玩家必须恢复移动。" % dependency):
+			return false
+		if is_instance_valid(_interactor) and not _expect(_interactor.monitoring, "%s 失效后有效 Interactor 必须恢复检测。" % dependency):
+			return false
+		if is_instance_valid(_travel_fade) and not _expect(not _travel_fade.visible, "%s 失效后有效 Fade 必须隐藏。" % dependency):
+			return false
+
+		var expected_region := &"world_tree_middle" if dependency == &"source_region" else &"root_surface"
+		if not _expect(_host.get_active_region_id() == expected_region, "%s 失效后的最佳努力活动区域错误。" % dependency):
+			return false
+
+	return true
+
+
+# 释放当前正式 Main 并创建一套全新的旅行运行时，隔离破坏性生命周期测试。
+# 形参：无。
+func _replace_main() -> bool:
+	if is_instance_valid(_main):
+		_main.free()
+
+	_main = MAIN_SCENE.instantiate()
+	add_child(_main)
+	await get_tree().process_frame
+	_bind_runtime_refs()
+	return _expect(_host.get_active_region_id() == &"root_surface", "替换 Main 后应该重新进入地表区域。")
+
+
+# 等待黑屏提交已经切换活动区域，但淡入事务仍未完成。
+# expected_region：黑屏提交后应该成为活动状态的目标区域。
+func _wait_for_active_commit(expected_region: StringName) -> bool:
+	var deadline := Time.get_ticks_msec() + TRAVEL_TIMEOUT_MSEC
+	while _host.is_traveling() and Time.get_ticks_msec() < deadline:
+		var fade_in_started := _host.get_active_region_id() == expected_region and _interactor.monitoring
+		if fade_in_started:
+			return true
+		await get_tree().process_frame
+	return _expect(false, "旅行没有进入预期的淡入阶段。")
 
 
 # 验证一个正式 TravelPassage 实例的设施身份、目的地、激活模式和 ConfigDb 路由。

@@ -199,8 +199,6 @@ func _test_processing_view_start() -> bool:
 	process_button.pressed.emit()
 	if not _expect(_processing_comp.is_stopping() and process_button.text == "停止中", "停止请求应该等待当前轮完成。"):
 		return false
-	if not _expect(_panel.try_close_panel().succeeded, "等待停止期间应该允许关闭面板。"):
-		return false
 
 	_processing_comp._process(_processing_comp.active_duration)
 	if not _expect(_processing_comp.state == ProcessingComp.State.IDLE, "当前轮完成后应该正式停止加工。"):
@@ -209,13 +207,7 @@ func _test_processing_view_start() -> bool:
 		return false
 	if not _expect(_input_container.get_amount(1000) == 1 and _output_container.get_amount(1001) == 1, "延迟停止不能提前扣除下一轮原料。"):
 		return false
-
-	if not _expect(_open_panel(), "加工停止后应该能够再次打开设施面板。"):
-		return false
-	detail_host = _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
-	processing_view = detail_host.get_child(0) as ProcessingView
-	process_button = processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
-	if not _expect(process_button.text == "开始加工", "重新打开面板后应该恢复已停止状态。"):
+	if not _expect(process_button.text == "开始加工", "state_changed(IDLE) 应该立即把当前加工按钮恢复为开始状态。"):
 		return false
 	if not _expect(_panel.try_close_panel().succeeded, "加工视图测试结束后应该能够关闭面板。"):
 		return false

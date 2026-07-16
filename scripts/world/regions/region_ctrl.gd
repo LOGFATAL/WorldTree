@@ -15,23 +15,26 @@ class_name RegionCtrl
 # 当前区域全部出生点 Marker2D 的父节点。
 @export var spawn_points: Node2D = null
 
+# 当前区域负责验证和应用世界解锁效果的控制器。
+@export var region_unlock_ctrl: RegionUnlockCtrl = null
+
 # 按 snake_case Spawn ID 索引的出生点。
 var _spawns: Dictionary[StringName, Marker2D] = {}
 
-# 区域中 CollisionShape2D 原始 disabled 状态。
-var _collision_shape_states: Dictionary[CollisionShape2D, bool] = {}
+# 区域中 CollisionShape2D 实例 ID 到原始 disabled 状态。
+var _collision_shape_states: Dictionary[int, bool] = {}
 
-# 区域中 CollisionPolygon2D 原始 disabled 状态。
-var _collision_polygon_states: Dictionary[CollisionPolygon2D, bool] = {}
+# 区域中 CollisionPolygon2D 实例 ID 到原始 disabled 状态。
+var _collision_polygon_states: Dictionary[int, bool] = {}
 
-# 区域中 Area2D 原始 monitoring 状态。
-var _area_monitoring_states: Dictionary[Area2D, bool] = {}
+# 区域中 Area2D 实例 ID 到原始 monitoring 状态。
+var _area_monitoring_states: Dictionary[int, bool] = {}
 
-# 区域中 Area2D 原始 monitorable 状态。
-var _area_monitorable_states: Dictionary[Area2D, bool] = {}
+# 区域中 Area2D 实例 ID 到原始 monitorable 状态。
+var _area_monitorable_states: Dictionary[int, bool] = {}
 
-# 区域中 TileMapLayer 原始碰撞状态。
-var _tile_map_collision_states: Dictionary[TileMapLayer, bool] = {}
+# 区域中 TileMapLayer 实例 ID 到原始碰撞状态。
+var _tile_map_collision_states: Dictionary[int, bool] = {}
 
 # 当前区域是否参与画面、物理和交互。
 var _is_region_active: bool = true
@@ -45,6 +48,8 @@ func _ready() -> void:
 	assert(map_layers.has_method("get_map_size_pixels"), "RegionCtrl：MapLayers 必须提供 get_map_size_pixels()。")
 	assert(actors != null, "RegionCtrl：缺少 Actors。")
 	assert(spawn_points != null, "RegionCtrl：缺少 SpawnPoints。")
+	assert(is_instance_valid(region_unlock_ctrl), "RegionCtrl：缺少 RegionUnlockCtrl。")
+	assert(region_unlock_ctrl.get_parent() == self, "RegionCtrl：RegionUnlockCtrl 必须是区域根节点的直接子节点。")
 
 	_build_spawn_index()
 	_capture_activation_states(self)
@@ -65,23 +70,27 @@ func set_region_active(active: bool) -> void:
 	_is_region_active = active
 	visible = active
 
-	for collision_shape: CollisionShape2D in _collision_shape_states:
+	for instance_id: int in _collision_shape_states:
+		var collision_shape := instance_from_id(instance_id) as CollisionShape2D
 		if is_instance_valid(collision_shape):
-			collision_shape.disabled = _collision_shape_states[collision_shape] if active else true
+			collision_shape.disabled = _collision_shape_states[instance_id] if active else true
 
-	for collision_polygon: CollisionPolygon2D in _collision_polygon_states:
+	for instance_id: int in _collision_polygon_states:
+		var collision_polygon := instance_from_id(instance_id) as CollisionPolygon2D
 		if is_instance_valid(collision_polygon):
-			collision_polygon.disabled = _collision_polygon_states[collision_polygon] if active else true
+			collision_polygon.disabled = _collision_polygon_states[instance_id] if active else true
 
-	for area: Area2D in _area_monitoring_states:
+	for instance_id: int in _area_monitoring_states:
+		var area := instance_from_id(instance_id) as Area2D
 		if not is_instance_valid(area):
 			continue
-		area.monitoring = _area_monitoring_states[area] if active else false
-		area.monitorable = _area_monitorable_states[area] if active else false
+		area.monitoring = _area_monitoring_states[instance_id] if active else false
+		area.monitorable = _area_monitorable_states[instance_id] if active else false
 
-	for tile_map_layer: TileMapLayer in _tile_map_collision_states:
+	for instance_id: int in _tile_map_collision_states:
+		var tile_map_layer := instance_from_id(instance_id) as TileMapLayer
 		if is_instance_valid(tile_map_layer):
-			tile_map_layer.collision_enabled = _tile_map_collision_states[tile_map_layer] if active else false
+			tile_map_layer.collision_enabled = _tile_map_collision_states[instance_id] if active else false
 
 
 # 返回当前区域是否参与画面、物理和交互。
@@ -111,19 +120,19 @@ func _capture_activation_states(node: Node) -> void:
 	for child: Node in node.get_children():
 		if child is CollisionShape2D:
 			var collision_shape := child as CollisionShape2D
-			_collision_shape_states[collision_shape] = collision_shape.disabled
+			_collision_shape_states[collision_shape.get_instance_id()] = collision_shape.disabled
 
 		elif child is CollisionPolygon2D:
 			var collision_polygon := child as CollisionPolygon2D
-			_collision_polygon_states[collision_polygon] = collision_polygon.disabled
+			_collision_polygon_states[collision_polygon.get_instance_id()] = collision_polygon.disabled
 
 		elif child is Area2D:
 			var area := child as Area2D
-			_area_monitoring_states[area] = area.monitoring
-			_area_monitorable_states[area] = area.monitorable
+			_area_monitoring_states[area.get_instance_id()] = area.monitoring
+			_area_monitorable_states[area.get_instance_id()] = area.monitorable
 
 		elif child is TileMapLayer:
 			var tile_map_layer := child as TileMapLayer
-			_tile_map_collision_states[tile_map_layer] = tile_map_layer.collision_enabled
+			_tile_map_collision_states[tile_map_layer.get_instance_id()] = tile_map_layer.collision_enabled
 
 		_capture_activation_states(child)

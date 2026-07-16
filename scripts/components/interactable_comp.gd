@@ -13,6 +13,9 @@ enum ActivationMode {
 	AUTO_BODY_ENTER,
 }
 
+# 交互区域的可用性或展示所依赖的设施状态变化时发出。
+signal interaction_state_changed()
+
 # 当前交互区域所属的设施身份组件。
 # 在 Inspector 中把同一设施下的 FacilityComp 拖入这里。
 @export var facility_comp: FacilityComp = null
@@ -21,7 +24,12 @@ enum ActivationMode {
 @export var slot: StringName = &"main"
 
 # 当前交互区域是否允许被玩家使用。
-@export var enabled: bool = true
+@export var enabled: bool = true:
+	set(value):
+		if enabled == value:
+			return
+		enabled = value
+		interaction_state_changed.emit()
 
 # 当前交互区域的触发方式。
 @export var activation_mode: ActivationMode = ActivationMode.MANUAL
@@ -29,6 +37,15 @@ enum ActivationMode {
 # 当前交互动作交给 Handler 使用的明确目标，具体类型由动作决定。
 # OPEN 当前关联 FacilityUiComp；不需要额外目标的动作可以留空。
 @export var action_target: Node = null
+
+# 是否已有一次自动交互等待在物理回调结束后提交。
+var _auto_request_pending: bool = false
+
+# 本次等待提交自动交互的玩家。
+var _pending_auto_actor: PlayerCtrl = null
+
+# 当前设施身份组件是否仍处于场景树生命周期内。
+var _facility_available: bool = false
 
 
 # 节点进入场景树后检查必要的场景引用。
@@ -49,14 +66,31 @@ func _ready() -> void:
 			"facility_id": facility_comp.facility_id,
 		})
 
+	_facility_available = facility_comp.is_inside_tree()
+	facility_comp.level_changed.connect(_on_facility_level_changed)
+	facility_comp.tree_exiting.connect(_on_facility_tree_exiting)
+
 	if activation_mode == ActivationMode.AUTO_BODY_ENTER:
 		body_entered.connect(_on_body_entered)
+
+
+# 交互区域先于同设施其他组件退出时，断开设施生命周期信号。
+# 形参：无。
+func _exit_tree() -> void:
+	if not is_instance_valid(facility_comp):
+		return
+	if facility_comp.level_changed.is_connected(_on_facility_level_changed):
+		facility_comp.level_changed.disconnect(_on_facility_level_changed)
+	if facility_comp.tree_exiting.is_connected(_on_facility_tree_exiting):
+		facility_comp.tree_exiting.disconnect(_on_facility_tree_exiting)
 
 
 # 判断指定对象当前是否可以使用这个交互区域。
 # actor：准备发起交互的对象，通常是 Player。
 func can_interact(actor: Node) -> bool:
-	return enabled and is_instance_valid(actor) and facility_comp != null and facility_comp.is_valid_facility()
+	if not enabled or not _facility_available:
+		return false
+	return is_instance_valid(actor) and is_instance_valid(facility_comp) and facility_comp.is_valid_facility()
 
 
 # 判断当前区域是否应该进入玩家的手动交互候选列表。
@@ -69,7 +103,7 @@ func is_manual_activation() -> bool:
 func get_prompt_text() -> String:
 	if not is_manual_activation():
 		return ""
-	if facility_comp == null or not facility_comp.is_valid_facility():
+	if not _facility_available or not is_instance_valid(facility_comp) or not facility_comp.is_valid_facility():
 		return ""
 
 	var info := ConfigDb.facility.get_interact_info(facility_comp.facility_id, slot, GlobalConfig.InteractCmd.PRIMARY)
@@ -84,17 +118,52 @@ func interact(actor: Node) -> void:
 	request_interaction(actor, GlobalConfig.InteractCmd.PRIMARY)
 
 
-# CharacterBody2D 进入自动区域时尝试发送一次 AUTO 请求。
+# CharacterBody2D 进入自动区域时登记一次延迟 AUTO 请求。
 # body：刚进入当前区域的物理对象；正式旅行当前只接受 PlayerCtrl。
 func _on_body_entered(body: Node2D) -> void:
 	if activation_mode != ActivationMode.AUTO_BODY_ENTER:
 		return
 
 	var actor := body as PlayerCtrl
-	if actor == null:
+	if actor == null or _auto_request_pending:
+		return
+
+	_auto_request_pending = true
+	_pending_auto_actor = actor
+	call_deferred(&"_commit_pending_auto_interaction")
+
+
+# 在物理信号结束后重新验证并提交待处理的自动交互。
+# 形参：无。
+func _commit_pending_auto_interaction() -> void:
+	var actor := _pending_auto_actor
+	_auto_request_pending = false
+	_pending_auto_actor = null
+
+	if activation_mode != ActivationMode.AUTO_BODY_ENTER or not enabled:
+		return
+	if not is_instance_valid(actor) or not is_inside_tree():
+		return
+	if not overlaps_body(actor):
+		return
+	if not can_interact(actor):
 		return
 
 	request_interaction(actor, GlobalConfig.InteractCmd.AUTO)
+
+
+# 设施等级变化后通知交互选择与界面重新读取当前路由状态。
+# _previous_level：变化前等级；当前组件只负责转发状态变化。
+# _current_level：变化后等级；当前组件只负责转发状态变化。
+func _on_facility_level_changed(_previous_level: int, _current_level: int) -> void:
+	interaction_state_changed.emit()
+
+
+# 设施身份组件离开场景树时立即使当前交互区域失效。
+# 形参：无。
+func _on_facility_tree_exiting() -> void:
+	_facility_available = false
+	interaction_state_changed.emit()
 
 
 # 对指定指令执行无副作用预检，供交互提示 UI 查询失败原因。

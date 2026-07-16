@@ -1,0 +1,44 @@
+[
+  {
+    "id": "back_mountain_access",
+    "region_id": "root_surface",
+    "summary_text": "后山入口的枯根已经消退。",
+    "summary_priority": 1,
+    "conds": [
+      {
+        "target_id": 1000,
+        "target_value": 2,
+        "opt": 1,
+        "type": 4
+      }
+    ]
+  },
+  {
+    "id": "root_surface_restored_patch",
+    "region_id": "root_surface",
+    "summary_text": "世界树周围重新焕发生机。",
+    "summary_priority": 1,
+    "conds": [
+      {
+        "target_id": 1000,
+        "target_value": 2,
+        "opt": 1,
+        "type": 4
+      }
+    ]
+  },
+  {
+    "id": "root_ruins_hint",
+    "region_id": "root_surface",
+    "summary_text": "根下遗迹的入口显露出来。",
+    "summary_priority": 1,
+    "conds": [
+      {
+        "target_id": 1000,
+        "target_value": 2,
+        "opt": 1,
+        "type": 4
+      }
+    ]
+  }
+]

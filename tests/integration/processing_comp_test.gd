@@ -25,6 +25,8 @@ func _ready() -> void:
 		return
 	if not _test_blocked_output_delayed_stop():
 		return
+	if not await _test_idle_signal_reentrant_restart():
+		return
 	if not _test_recipe_unavailable_after_current_cycle():
 		return
 
@@ -227,6 +229,44 @@ func _test_blocked_output_delayed_stop() -> bool:
 	if not _expect(processing.state == ProcessingComp.State.IDLE and observed["cycles"] == 1, "产物写入后应该完成当前轮并停止。"):
 		return false
 	if not _expect(processing.last_stop_reason == ProcessingComp.StopReason.MANUAL, "阻塞恢复后应该按手动请求停止。"):
+		return false
+
+	(fixture["root"] as Node).free()
+	return true
+
+
+# 验证 state_changed(IDLE) 回调立即重启时，旧停机调用栈不会关闭新一轮逐帧处理。
+# 形参：无。
+func _test_idle_signal_reentrant_restart() -> bool:
+	var fixture := _make_fixture()
+	var input := fixture["input"] as ItemContainerComp
+	var processing := fixture["processing"] as ProcessingComp
+	var inputs := _build_cycle_items(false)
+	var observed := {"attempted": false, "restarted": false}
+
+	processing.state_changed.connect(func(_previous: ProcessingComp.State, current: ProcessingComp.State) -> void:
+		if current != ProcessingComp.State.IDLE or observed["attempted"]:
+			return
+		observed["attempted"] = true
+		var restored := input.try_add_items(inputs)
+		observed["restarted"] = restored and processing.try_start(RECIPE_ID).succeeded
+	)
+
+	if not _expect(input.try_add_items(inputs), "重入测试应该能够加入第一轮原料。"):
+		return false
+	if not _expect(processing.try_start(RECIPE_ID).succeeded, "重入测试应该能够启动第一轮加工。"):
+		return false
+	processing._process(processing.active_duration)
+
+	if not _expect(observed["attempted"] and observed["restarted"], "IDLE 回调应该成功补料并立即重启。"):
+		return false
+	var remained_running := processing.state == ProcessingComp.State.RUNNING and processing.is_processing()
+	if not _expect(remained_running, "回调重启后必须保持 RUNNING 和逐帧处理。"):
+		return false
+
+	var remaining_before := processing.remaining_time
+	await get_tree().create_timer(0.05).timeout
+	if not _expect(processing.remaining_time < remaining_before, "回调重启后的加工时间必须继续下降。"):
 		return false
 
 	(fixture["root"] as Node).free()

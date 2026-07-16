@@ -370,6 +370,22 @@ class UpgradeInfo:
         for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
 
 
+class WorldUnlock:
+    var id: String
+    var region_id: String
+    var summary_text: String
+    var summary_priority: int
+    var conds: Array[Condition]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.region_id = _json_["region_id"]
+        self.summary_text = _json_["summary_text"]
+        self.summary_priority = _json_["summary_priority"]
+        self.conds = []
+        for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+
+
 class CommonTbItem:
     var _data_list: Array[CommonItem]
     var _data_map: Dictionary
@@ -559,6 +575,27 @@ class BuildingTbProcessing:
         return self._data_map.get(key)
 
 
+class WorldTbUnlock:
+    var _data_list: Array[WorldUnlock]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: WorldUnlock
+            _v = WorldUnlock.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[WorldUnlock]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> WorldUnlock:
+        return self._data_map.get(key)
+
+
 class ConfigTables:
     var TbItem: CommonTbItem
     var TbRecipe: CommonTbRecipe
@@ -569,6 +606,7 @@ class ConfigTables:
     var TbCollection: BuildingTbCollection
     var TbInteraction: BuildingTbInteraction
     var TbProcessing: BuildingTbProcessing
+    var TbUnlock: WorldTbUnlock
     
     func _init(loader: Callable) -> void:
         self.TbItem = CommonTbItem.new(loader.call('common_tbitem'))
@@ -580,4 +618,5 @@ class ConfigTables:
         self.TbCollection = BuildingTbCollection.new(loader.call('building_tbcollection'))
         self.TbInteraction = BuildingTbInteraction.new(loader.call('building_tbinteraction'))
         self.TbProcessing = BuildingTbProcessing.new(loader.call('building_tbprocessing'))
+        self.TbUnlock = WorldTbUnlock.new(loader.call('world_tbunlock'))
 

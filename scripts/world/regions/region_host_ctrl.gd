@@ -9,6 +9,10 @@ signal travel_completed(source_region: StringName, destination_region: StringNam
 # 区域旅行异步失败并完成回滚后发出。
 signal travel_failed(destination_region: StringName, destination_spawn: StringName, reason: String)
 
+# 新区域完成解锁同步并正式进入缓存后发出。
+# region：已经成功注册的区域。
+signal region_registered(region: RegionCtrl)
+
 # 初始地表区域和出生点 ID。
 const ROOT_SURFACE_REGION_ID: StringName = &"root_surface"
 const INITIAL_SPAWN_ID: StringName = &"initial"
@@ -40,6 +44,9 @@ const REGION_SCENES: Dictionary[StringName, PackedScene] = {
 # UiRoot 下覆盖全屏的黑色过渡遮罩。
 @export var travel_fade: ColorRect = null
 
+# Main 永久持有的世界解锁规则控制器。
+@export var world_unlock_ctrl: WorldUnlockCtrl = null
+
 # 已访问区域的稳定缓存。
 var _regions: Dictionary[StringName, RegionCtrl] = {}
 
@@ -60,6 +67,7 @@ func _ready() -> void:
 	assert(is_instance_valid(player_interactor), "RegionHostCtrl：缺少 PlayerInteractor。")
 	assert(is_instance_valid(camera_follow), "RegionHostCtrl：缺少 PixelCameraFollow。")
 	assert(is_instance_valid(travel_fade), "RegionHostCtrl：缺少 TravelFade。")
+	assert(is_instance_valid(world_unlock_ctrl), "RegionHostCtrl：缺少 WorldUnlockCtrl。")
 	assert(initial_region.get_parent() == self, "RegionHostCtrl：初始区域必须是 RegionHost 的直接子节点。")
 
 	var contract_error := _get_region_contract_error(initial_region, ROOT_SURFACE_REGION_ID)
@@ -67,6 +75,12 @@ func _ready() -> void:
 
 	var initial_spawn := initial_region.get_spawn(INITIAL_SPAWN_ID)
 	assert(is_instance_valid(initial_spawn), "RegionHostCtrl：初始区域缺少 initial Spawn。")
+
+	var sync_result := world_unlock_ctrl.sync_region(initial_region)
+	if not sync_result.succeeded:
+		GameLog.error(GameLog.SYSTEM, sync_result.message, {"region_id": ROOT_SURFACE_REGION_ID})
+		assert(sync_result.succeeded, sync_result.message)
+		return
 
 	_regions[ROOT_SURFACE_REGION_ID] = initial_region
 	_active_region = initial_region
@@ -80,6 +94,7 @@ func _ready() -> void:
 
 	_set_fade_alpha(0.0)
 	travel_fade.hide()
+	region_registered.emit(initial_region)
 
 
 # 无副作用检查一次区域旅行请求。
@@ -139,6 +154,10 @@ func request_travel(
 		return SystemResult.failure("目标区域缺少指定出生点。")
 
 	var source_region := _active_region
+	var dependency_error := _get_transaction_error(source_region, destination, destination_marker)
+	if not dependency_error.is_empty():
+		return SystemResult.failure("旅行运行时依赖已经失效：%s" % dependency_error)
+
 	var source_region_id := source_region.region_id
 	var source_position := player.global_position
 	var source_facing := player.facing_direction
@@ -177,6 +196,34 @@ func is_traveling() -> bool:
 	return _traveling
 
 
+# 判断区域 ID 是否存在正式场景定义。
+# region_id：需要查询的稳定区域 ID。
+func has_region_definition(region_id: StringName) -> bool:
+	return region_id == ROOT_SURFACE_REGION_ID or REGION_SCENES.has(region_id)
+
+
+# 返回已经注册的区域；缓存无效或不存在时返回 null。
+# region_id：需要查询的稳定区域 ID。
+func get_registered_region(region_id: StringName) -> RegionCtrl:
+	var candidate: Variant = _regions.get(region_id)
+	return candidate as RegionCtrl if is_instance_valid(candidate) else null
+
+
+# 按 region_id 升序返回全部区域，包括用于暴露失效缓存的 null。
+# 形参：无。
+func get_registered_regions() -> Array[RegionCtrl]:
+	var region_ids: Array[StringName] = []
+	for region_id: StringName in _regions:
+		region_ids.append(region_id)
+	region_ids.sort_custom(Callable(self, "_string_name_precedes"))
+
+	var regions: Array[RegionCtrl] = []
+	for region_id: StringName in region_ids:
+		var candidate: Variant = _regions.get(region_id)
+		regions.append(candidate as RegionCtrl if is_instance_valid(candidate) else null)
+	return regions
+
+
 # 从缓存取得目标，或验证并缓存首次访问的区域实例。
 # region_id：准备取得或创建的区域 ID。
 # spawn_id：首次创建时必须存在的出生点 ID。
@@ -213,8 +260,15 @@ func _prepare_region(region_id: StringName, spawn_id: StringName) -> RegionCtrl:
 		region.free()
 		return null
 
-	_bind_travel_components(region)
+	var sync_result := world_unlock_ctrl.sync_region(region)
+	if not sync_result.succeeded:
+		GameLog.error(GameLog.SYSTEM, sync_result.message, {"region_id": region_id})
+		region.free()
+		return null
+
 	_regions[region_id] = region
+	_bind_travel_components(region)
+	region_registered.emit(region)
 	return region
 
 
@@ -235,8 +289,13 @@ func _run_travel_transaction(
 	var failure_reason := _get_transaction_error(source_region, destination, destination_marker)
 	if not failure_reason.is_empty():
 		await _rollback_travel(
-			source_region, destination, destination_region, destination_spawn,
-			source_position, source_facing, failure_reason
+			source_region,
+			destination,
+			destination_region,
+			destination_spawn,
+			source_position,
+			source_facing,
+			failure_reason
 		)
 		return
 
@@ -257,20 +316,34 @@ func _run_travel_transaction(
 	failure_reason = _get_transaction_error(source_region, destination, destination_marker)
 	if not failure_reason.is_empty():
 		await _rollback_travel(
-			source_region, destination, destination_region, destination_spawn,
-			source_position, source_facing, failure_reason
+			source_region,
+			destination,
+			destination_region,
+			destination_spawn,
+			source_position,
+			source_facing,
+			failure_reason
 		)
 		return
 
 	player_interactor.set_detection_enabled(true)
-	player.suppress_interact_until_release()
+	game_input_ctrl.suppress_interact_until_release()
 	await _fade_to_alpha(0.0)
-	travel_fade.hide()
 
-	player.set_movement_enabled(true)
-	game_input_ctrl.set_input_blocked(false)
-	_traveling = false
-	travel_completed.emit(source_region_id, destination_region, destination_spawn)
+	failure_reason = _get_transaction_error(source_region, destination, destination_marker)
+	if not failure_reason.is_empty():
+		await _rollback_travel(
+			source_region,
+			destination,
+			destination_region,
+			destination_spawn,
+			source_position,
+			source_facing,
+			failure_reason
+		)
+		return
+
+	_finish_travel(true, source_region_id, destination_region, destination_spawn, "")
 
 
 # 在异步阶段检查事务所需节点是否仍然有效。
@@ -299,7 +372,7 @@ func _get_transaction_error(
 	return ""
 
 
-# 把异步失败的旅行恢复到源区域和源玩家状态。
+# 把异步失败的旅行恢复到可用区域，并最终结束旅行事务。
 # 其余形参为原事务的目标信息、玩家快照和失败原因。
 func _rollback_travel(
 	source_region: Variant,
@@ -310,38 +383,94 @@ func _rollback_travel(
 	source_facing: Vector2,
 	reason: String
 ) -> void:
-	if is_instance_valid(destination):
-		(destination as RegionCtrl).set_region_active(false)
+	_restore_travel_snapshot(source_region, destination, destination_spawn, source_position, source_facing)
 
+	await _fade_to_alpha(0.0)
+
+	# 淡入期间区域仍可能失效，因此终结前再做一次最佳努力恢复。
+	_restore_travel_snapshot(source_region, destination, destination_spawn, source_position, source_facing)
+	_finish_travel(false, &"", destination_region, destination_spawn, reason)
+
+
+# 尽可能恢复源区域；源区域失效时保留仍可用的目标区域。
+# source_region：旅行开始时的源区域。
+# destination：本次旅行准备使用的目标区域。
+# destination_spawn：目标区域的到达点 ID。
+# source_position：旅行开始前的玩家位置。
+# source_facing：旅行开始前的玩家朝向。
+func _restore_travel_snapshot(
+	source_region: Variant,
+	destination: Variant,
+	destination_spawn: StringName,
+	source_position: Vector2,
+	source_facing: Vector2
+) -> void:
 	if is_instance_valid(source_region):
 		var valid_source := source_region as RegionCtrl
+		if is_instance_valid(destination):
+			(destination as RegionCtrl).set_region_active(false)
 		valid_source.set_region_active(true)
 		_active_region = valid_source
 
-	if is_instance_valid(player):
-		player.global_position = source_position
-		player.facing_direction = source_facing
+		if is_instance_valid(player):
+			player.global_position = source_position
+			player.facing_direction = source_facing
+		if is_instance_valid(camera_follow) and is_instance_valid(valid_source.map_layers):
+			camera_follow.bind_map_layers(valid_source.map_layers)
+			camera_follow.snap_to_target()
+		return
 
-	if is_instance_valid(camera_follow) and is_instance_valid(source_region):
-		camera_follow.bind_map_layers((source_region as RegionCtrl).map_layers)
-		camera_follow.snap_to_target()
+	if is_instance_valid(destination):
+		var valid_destination := destination as RegionCtrl
+		valid_destination.set_region_active(true)
+		_active_region = valid_destination
 
-	if is_instance_valid(player_interactor):
-		player_interactor.set_detection_enabled(true)
-	if is_instance_valid(player):
-		player.suppress_interact_until_release()
+		var fallback_marker := valid_destination.get_spawn(destination_spawn)
+		if is_instance_valid(player) and is_instance_valid(fallback_marker):
+			player.global_position = fallback_marker.global_position
+			player.facing_direction = Vector2.RIGHT.rotated(fallback_marker.global_rotation).normalized()
+		if is_instance_valid(camera_follow) and is_instance_valid(valid_destination.map_layers):
+			camera_follow.bind_map_layers(valid_destination.map_layers)
+			camera_follow.snap_to_target()
+		return
 
-	if is_instance_valid(travel_fade):
-		await _fade_to_alpha(0.0)
-		travel_fade.hide()
+	_active_region = null
 
+
+# 幂等结束当前旅行，恢复仍然有效的控制接口并只发送一个最终信号。
+# succeeded：true 发送完成信号，false 发送失败信号。
+# source_region_id：成功旅行的源区域 ID。
+# destination_region：本次请求的目标区域 ID。
+# destination_spawn：本次请求的目标出生点 ID。
+# reason：失败原因；成功时为空。
+func _finish_travel(
+	succeeded: bool,
+	source_region_id: StringName,
+	destination_region: StringName,
+	destination_spawn: StringName,
+	reason: String
+) -> void:
+	if not _traveling:
+		return
+
+	# 先解除事务锁，即使后续某个可选恢复接口异常也不会永久卡住旅行。
+	_traveling = false
+
+	if is_instance_valid(game_input_ctrl):
+		game_input_ctrl.suppress_interact_until_release()
+		game_input_ctrl.set_input_blocked(false)
 	if is_instance_valid(player):
 		player.set_movement_enabled(true)
-	if is_instance_valid(game_input_ctrl):
-		game_input_ctrl.set_input_blocked(false)
+	if is_instance_valid(player_interactor):
+		player_interactor.set_detection_enabled(true)
+	if is_instance_valid(travel_fade):
+		_set_fade_alpha(0.0)
+		travel_fade.hide()
 
-	_traveling = false
-	travel_failed.emit(destination_region, destination_spawn, reason)
+	if succeeded:
+		travel_completed.emit(source_region_id, destination_region, destination_spawn)
+	else:
+		travel_failed.emit(destination_region, destination_spawn, reason)
 
 
 # 验证区域场景根节点的静态合同。
@@ -358,6 +487,10 @@ func _get_region_contract_error(region: RegionCtrl, expected_region_id: StringNa
 		return "区域缺少 Actors。"
 	if not is_instance_valid(region.spawn_points):
 		return "区域缺少 SpawnPoints。"
+	if not is_instance_valid(region.region_unlock_ctrl):
+		return "区域缺少有效 RegionUnlockCtrl。"
+	if region.region_unlock_ctrl.get_parent() != region:
+		return "RegionUnlockCtrl 必须是区域根节点的直接子节点。"
 	return ""
 
 
@@ -374,6 +507,9 @@ func _bind_travel_components(node: Node) -> void:
 # 立即设置遮罩透明度，不播放 Tween。
 # alpha_value：0 为透明，1 为完全黑屏。
 func _set_fade_alpha(alpha_value: float) -> void:
+	if not is_instance_valid(travel_fade):
+		return
+
 	var fade_color := Color.BLACK
 	fade_color.a = clampf(alpha_value, 0.0, 1.0)
 	travel_fade.color = fade_color
@@ -382,13 +518,26 @@ func _set_fade_alpha(alpha_value: float) -> void:
 # 把遮罩颜色平滑过渡到指定透明度。
 # alpha_value：目标透明度，范围为 0 到 1。
 func _fade_to_alpha(alpha_value: float) -> void:
-	if not is_instance_valid(travel_fade):
+	var fade := travel_fade
+	if not is_instance_valid(fade):
 		return
 
 	var target_color := Color.BLACK
 	target_color.a = clampf(alpha_value, 0.0, 1.0)
-	travel_fade.show()
+	fade.show()
 
 	var tween := create_tween()
-	tween.tween_property(travel_fade, "color", target_color, FADE_DURATION_SECONDS)
-	await tween.finished
+	tween.bind_node(fade)
+	tween.tween_property(fade, "color", target_color, FADE_DURATION_SECONDS)
+
+	# Fade 失效时仍由独立计时器唤醒旅行事务。
+	await get_tree().create_timer(FADE_DURATION_SECONDS).timeout
+	if is_instance_valid(fade):
+		fade.color = target_color
+
+
+# 按 StringName 的文本内容提供稳定字典序。
+# left_id：左侧稳定 ID。
+# right_id：右侧稳定 ID。
+func _string_name_precedes(left_id: StringName, right_id: StringName) -> bool:
+	return String(left_id) < String(right_id)

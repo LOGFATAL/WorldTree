@@ -99,6 +99,8 @@ func _ready() -> void:
 	interactor.set_active_interactable(null)
 	if not _expect(not prompt.visible and prompt.text.is_empty(), "离开交互范围后没有清空普通提示。"):
 		return
+	if not _test_live_interactable_state_refresh():
+		return
 
 	target_root.free()
 	ctrl.free()
@@ -108,6 +110,90 @@ func _ready() -> void:
 	player.free()
 	print("[WorldTreeTest] interaction UI ctrl passed")
 	get_tree().quit(0)
+
+
+# 验证候选持续在范围内时，可用性和设施状态变化会立即重算目标并刷新提示。
+# 形参：无。
+func _test_live_interactable_state_refresh() -> bool:
+	var player := Node2D.new()
+	player.name = "LiveStatePlayer"
+	var interactor := PlayerInteractor.new()
+	interactor.name = "InteractionDetector"
+	player.add_child(interactor)
+	add_child(player)
+
+	var prompt := INTERACTION_PROMPT_SCENE.instantiate() as InteractionPromptCtrl
+	add_child(prompt)
+	var overlay := REPAIR_OVERLAY_SCENE.instantiate() as RepairOverlay
+	add_child(overlay)
+	var ctrl := InteractionUiCtrl.new()
+	ctrl.player_interactor = interactor
+	ctrl.interaction_prompt = prompt
+	ctrl.repair_overlay = overlay
+	add_child(ctrl)
+
+	var target_root := Node2D.new()
+	target_root.position = Vector2(10, 0)
+	var facility := FacilityComp.new()
+	facility.facility_id = 1004
+	facility.instance_id = &"interaction_ui_live_state_0001"
+	target_root.add_child(facility)
+	var interactable := InteractableComp.new()
+	interactable.facility_comp = facility
+	target_root.add_child(interactable)
+	add_child(target_root)
+
+	var farther_root := Node2D.new()
+	farther_root.position = Vector2(20, 0)
+	var farther_facility := FacilityComp.new()
+	farther_facility.facility_id = 1004
+	farther_facility.instance_id = &"interaction_ui_live_state_0002"
+	farther_root.add_child(farther_facility)
+	var farther_interactable := InteractableComp.new()
+	farther_interactable.facility_comp = farther_facility
+	farther_root.add_child(farther_interactable)
+	add_child(farther_root)
+
+	interactor._on_area_entered(farther_interactable)
+	interactor._on_area_entered(interactable)
+	if not _expect(interactor.get_active_interactable() == interactable and prompt.visible, "有效候选进入后应该立即显示提示。"):
+		return false
+
+	interactable.enabled = false
+	var switched_to_farther: bool = interactor.get("_active_interactable") == farther_interactable and prompt.visible
+	if not _expect(switched_to_farther, "持续重叠的近目标禁用后应该立即切换到远目标。"):
+		return false
+
+	interactable.enabled = true
+	var restored_nearest: bool = interactor.get("_active_interactable") == interactable and prompt.visible
+	if not _expect(restored_nearest, "持续重叠的近目标重新启用后应该立即恢复为当前目标。"):
+		return false
+
+	var observed := {"refreshes": 0}
+	interactor.active_interactable_changed.connect(func(current: Area2D) -> void:
+		if current == interactable:
+			observed["refreshes"] += 1
+	)
+	facility.set_level(2)
+	if not _expect(observed["refreshes"] == 1, "当前设施等级变化后应该刷新同一个活动目标。"):
+		return false
+
+	facility.free()
+	var invalidation_switched: bool = interactor.get("_active_interactable") == farther_interactable and prompt.visible
+	if not _expect(invalidation_switched, "近设施身份退出后应该立即切换到仍有效的远目标。"):
+		return false
+
+	farther_interactable.enabled = false
+	if not _expect(interactor.get("_active_interactable") == null and not prompt.visible, "全部候选禁用后应该立即隐藏提示。"):
+		return false
+
+	target_root.free()
+	farther_root.free()
+	ctrl.free()
+	overlay.free()
+	prompt.free()
+	player.free()
+	return true
 
 
 # 记录真正完成的交互，确保 UI 路由不会触发业务。

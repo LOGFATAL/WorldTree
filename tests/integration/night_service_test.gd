@@ -2,6 +2,23 @@ extends Node
 
 # NightService 世界树注册、夜晚升级编排和日期推进的集成测试。
 
+# 不执行旅行事务的测试区域宿主：只为 NightService 夹具提供正式区域目录合同。
+class EmptyRegionHost extends RegionHostCtrl:
+	# 测试夹具不装配正式旅行依赖，因此跳过父类启动流程。
+	# 形参：无。
+	func _ready() -> void:
+		pass
+
+	# 判断世界解锁配置引用的区域是否属于正式目录。
+	# region_id：需要验证的区域稳定 ID。
+	func has_region_definition(region_id: StringName) -> bool:
+		return region_id in [&"root_surface", &"world_tree_middle", &"back_mountain"]
+
+	# 测试夹具没有已注册区域效果。
+	# 形参：无。
+	func get_registered_regions() -> Array[RegionCtrl]:
+		return []
+
 # 为测试设施生成唯一的运行时实例 ID。
 var _fixture_index: int = 0
 
@@ -46,7 +63,9 @@ func _test_registration(fixture: Dictionary) -> bool:
 	var sleep_ctx := fixture.sleep_ctx as InteractionCtx
 	return _expect(
 		NightService.has_world_tree()
+		and NightService.has_world_unlock()
 		and NightService.validate_world_tree_registration()
+		and NightService.validate_world_unlock_registration()
 		and InteractionService._dispatcher.has_handler(GlobalConfig.InteractAct.SLEEP)
 		and InteractionService._dispatcher.can_execute(sleep_ctx).succeeded
 		and ctrl.get_current_level() == 1,
@@ -90,7 +109,20 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 		return false
 	if not _expect(water.try_add_item(1001, 70) and not water.try_add_item(1001, 1), "升级后的世界树水槽容量应该是 80。"):
 		return false
-	if not _expect_summary(_completed_summaries[1], 2, 3, 1, 2, true, "第 3 天清晨：世界树成长至 Lv2。"):
+	var unlocked_ids := _get_expected_unlock_ids(2)
+	var displayed_messages := _get_expected_displayed_messages(unlocked_ids)
+	var upgrade_feedback := _build_expected_upgrade_feedback(3, 2, displayed_messages)
+	if not _expect_summary(
+		_completed_summaries[1],
+		2,
+		3,
+		1,
+		2,
+		true,
+		upgrade_feedback,
+		unlocked_ids,
+		displayed_messages
+	):
 		return false
 
 	var following_night := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
@@ -138,7 +170,11 @@ func _test_missing_storage_preflight_is_atomic() -> bool:
 		return false
 	if not _expect(FeedbackService.get_latest_message() == "预检失败前的反馈", "storage 缺失时不能覆盖已有反馈。"):
 		return false
-	if not _expect(_started_days.size() == previous_started_count and _completed_summaries.size() == previous_completed_count, "storage 缺失时不能发出夜晚信号。"):
+	var signal_counts_unchanged := (
+		_started_days.size() == previous_started_count
+		and _completed_summaries.size() == previous_completed_count
+	)
+	if not _expect(signal_counts_unchanged, "storage 缺失时不能发出夜晚信号。"):
 		return false
 
 	var root := fixture.root as Node
@@ -179,7 +215,11 @@ func _test_incompatible_storage_preflight_is_atomic() -> bool:
 		return false
 	if not _expect(FeedbackService.get_latest_message() == "容量预检失败前的反馈", "容量预检失败时不能覆盖已有反馈。"):
 		return false
-	if not _expect(_started_days.size() == previous_started_count and _completed_summaries.size() == previous_completed_count, "容量预检失败时不能发出夜晚信号。"):
+	var signal_counts_unchanged := (
+		_started_days.size() == previous_started_count
+		and _completed_summaries.size() == previous_completed_count
+	)
+	if not _expect(signal_counts_unchanged, "容量预检失败时不能发出夜晚信号。"):
 		return false
 
 	var root := fixture.root as Node
@@ -207,6 +247,15 @@ func _make_fixture() -> Dictionary:
 	_fixture_index += 1
 	var root := Node.new()
 	root.name = "NightServiceFixture%d" % _fixture_index
+
+	var region_host := EmptyRegionHost.new()
+	region_host.name = "RegionHost"
+	root.add_child(region_host)
+
+	var world_unlock := WorldUnlockCtrl.new()
+	world_unlock.name = "WorldUnlockCtrl"
+	world_unlock.region_host_ctrl = region_host
+	root.add_child(world_unlock)
 
 	var facility := FacilityComp.new()
 	facility.name = "FacilityComp"
@@ -264,6 +313,7 @@ func _make_fixture() -> Dictionary:
 		"facility": facility,
 		"water": water,
 		"ctrl": ctrl,
+		"world_unlock": world_unlock,
 		"player_items": player_items,
 		"sleep_ctx": sleep_ctx,
 	}
@@ -277,6 +327,8 @@ func _make_fixture() -> Dictionary:
 # previous_level：结算前的预期世界树等级。
 # current_level：结算后的预期世界树等级。
 # feedback_message：预期写入并随摘要发出的清晨反馈。
+# newly_unlocked_ids：本夜预期首次解锁的全部稳定 ID。
+# displayed_messages：本夜预期实际显示的解锁摘要。
 func _expect_summary(
 	summary: Dictionary,
 	previous_day: int,
@@ -284,7 +336,9 @@ func _expect_summary(
 	previous_level: int,
 	current_level: int,
 	upgrade_completed: bool,
-	feedback_message: String
+	feedback_message: String,
+	newly_unlocked_ids: Array[StringName] = [],
+	displayed_messages: Array[String] = []
 ) -> bool:
 	var world_tree: Dictionary = summary.get("world_tree", {})
 	return _expect(
@@ -293,10 +347,79 @@ func _expect_summary(
 		and world_tree.get("previous_level", 0) == previous_level
 		and world_tree.get("current_level", 0) == current_level
 		and world_tree.get("upgrade_completed", false) == upgrade_completed
+		and summary.get("newly_unlocked_ids", []) == newly_unlocked_ids
+		and summary.get("displayed_messages", []) == displayed_messages
 		and summary.get("feedback_message", "") == feedback_message
 		and FeedbackService.get_latest_message() == feedback_message,
 		"NightService 发出的夜晚摘要字段错误。"
 	)
+
+
+# 返回指定世界树等级下应该首次满足的正式世界解锁 ID。
+# level：用于计算 BUILDING_LEVEL 条件的目标等级。
+func _get_expected_unlock_ids(level: int) -> Array[StringName]:
+	var result: Array[StringName] = []
+	var candidates := ConfigDb.world.get_ids_by_dependency(
+		GlobalConfig.CondType.BUILDING_LEVEL,
+		WorldTreeCtrl.WORLD_TREE_FACILITY_ID
+	)
+	for unlock_id: StringName in candidates:
+		var info := ConfigDb.world.get_info(unlock_id)
+		var satisfied := true
+		for condition: GlobalConfig.Condition in info.conds:
+			if condition.type != GlobalConfig.CondType.BUILDING_LEVEL or level < condition.target_value:
+				satisfied = false
+				break
+		if satisfied:
+			result.append(unlock_id)
+	result.sort_custom(Callable(self, "_string_name_precedes"))
+	return result
+
+
+# 按正式优先级取得最多三条预期显示摘要。
+# unlock_ids：本夜首次解锁的稳定 ID。
+func _get_expected_displayed_messages(unlock_ids: Array[StringName]) -> Array[String]:
+	var sorted_ids: Array[StringName] = []
+	sorted_ids.assign(unlock_ids)
+	sorted_ids.sort_custom(Callable(self, "_summary_id_precedes"))
+
+	var result: Array[String] = []
+	for unlock_id: StringName in sorted_ids:
+		var message := ConfigDb.world.get_info(unlock_id).summary_text
+		if not message.is_empty():
+			result.append(message)
+		if result.size() >= 3:
+			break
+	return result
+
+
+# 比较两个正式解锁摘要的预期顺序。
+# left_id：左侧解锁 ID。
+# right_id：右侧解锁 ID。
+func _summary_id_precedes(left_id: StringName, right_id: StringName) -> bool:
+	var left_info := ConfigDb.world.get_info(left_id)
+	var right_info := ConfigDb.world.get_info(right_id)
+	if left_info.summary_priority != right_info.summary_priority:
+		return left_info.summary_priority > right_info.summary_priority
+	return String(left_id) < String(right_id)
+
+
+# 按 StringName 文本提供稳定字典序。
+# left_id：左侧稳定 ID。
+# right_id：右侧稳定 ID。
+func _string_name_precedes(left_id: StringName, right_id: StringName) -> bool:
+	return String(left_id) < String(right_id)
+
+
+# 构造带世界解锁列表的预期升级清晨反馈。
+# day：日期推进后的天数。
+# level：升级完成后的世界树等级。
+# displayed_messages：预期显示的解锁摘要。
+func _build_expected_upgrade_feedback(day: int, level: int, displayed_messages: Array[String]) -> String:
+	var lines := PackedStringArray(["第 %d 天清晨：世界树成长至 Lv%d。" % [day, level]])
+	for message: String in displayed_messages:
+		lines.append("- %s" % message)
+	return "\n".join(lines)
 
 
 # 记录夜晚开始信号。

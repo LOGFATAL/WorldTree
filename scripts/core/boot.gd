@@ -12,9 +12,13 @@ func _ready() -> void:
 	call_deferred("_change_to_main_scene")
 
 
-# 执行真正的主场景切换，并在失败时输出错误。
+# 执行真正的主场景切换；配置加载失败时保留在 Boot。
 # 形参：无。
 func _change_to_main_scene() -> void:
+	if not ConfigDb.is_loaded():
+		GameLog.error(GameLog.CONFIG, "配置加载失败，游戏无法进入主场景。", {"main_scene": main_scene_path})
+		return
+
 	var error_code: int = get_tree().change_scene_to_file(main_scene_path)
 	if error_code != OK:
-		push_error("Failed to load main scene: %s" % main_scene_path)
+		GameLog.error(GameLog.SYSTEM, "主场景加载失败。", {"main_scene": main_scene_path, "error_code": error_code})

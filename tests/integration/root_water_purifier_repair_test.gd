@@ -2,9 +2,8 @@ extends Node
 
 # 第一座正式破损净水器的配置、修复事务、视觉切换和连续加工集成测试。
 
-# 测试直接实例化的正式地表和玩家场景。
-const ROOT_SURFACE_SCENE: PackedScene = preload("res://scenes/world/root_surface/root_surface_formal.tscn")
-const PLAYER_SCENE: PackedScene = preload("res://scenes/actors/player/player.tscn")
+# 测试直接实例化的正式 Main 场景。
+const MAIN_SCENE: PackedScene = preload("res://scenes/app/main.tscn")
 
 # 正式污水净化配方 ID。
 const RECIPE_ID: int = 1000
@@ -17,15 +16,15 @@ func _ready() -> void:
 		return
 	_reset_ui_state()
 
-	var root_surface := ROOT_SURFACE_SCENE.instantiate() as RegionCtrl
-	var player := PLAYER_SCENE.instantiate() as PlayerCtrl
-	add_child(root_surface)
-	add_child(player)
+	var main := MAIN_SCENE.instantiate()
+	add_child(main)
 	await get_tree().process_frame
+	var root_surface := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
+	var player := main.get_node("WorldRoot/ActorsRoot/Player") as PlayerCtrl
 
 	if not _test_scene_contract(root_surface):
 		return
-	if not _test_repair_and_processing(root_surface, player):
+	if not _test_repair_and_processing(root_surface, player, main):
 		return
 
 	print("[WorldTreeTest] WT-017 root water purifier repair passed")
@@ -67,7 +66,8 @@ func _test_scene_contract(root_surface: RegionCtrl) -> bool:
 # 按当前配置验证材料不足无副作用、精确扣费、状态切换和至少两轮净化。
 # root_surface：包含两座正式净水器的地表区域。
 # player：支付动态修复成本并执行交互的真实玩家。
-func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl) -> bool:
+# main：持有正式交互 UI、设施面板和公共物品会话的 Main。
+func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl, main: Node) -> bool:
 	var normal := root_surface.get_node("Interactables/SimplePurifier01") as Node2D
 	var broken := root_surface.get_node("Interactables/RootWaterPurifierRuin01") as Node2D
 	var normal_facility := normal.get_node("FacilityComp") as FacilityComp
@@ -83,6 +83,10 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl) -
 	var costs := repair.get_repair_costs()
 	var repair_info := ConfigDb.facility.get_interact_info(1001, &"repair", GlobalConfig.InteractCmd.PRIMARY)
 	var main_info := ConfigDb.facility.get_interact_info(1001, &"main", GlobalConfig.InteractCmd.PRIMARY)
+	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
+	var repair_overlay := main.get_node("UiRoot/RepairOverlay") as RepairOverlay
+	var prompt := main.get_node("UiRoot/InteractionPrompt") as InteractionPromptCtrl
+	var facility_panel := main.get_node("UiRoot/FacilityPanel") as FacilityPanelCtrl
 
 	if not _expect(not costs.is_empty(), "正式破损净水器必须从当前配置读取到修复成本。"):
 		return false
@@ -92,6 +96,11 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl) -
 	if not _expect(main_info != null and main_info.action == GlobalConfig.InteractAct.OPEN, "main 路由必须解析为 OPEN。"):
 		return false
 	if not _expect(interactable.get_prompt_text() == repair_info.prompt, "Lv0 提示必须使用当前 repair 配置。"):
+		return false
+	player.global_position = interactable.global_position
+	player.velocity = Vector2.ZERO
+	interactor._on_area_entered(interactable)
+	if not _expect(repair_overlay.visible and not prompt.visible, "正式 Lv0 净水器进入候选后应该显示 RepairOverlay。"):
 		return false
 	if not _expect(player.item_container.try_add_items(costs), "玩家背包应该能够装入当前修复成本。"):
 		return false
@@ -110,9 +119,10 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl) -
 
 	if not _expect(player.item_container.try_add_item(first_cost.item_id, 1), "应该能够补齐刚好满足的修复材料。"):
 		return false
-	var repaired := interactable.request_interaction(player, GlobalConfig.InteractCmd.PRIMARY)
-	if not _expect(repaired.succeeded, "刚好满足当前配置成本时修复应该成功。"):
+	var repair_button := repair_overlay.get_node("RepairPanel/PanelMargin/RootVBox/RepairButton") as Button
+	if not _expect(not repair_button.disabled, "刚好满足当前配置成本时正式修复按钮应该启用。"):
 		return false
+	repair_button.pressed.emit()
 	for cost: ItemStack in costs:
 		if not _expect(player.item_container.get_amount(cost.item_id) == 0, "修复应该精确扣除当前配置中的全部材料。"):
 			return false
@@ -125,6 +135,9 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl) -
 		return false
 	if not _expect(interactable.get_prompt_text() == main_info.prompt, "修复后提示必须使用当前 main 配置。"):
 		return false
+	var open_prompt_ready := not repair_overlay.visible and prompt.visible and prompt.text == main_info.prompt
+	if not _expect(open_prompt_ready, "修复完成后应该切换为正式 OPEN 提示。"):
+		return false
 	var expected_input_slots := ConfigDb.facility.get_storage_slots(1001, 1, &"input").size()
 	if not _expect(input.get_slot_count() == expected_input_slots, "修复后应该应用 Lv1 输入仓配置。"):
 		return false
@@ -136,9 +149,21 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl) -
 	var cycle_outputs := _build_cycle_items(true)
 	if not _expect(input.try_add_items(_multiply_items(cycle_inputs, 2)), "修复后的输入仓应该接受两轮正式原料。"):
 		return false
+	if not _expect(interactor.try_interact(), "修复后的同一交互目标应该通过 PlayerInteractor 执行 OPEN。"):
+		return false
+	var panel_opened := facility_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.FACILITY
+	if not _expect(panel_opened, "OPEN 应该显示正式 FacilityPanel。"):
+		return false
+	var detail_host := facility_panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
+	var detail_ready := detail_host.get_child_count() == 1 and detail_host.get_child(0) is ProcessingView
+	if not _expect(detail_ready, "FacilityPanel 应该创建正式 ProcessingView。"):
+		return false
+	var processing_view := detail_host.get_child(0) as ProcessingView
+	var process_button := processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
 	var observed := {"cycles": 0}
 	processing.cycle_completed.connect(func(_recipe_id: int) -> void: observed["cycles"] += 1)
-	if not _expect(processing.try_start(RECIPE_ID).succeeded, "修复后的净水器应该使用现有 ProcessingComp 启动。"):
+	process_button.pressed.emit()
+	if not _expect(processing.state == ProcessingComp.State.RUNNING, "ProcessingView 按钮应该启动现有 ProcessingComp。"):
 		return false
 	processing._process(processing.active_duration)
 	processing._process(processing.active_duration)
@@ -146,7 +171,9 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl) -
 		return false
 	if not _expect(processing.state == ProcessingComp.State.IDLE, "两轮原料耗尽后应该正常停止。"):
 		return false
-	return _expect(_contains_items(output, _multiply_items(cycle_outputs, 2)), "输出仓应该收到两轮完整产物。")
+	if not _expect(_contains_items(output, _multiply_items(cycle_outputs, 2)), "输出仓应该收到两轮完整产物。"):
+		return false
+	return _expect(facility_panel.try_close_panel().succeeded, "正式修复加工链完成后应该能够安全关闭设施面板。")
 
 
 # 按正式配方和设施批量倍率构建一轮输入或输出物品。

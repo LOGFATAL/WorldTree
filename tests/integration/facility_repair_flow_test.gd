@@ -46,6 +46,8 @@ func _run_all_tests() -> bool:
 		return false
 	if not _test_multi_binder_preflight_is_atomic():
 		return false
+	if not _test_nonempty_invalid_binder_preflight_is_atomic():
+		return false
 	if not await _test_overlay_target_exit_cleanup():
 		return false
 	return await _test_complete_repair_flow()
@@ -135,6 +137,61 @@ func _test_multi_binder_preflight_is_atomic() -> bool:
 	return true
 
 
+# 验证非空但 slot_id 非连续的存储配置会在扣料前被完整预检拒绝。
+# 形参：无。
+func _test_nonempty_invalid_binder_preflight_is_atomic() -> bool:
+	var invalid_storage_keys: Array[StringName] = [&"invalid_null", &"invalid_nonzero", &"invalid_gap"]
+	for storage_key: StringName in invalid_storage_keys:
+		if not _test_invalid_binder_case(storage_key):
+			return false
+	return true
+
+
+# 验证一种非法非空存储配置不会产生任何修复事务副作用。
+# storage_key：当前内存配置中准备验证的非法存储组键。
+func _test_invalid_binder_case(storage_key: StringName) -> bool:
+	var fixture := _make_fixture(0)
+	var facility := fixture.get_node("FacilityComp") as FacilityComp
+	var repair := fixture.get_node("FacilityRepairComp") as FacilityRepairComp
+	var interactable := fixture.get_node("MainInteractable") as InteractableComp
+	var input := fixture.get_node("InputContainer") as ItemContainerComp
+	var output := fixture.get_node("OutputContainer") as ItemContainerComp
+	var player_items := ItemContainerComp.new()
+	player_items.initial_slot_count = 4
+	add_child(player_items)
+	var costs := repair.get_repair_costs()
+	if not _expect(player_items.try_add_items(costs), "%s 测试应该能够加入完整修复材料。" % storage_key):
+		return false
+
+	var invalid_container := ItemContainerComp.new()
+	invalid_container.name = "InvalidContainer"
+	fixture.add_child(invalid_container)
+	var invalid_binder := FacilityStorageBinder.new()
+	invalid_binder.name = "InvalidStorageBinder"
+	invalid_binder.facility_comp = facility
+	invalid_binder.storage_key = storage_key
+	invalid_binder.container = invalid_container
+	fixture.add_child(invalid_binder)
+	repair.storage_binders.append(invalid_binder)
+
+	var inventory_before := player_items.get_all_item_amounts()
+	var result := repair.try_repair(player_items)
+	if not _expect(not result.succeeded, "%s 非法存储配置必须阻止设施修复。" % storage_key):
+		return false
+	if not _expect(player_items.get_all_item_amounts() == inventory_before, "%s 不能扣除任何修复材料。" % storage_key):
+		return false
+	var facility_unchanged := facility.level == 0 and repair.broken_visual.visible and not repair.active_visual.visible
+	facility_unchanged = facility_unchanged and interactable.slot == &"repair" and interactable.action_target == repair
+	var containers_unchanged := input.get_total_amount() == 0 and output.get_total_amount() == 0
+	containers_unchanged = containers_unchanged and invalid_container.get_total_amount() == 0
+	if not _expect(facility_unchanged and containers_unchanged, "%s 不能修改设施或容器状态。" % storage_key):
+		return false
+
+	player_items.free()
+	fixture.free()
+	return true
+
+
 # 验证 Overlay 显示期间目标销毁会完整解绑并隐藏。
 # 形参：无。
 func _test_overlay_target_exit_cleanup() -> bool:
@@ -198,6 +255,13 @@ func _test_complete_repair_flow() -> bool:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if not _expect(overlay.visible and not prompt.visible, "最近目标为 Lv0 时应该只显示 RepairOverlay。"):
+		return false
+	interactable.enabled = false
+	var switched_to_farther: bool = overlay.get("_interactable") == farther_interactable and overlay.visible
+	if not _expect(switched_to_farther, "近修复目标禁用后 Overlay 应该立即切换到远目标。"):
+		return false
+	interactable.enabled = true
+	if not _expect(overlay.get("_interactable") == interactable and overlay.visible, "近修复目标恢复后 Overlay 应该立即切回近目标。"):
 		return false
 	var repair_panel := overlay.get_node("RepairPanel") as PanelContainer
 	var viewport_size := overlay.get_viewport_rect().size
@@ -365,6 +429,12 @@ func _install_test_config() -> void:
 			{"id": TEST_FACILITY_ID, "info": [[1, {"storages": [
 				["input", {"slots": [{"slot_id": 0, "max_stack": 5, "item_ids": [TEST_COST_ITEM_A], "item_types": []}]}],
 				["output", {"slots": [{"slot_id": 0, "max_stack": 7, "item_ids": [TEST_COST_ITEM_B], "item_types": []}]}],
+				["invalid_null", {"slots": [{"slot_id": 0, "max_stack": 5, "item_ids": [TEST_COST_ITEM_A], "item_types": []}]}],
+				["invalid_nonzero", {"slots": [{"slot_id": 1, "max_stack": 5, "item_ids": [TEST_COST_ITEM_A], "item_types": []}]}],
+				["invalid_gap", {"slots": [
+					{"slot_id": 0, "max_stack": 5, "item_ids": [TEST_COST_ITEM_A], "item_types": []},
+					{"slot_id": 2, "max_stack": 5, "item_ids": [TEST_COST_ITEM_A], "item_types": []},
+				]}],
 			]}]]},
 		],
 		"building_tbcollection": [],
@@ -393,6 +463,7 @@ func _install_test_config() -> void:
 	)
 	ConfigDb.facility = FacilityConfigRepo.new(tables)
 	ConfigDb.item = ItemConfigRepo.new(tables.TbItem)
+	ConfigDb.facility.get_storage_slots(TEST_FACILITY_ID, 1, &"invalid_null").append(null)
 
 
 # 恢复测试前 ConfigDb 使用的正式仓库。

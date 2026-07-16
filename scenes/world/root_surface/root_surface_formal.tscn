@@ -1,20 +1,34 @@
 [gd_scene format=3 uid="uid://bgacx7i1dr6sr"]
 
 [ext_resource type="Script" uid="uid://c04p44pnasnwv" path="res://scripts/world/regions/region_ctrl.gd" id="1_00dd8"]
+[ext_resource type="Script" uid="uid://bbmx8s2ag2ane" path="res://scripts/world/regions/region_unlock_ctrl.gd" id="2_27ytl"]
 [ext_resource type="PackedScene" uid="uid://d1s10626kte6p" path="res://scenes/interactables/polluted_pool.tscn" id="2_polluted_pool"]
 [ext_resource type="PackedScene" uid="uid://2kb32g6xigx0" path="res://scenes/interactables/root_water_purifier.tscn" id="3_km7k5"]
 [ext_resource type="PackedScene" uid="uid://cihbkq7hu5rxv" path="res://scenes/interactables/simple_purifier.tscn" id="3_simple_purifier"]
+[ext_resource type="Texture2D" uid="uid://cqy2yhhgoupx4" path="res://assets/art/placeholder/set_pieces/world_tree_root_placeholder_192x128.png" id="5_5u72v"]
 [ext_resource type="PackedScene" uid="uid://0grk00qwxqe1" path="res://scenes/interactables/treehouse_bed.tscn" id="5_bed"]
+[ext_resource type="Texture2D" uid="uid://dry6r340g6sne" path="res://assets/art/placeholder/tiles/terrain_revival_32.png" id="6_4b1u4"]
+[ext_resource type="Texture2D" uid="uid://ii13ckj04phd" path="res://assets/art/placeholder/interactables/root_cellar_entrance_placeholder_96x64.png" id="7_j36ux"]
 [ext_resource type="PackedScene" uid="uid://cq3qsf10nsw6c" path="res://scenes/world/root_surface/world_tree_root.tscn" id="7_world_tree_root"]
+[ext_resource type="Script" uid="uid://bb25tnyg7dkvp" path="res://scripts/components/world_unlock_remove_comp.gd" id="8_du2an"]
 [ext_resource type="PackedScene" uid="uid://d8l6yqj2pk1a" path="res://scenes/interactables/travel_passage.tscn" id="8_travel_passage"]
+[ext_resource type="Script" uid="uid://ij2l6qvsmis6" path="res://scripts/components/world_unlock_reveal_comp.gd" id="9_pacub"]
 [ext_resource type="PackedScene" path="res://scenes/world/root_surface/root_surface_formal_map_layers.tscn" id="13_surface_layers"]
 
-[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200 node_paths=PackedStringArray("map_layers", "actors", "spawn_points")]
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
+size = Vector2(160, 32)
+
+[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl")]
 script = ExtResource("1_00dd8")
 region_id = &"root_surface"
 map_layers = NodePath("MapLayers")
 actors = NodePath("Actors")
 spawn_points = NodePath("SpawnPoints")
+region_unlock_ctrl = NodePath("RegionUnlockCtrl")
+
+[node name="RegionUnlockCtrl" type="Node" parent="." unique_id=1166085661 node_paths=PackedStringArray("effects")]
+script = ExtResource("2_27ytl")
+effects = [NodePath("../UnlockEffects/BackMountainAccessEffect"), NodePath("../UnlockEffects/RestoredPatchEffect"), NodePath("../UnlockEffects/RootRuinsHintEffect")]
 
 [node name="MapLayers" parent="." unique_id=1595042395 instance=ExtResource("13_surface_layers")]
 
@@ -23,6 +37,47 @@ y_sort_enabled = true
 
 [node name="WorldTreeRoot" parent="SetPieces" unique_id=230375207 instance=ExtResource("7_world_tree_root")]
 position = Vector2(512, 448)
+
+[node name="BackMountainRoots" type="Node2D" parent="SetPieces" unique_id=1191168922]
+position = Vector2(512, 80)
+
+[node name="Visual" type="Sprite2D" parent="SetPieces/BackMountainRoots" unique_id=825200858]
+scale = Vector2(0.75, 0.75)
+texture = ExtResource("5_5u72v")
+
+[node name="Blocker" type="StaticBody2D" parent="SetPieces/BackMountainRoots" unique_id=108113570]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SetPieces/BackMountainRoots/Blocker" unique_id=1686008873]
+position = Vector2(0, 4)
+shape = SubResource("RectangleShape2D_wxuo1")
+
+[node name="RestoredPatchVisual" type="Sprite2D" parent="SetPieces" unique_id=1756169524]
+visible = false
+position = Vector2(384, 416)
+scale = Vector2(3, 2)
+texture = ExtResource("6_4b1u4")
+
+[node name="RootRuinsHintVisual" type="Sprite2D" parent="SetPieces" unique_id=817749466]
+visible = false
+position = Vector2(640, 416)
+texture = ExtResource("7_j36ux")
+
+[node name="UnlockEffects" type="Node" parent="." unique_id=1234010860]
+
+[node name="BackMountainAccessEffect" type="Node" parent="UnlockEffects" unique_id=1725870012 node_paths=PackedStringArray("target")]
+script = ExtResource("8_du2an")
+target = NodePath("../../SetPieces/BackMountainRoots")
+unlock_id = &"back_mountain_access"
+
+[node name="RestoredPatchEffect" type="Node" parent="UnlockEffects" unique_id=577754302 node_paths=PackedStringArray("target")]
+script = ExtResource("9_pacub")
+target = NodePath("../../SetPieces/RestoredPatchVisual")
+unlock_id = &"root_surface_restored_patch"
+
+[node name="RootRuinsHintEffect" type="Node" parent="UnlockEffects" unique_id=2071203457 node_paths=PackedStringArray("target")]
+script = ExtResource("9_pacub")
+target = NodePath("../../SetPieces/RootRuinsHintVisual")
+unlock_id = &"root_ruins_hint"
 
 [node name="Interactables" type="Node2D" parent="." unique_id=1207408348]
 y_sort_enabled = true
@@ -39,7 +94,7 @@ position = Vector2(640, 512)
 [node name="TreehouseBed" parent="Interactables" unique_id=236279452 instance=ExtResource("5_bed")]
 position = Vector2(512, 640)
 
-[node name="WorldTreeMiddleEntrance" parent="Interactables" instance=ExtResource("8_travel_passage")]
+[node name="WorldTreeMiddleEntrance" parent="Interactables" unique_id=1014596275 instance=ExtResource("8_travel_passage")]
 position = Vector2(512, 336)
 
 [node name="FacilityComp" parent="Interactables/WorldTreeMiddleEntrance" index="1"]
@@ -49,7 +104,7 @@ instance_id = &"facility_2000_0001"
 destination_region = &"world_tree_middle"
 destination_spawn = &"from_root_surface"
 
-[node name="NorthBackMountainPassage" parent="Interactables" instance=ExtResource("8_travel_passage")]
+[node name="NorthBackMountainPassage" parent="Interactables" unique_id=1122153165 instance=ExtResource("8_travel_passage")]
 position = Vector2(512, 48)
 
 [node name="FacilityComp" parent="Interactables/NorthBackMountainPassage" index="1"]
