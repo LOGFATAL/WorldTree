@@ -2,7 +2,7 @@
 
 线程身份：独立美术总监 / 像素美术 / 技术美术  
 接管日期：2026-06-07  
-项目根目录：`C:/Users/LOGFATAL/Documents/WorldTree`  
+项目根目录：`D:/github/WorldTree`
 旧项目来源：`C:/Users/LOGFATAL/Documents/New project 2`
 
 ## 线程职责
@@ -23,7 +23,7 @@
 
 ## 当前美术状态
 
-- 项目已从旧目录迁移到 `C:/Users/LOGFATAL/Documents/WorldTree`。
+- 项目已迁移到 `D:/github/WorldTree`；旧 C 盘路径仅保留兼容 Junction。
 - 当前 Godot 原型仍使用 MVP 概念底图 underlay，不是最终 TileMap。
 - 美术方向已经从“单张草地瓦片质量”转向“可控分层地图资产系统”。
 - 正式玩家站立帧目标已锁定为 `32x64 px`：宽 1 格，高 2 格；现有 `64x96` 和 `96x160` 文件仅作为身份、风格和历史比例参考。

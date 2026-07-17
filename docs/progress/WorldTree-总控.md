@@ -10,7 +10,7 @@
 
 ## 当前项目状态
 
-- 新项目目录：`C:/Users/LOGFATAL/Documents/WorldTree`
+- 当前项目目录：`D:/github/WorldTree`
 - 当前引擎基线：Godot 4.7
 - 当前启动入口：`project.godot`
 - 当前主场景：`scenes/app/boot.tscn`

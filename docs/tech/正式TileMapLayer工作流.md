@@ -45,7 +45,7 @@
 如果需要从当前占位布局重新生成地图层，可以运行：
 
 ```powershell
-D:\Godot\Godot_v4.7-stable_win64_console.exe --headless --path C:\Users\LOGFATAL\Documents\WorldTree --script tools/tiles/generate_root_surface_formal_map.gd
+D:\Godot\Godot_v4.7-stable_win64_console.exe --headless --path D:\github\WorldTree --script tools/tiles/generate_root_surface_formal_map.gd
 ```
 
 注意：该脚本会覆盖：
