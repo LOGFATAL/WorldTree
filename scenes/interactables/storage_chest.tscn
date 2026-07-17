@@ -1,0 +1,61 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" uid="uid://b01eygegpj0r8" path="res://scripts/components/facility_comp.gd" id="1_facility"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/interactables/storage_chest_placeholder_32x32.png" id="2_texture"]
+[ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="3_container"]
+[ext_resource type="Script" uid="uid://cgvct65wsmrrk" path="res://scripts/components/facility_storage_binder.gd" id="4_binder"]
+[ext_resource type="Script" uid="uid://buewtpj0i06no" path="res://scripts/components/facility_ui_comp.gd" id="5_ui"]
+[ext_resource type="PackedScene" path="res://scenes/ui/facility/storage_view.tscn" id="6_view"]
+[ext_resource type="Script" path="res://scripts/components/facility_save_comp.gd" id="7_save"]
+[ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="8_interactable"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(24, 12)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_interaction"]
+radius = 36.0
+
+[node name="StorageChest" type="Node2D"]
+
+[node name="PlaceholderSprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_texture")
+offset = Vector2(0, -16)
+
+[node name="SolidBody" type="StaticBody2D" parent="."]
+
+[node name="BodyShape" type="CollisionShape2D" parent="SolidBody"]
+position = Vector2(0, -6)
+shape = SubResource("RectangleShape2D_body")
+
+[node name="FacilityComp" type="Node" parent="."]
+script = ExtResource("1_facility")
+facility_id = 1007
+instance_id = &"facility_1007_0001"
+
+[node name="StorageContainer" type="Node" parent="."]
+script = ExtResource("3_container")
+
+[node name="StorageBinder" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "container")]
+script = ExtResource("4_binder")
+facility_comp = NodePath("../FacilityComp")
+storage_key = &"storage"
+container = NodePath("../StorageContainer")
+
+[node name="FacilityUiComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "detail_target")]
+script = ExtResource("5_ui")
+facility_comp = NodePath("../FacilityComp")
+detail_scene = ExtResource("6_view")
+detail_target = NodePath("../StorageBinder")
+
+[node name="FacilitySaveComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "storage_binders")]
+script = ExtResource("7_save")
+facility_comp = NodePath("../FacilityComp")
+storage_binders = [NodePath("../StorageBinder")]
+
+[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("facility_comp", "action_target")]
+script = ExtResource("8_interactable")
+facility_comp = NodePath("../FacilityComp")
+action_target = NodePath("../FacilityUiComp")
+
+[node name="InteractionShape" type="CollisionShape2D" parent="MainInteractable"]
+shape = SubResource("CircleShape2D_interaction")

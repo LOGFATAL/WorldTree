@@ -24,7 +24,7 @@ var _clicked_with_shift: bool = false
 var _click_count: int = 0
 
 
-# 创建三格容器并验证 ItemContainerView 的完整刷新链路。
+# 创建容器并验证 ItemContainerView 的刷新、滚动和输入转发链路。
 # 形参：无。
 func _ready() -> void:
 	if not _expect(ConfigDb.is_loaded(), "ConfigDb 应在容器视图测试前完成加载。"):
@@ -41,11 +41,19 @@ func _ready() -> void:
 	add_child(view)
 	view.bind_container(container)
 
-	var slots_grid := view.get_node("SlotsPanel/SlotsMargin/SlotsGrid") as GridContainer
+	var slots_scroll := view.get_node("SlotsPanel/SlotsMargin/SlotsScroll") as ScrollContainer
+	var slots_grid := view.get_node("SlotsPanel/SlotsMargin/SlotsScroll/SlotsGrid") as GridContainer
 	var count_label := view.get_node("Header/CountLabel") as Label
+	await get_tree().process_frame
 	if not _expect(slots_grid.get_child_count() == 3, "绑定三格容器后应该生成三个格子视图。"):
 		return
 	if not _expect(count_label.text == "0 / 3", "空容器的格子计数应该是 0 / 3。"):
+		return
+	if not _expect(slots_scroll.custom_minimum_size.y == 132.0, "两行视图应该保持 132 像素滚动内容高度。"):
+		return
+	if not _expect(not slots_scroll.get_v_scroll_bar().visible, "三格容器不应该显示纵向滚动条。"):
+		return
+	if not _expect(not slots_scroll.get_h_scroll_bar().visible, "容器视图必须关闭横向滚动条。"):
 		return
 
 	if not _expect(container.try_add_item(1000, 50), "测试容器应该能够加入 50 份污水。"):
@@ -69,7 +77,8 @@ func _ready() -> void:
 	first_slot._gui_input(click_event)
 	if not _expect(_clicked_container == container and _clicked_slot_id == 0, "槽位输入信号应该携带容器与 slot_id。"):
 		return
-	if not _expect(_clicked_button_index == MOUSE_BUTTON_LEFT and _clicked_with_ctrl and _clicked_with_shift, "槽位输入信号应该保留鼠标按键、Ctrl 和 Shift 状态。"):
+	var modifiers_preserved := _clicked_with_ctrl and _clicked_with_shift
+	if not _expect(_clicked_button_index == MOUSE_BUTTON_LEFT and modifiers_preserved, "槽位输入信号应该保留按键和修饰键状态。"):
 		return
 
 	var double_click_event := InputEventMouseButton.new()
@@ -87,8 +96,34 @@ func _ready() -> void:
 	if not _expect(count_label.text == "2 / 4", "扩容后计数应该更新为 2 / 4。"):
 		return
 
+	if not _expect(container.expand_slots(16), "测试容器应该能够扩容到二十个格子。"):
+		return
+	await get_tree().process_frame
+	if not _expect(slots_scroll.get_v_scroll_bar().visible, "超过两行后应该显示纵向滚动条。"):
+		return
+
+	slots_scroll.scroll_vertical = 68
+	var previous_scroll := slots_scroll.scroll_vertical
+	if not _expect(container.try_add_item(1000, 1), "滚动位置测试应该能够改变普通槽位内容。"):
+		return
+	if not _expect(slots_scroll.scroll_vertical == previous_scroll, "普通 slot_changed 不应该改变滚动位置。"):
+		return
+
+	if not _expect(container.expand_slots(1), "滚动位置测试应该能够再次扩容。"):
+		return
+	await get_tree().process_frame
+	if not _expect(slots_scroll.scroll_vertical == previous_scroll, "slot_count_changed 重建后应该保留合法滚动位置。"):
+		return
+
+	view.bind_container(container)
+	await get_tree().process_frame
+	if not _expect(slots_scroll.scroll_vertical == 0, "重新绑定容器时应该回到顶部。"):
+		return
+
 	view.unbind_container()
 	if not _expect(slots_grid.get_child_count() == 0 and count_label.text == "0 / 0", "解绑后应该清空格子与计数。"):
+		return
+	if not _expect(slots_scroll.scroll_vertical == 0, "解绑后应该清空滚动位置。"):
 		return
 
 	print("[WorldTreeTest] item container view passed")
@@ -102,11 +137,7 @@ func _ready() -> void:
 # ctrl_pressed：触发时是否按住 Ctrl。
 # shift_pressed：触发时是否按住 Shift。
 func _on_slot_clicked(
-	container: ItemContainerComp,
-	slot_id: int,
-	button_index: int,
-	ctrl_pressed: bool,
-	shift_pressed: bool
+	container: ItemContainerComp, slot_id: int, button_index: int, ctrl_pressed: bool, shift_pressed: bool
 ) -> void:
 	_clicked_container = container
 	_clicked_slot_id = slot_id

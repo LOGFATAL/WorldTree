@@ -4,7 +4,9 @@ extends Node
 @onready var _player: PlayerCtrl = $Player
 @onready var _player_container: ItemContainerComp = $Player/Inventory
 @onready var _panel: PlayerPanelCtrl = $PlayerPanel
-@onready var _player_view: ItemContainerView = $PlayerPanel/Center/WindowPanel/PanelMargin/RootVBox/PlayerCenter/PlayerInventoryView
+@onready var _player_view: ItemContainerView = (
+	$PlayerPanel/Center/WindowPanel/PanelMargin/RootVBox/PlayerCenter/PlayerInventoryView
+)
 @onready var _item_ui_session: ItemUiSessionCtrl = $ItemUiSession
 @onready var _cursor_container: ItemContainerComp = $ItemUiSession/CursorContainer
 @onready var _recovery_container: ItemContainerComp = $RecoveryContainer
@@ -33,24 +35,40 @@ func _test_normal_open_and_close() -> bool:
 	var opened := UiStateService.open_player_panel(_player)
 	if not _expect(opened.succeeded, "NONE 状态应该能够打开玩家面板。"):
 		return false
-	if not _expect(_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL, "打开请求后玩家面板和模态状态都应处于 PLAYER_PANEL。"):
+	if not _expect(
+		_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL,
+		"打开请求后玩家面板和模态状态都应处于 PLAYER_PANEL。"
+	):
 		return false
-	if not _expect(_item_ui_session.is_active() and _player.process_mode == Node.PROCESS_MODE_DISABLED, "玩家面板打开后应启动物品会话并冻结玩家。"):
+	if not _expect(
+		_item_ui_session.is_active() and _player.process_mode == Node.PROCESS_MODE_DISABLED,
+		"玩家面板打开后应启动物品会话并冻结玩家。"
+	):
 		return false
-	if not _expect(_player_view.get_node("SlotsPanel/SlotsMargin/SlotsGrid").get_child_count() == 12, "玩家面板应显示真实玩家背包的 12 个槽位。"):
+	var slots_grid := _player_view.get_node("SlotsPanel/SlotsMargin/SlotsScroll/SlotsGrid")
+	if not _expect(slots_grid.get_child_count() == 12, "玩家面板应显示真实玩家背包的 12 个槽位。"):
 		return false
 
 	if not _expect(_player_container.try_add_item(1000, 40), "快捷转移测试应能够加入一组污水。"):
 		return false
 	var no_quick_target := _item_ui_session.try_left_click(_player_container, 0, true, false)
-	if not _expect(not no_quick_target.succeeded and _player_container.get_amount(1000) == 40, "玩家面板没有快捷目标时 Ctrl 点击不能移动物品。"):
+	if not _expect(
+		not no_quick_target.succeeded and _player_container.get_amount(1000) == 40,
+		"玩家面板没有快捷目标时 Ctrl 点击不能移动物品。"
+	):
 		return false
 
 	var close_button := _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/Header/CloseButton") as Button
 	close_button.pressed.emit()
-	if not _expect(not _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE, "关闭按钮应关闭玩家面板并清理模态状态。"):
+	if not _expect(
+		not _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE,
+		"关闭按钮应关闭玩家面板并清理模态状态。"
+	):
 		return false
-	if not _expect(not _item_ui_session.is_active() and _player.process_mode == previous_process_mode, "玩家面板关闭后应结束物品会话并恢复玩家。"):
+	if not _expect(
+		not _item_ui_session.is_active() and _player.process_mode == previous_process_mode,
+		"玩家面板关闭后应结束物品会话并恢复玩家。"
+	):
 		return false
 	return _expect(_player_container.try_remove_item(1000, 40), "正常打开测试结束后应能够清理玩家物品。")
 
@@ -87,17 +105,29 @@ func _test_recovery_mode() -> bool:
 	var recovered := UiStateService.recover_facility_to_player_panel()
 	if not _expect(recovered.succeeded and _panel.visible, "设施失效后应切换到玩家面板恢复模式。"):
 		return false
-	if not _expect(UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL and _item_ui_session.is_active(), "恢复模式应保留现有物品会话并切换模态状态。"):
+	if not _expect(
+		UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL and _item_ui_session.is_active(),
+		"恢复模式应保留现有物品会话并切换模态状态。"
+	):
 		return false
-	if not _expect(_cursor_container.get_amount(1000) == 40 and _player.process_mode == Node.PROCESS_MODE_DISABLED, "恢复模式必须保留鼠标物品和玩家冻结状态。"):
+	if not _expect(
+		_cursor_container.get_amount(1000) == 40 and _player.process_mode == Node.PROCESS_MODE_DISABLED,
+		"恢复模式必须保留鼠标物品和玩家冻结状态。"
+	):
 		return false
 
 	var closed := _panel.try_close_panel()
 	if not _expect(closed.succeeded, "来源容器仍有效时恢复模式应能归还物品并关闭。"):
 		return false
-	if not _expect(_recovery_container.get_amount(1000) == 40 and _cursor_container.get_total_amount() == 0, "关闭恢复模式应优先把鼠标物品归还原来源。"):
+	if not _expect(
+		_recovery_container.get_amount(1000) == 40 and _cursor_container.get_total_amount() == 0,
+		"关闭恢复模式应优先把鼠标物品归还原来源。"
+	):
 		return false
-	if not _expect(UiStateService.active_modal == UiStateService.ModalUi.NONE and not _item_ui_session.is_active(), "恢复模式关闭后应清理模态状态和物品会话。"):
+	if not _expect(
+		UiStateService.active_modal == UiStateService.ModalUi.NONE and not _item_ui_session.is_active(),
+		"恢复模式关闭后应清理模态状态和物品会话。"
+	):
 		return false
 
 	_recovery_view.unbind_container()

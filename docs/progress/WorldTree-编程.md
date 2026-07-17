@@ -1,6 +1,6 @@
 # WorldTree 编程线程进度
 
-更新日期：2026-07-16
+更新日期：2026-07-18
 
 本文只保留当前可执行状态、近期决策和下一步。2026-07-03 至 2026-07-13 的完整时间线已归档到 `docs/progress/archive/WorldTree-编程-2026-07-03至2026-07-13.md`。
 
@@ -10,7 +10,8 @@
 - Luban Excel 是业务配置源，运行时通过 `ConfigDb -> Repo` 查询生成数据。
 - 正式交互链为 `GameInputCtrl -> PlayerInteractor -> InteractableComp -> InteractionService -> Handler`。
 - 玩家背包和设施存储统一使用 `ItemContainerComp`，跨容器操作由 `ItemUiSessionCtrl` 负责。
-- `FacilityPanelCtrl + FacilityDetailView` 已支持净水器加工详情和世界树详情。
+- `FacilityPanelCtrl + FacilityDetailView` 已支持净水器加工、世界树和普通储物详情。
+- 地表 `StorageChest01` 使用配置驱动的 30 格通用容器，并通过 `RegionSaveCtrl` 保存独立库存。
 - 世界树使用 `FacilityComp.level` 作为等级唯一真相，升级在夜晚完成。
 - `WorldUnlockCtrl + RegionUnlockCtrl` 已把世界树等级转化为永久地表变化和后山通路解锁。
 - Main 永久壳、三个正式区域缓存、手动/自动旅行和开发者控制台已接通。
@@ -28,6 +29,7 @@
 
 ## 最近完成
 
+- WT-029 正式储物设施已完成：StorageView、共享滚动、地表箱子、双实例独立性与存档往返均已接通，full quality gate 39/39 通过。
 - WT-010 通用世界解锁与首个复苏里程碑已完成：首批三个稳定 ID、区域效果、夜晚摘要和首次访问同步均已接通。
 - 枯根移除后的区域状态恢复改用实例 ID 查找，避免已释放对象作为 TypedDictionary 键导致迭代错误。
 - 世界与区域稳定 ID 改为按 `StringName` 文本排序，不依赖 Godot 内部 Name 标识顺序。
@@ -41,9 +43,8 @@
 
 ## 下一任务顺序
 
-1. 按已冻结设计实现 WT-011 正式存档、版本迁移与存档入口。
-2. 再进入地面掉落物、第一版正式资源经济和后山第一采集循环。
-3. 通用升级系统等待工作台或储物设施成为第二消费者后再评审抽取。
+1. 按事项总表的功能生产顺序选择下一项正式需求。
+2. 储物设施已经成为即时升级的第二消费者，WT-013 可以进入集中设计确认，但本次不提前实现升级。
 
 ## 保护边界
 
@@ -57,13 +58,6 @@
 - `config/tables/recipe.xlsx`
 - `data/json/building_tbcollection.json`
 
-以下未跟踪场景保留用户工作区状态，不代处理：
-
-- `scenes/interactables/interaction_area.tscn`
-- `scenes/interactables/purification_basin_ruin.tscn`
-- `scenes/interactables/world_tree_feed_point.tscn`
-- `scenes/ui/processing_panel.tscn`
-
 ## 验收入口
 
 - 当前架构：`docs/tech/当前运行时架构.md`
@@ -71,4 +65,4 @@
 - 架构清单：`docs/planning/当前架构严苛审视与待办清单.md`
 - 职责导航：`docs/tech/代码职责与目录导航.md`
 - 一键质量门：`tools/quality/run_quality_gate.ps1`
-- 当前专项测试位于 `tests/integration`；本轮 full quality gate 已通过 32/32 集成测试、Godot 解析、启动 smoke 和 Luban 语义比较。
+- 当前专项测试位于 `tests/integration`；WT-029 full quality gate 已通过 39/39 集成测试、Godot 解析、启动 smoke 和 Luban 语义比较。

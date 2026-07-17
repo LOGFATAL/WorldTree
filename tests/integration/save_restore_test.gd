@@ -67,7 +67,7 @@ func _create_main(disabled: bool) -> Node:
 	return main
 
 
-# 在源 Main 中建立跨区域、修复、加工、世界树 pending 和玩家状态。
+# 在源 Main 中建立跨区域、修复、加工、储物、世界树 pending 和玩家状态。
 # main：准备修改的正式 Main。
 # main_save：当前 Main 的快照编排器。
 func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
@@ -76,6 +76,11 @@ func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
 	player.position = Vector2(420.0, 360.0)
 	player.facing_direction = Vector2.LEFT
 	var root_surface := main_save.region_host_ctrl.initial_region
+	var storage := root_surface.get_node("Interactables/StorageChest01/StorageContainer") as ItemContainerComp
+	var storage_items: Array[ItemStack] = [ItemStack.new(1000, 7), ItemStack.new(1003, 2)]
+	if not _expect(storage.try_add_items(storage_items), "测试应向正式储物箱加入多个物品堆。"):
+		return false
+
 	var repair_node := root_surface.get_node("Interactables/RootWaterPurifierRuin01")
 	var repair := repair_node.get_node("FacilityRepairComp") as FacilityRepairComp
 	if not _expect(player.item_container.try_add_items(repair.get_repair_costs()), "测试应准备设施修复材料。"):
@@ -130,6 +135,9 @@ func _verify_restored_runtime(main: Node) -> bool:
 	if not _expect(save_ctrl.world_tree_ctrl.pending_upgrade_level == 2, "世界树 pending 升级没有恢复。"):
 		return false
 	if not _expect(GameClockService.get_day() == 6, "日期没有静默恢复。"):
+		return false
+	var storage := root_surface.get_node("Interactables/StorageChest01/StorageContainer") as ItemContainerComp
+	if not _expect(storage.get_amount(1000) == 7 and storage.get_amount(1003) == 2, "正式储物箱库存没有恢复。"):
 		return false
 	return _expect(save_ctrl.region_host_ctrl.get_registered_region_ids().size() == 3, "三个已访问区域没有全部恢复。")
 

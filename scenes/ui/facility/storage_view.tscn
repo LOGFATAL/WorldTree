@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/facility/storage_view.gd" id="1_storage_view"]
+[ext_resource type="PackedScene" uid="uid://bhfyk7hyfmmui" path="res://scenes/ui/components/item_container_view.tscn" id="2_container_view"]
+
+[node name="StorageView" type="VBoxContainer"]
+offset_right = 40.0
+offset_bottom = 40.0
+script = ExtResource("1_storage_view")
+
+[node name="StorageContainerView" parent="." instance=ExtResource("2_container_view")]
+unique_name_in_owner = true
+layout_mode = 2
+title_text = "储物空间"
+columns = 6
+visible_rows = 3

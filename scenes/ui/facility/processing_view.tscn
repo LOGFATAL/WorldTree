@@ -45,6 +45,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 title_text = "输入仓"
 columns = 2
+visible_rows = 2
 
 [node name="ActionCenter" type="CenterContainer" parent="StorageRow" unique_id=308043515]
 custom_minimum_size = Vector2(220, 0)
@@ -79,3 +80,4 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 title_text = "输出仓"
 columns = 2
+visible_rows = 2

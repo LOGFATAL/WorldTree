@@ -47,6 +47,7 @@ unique_name_in_owner = true
 layout_mode = 2
 title_text = "世界树水槽"
 columns = 1
+visible_rows = 1
 
 [node name="UpgradeSeparator" type="HSeparator" parent="." unique_id=1196058109]
 layout_mode = 2

@@ -17,6 +17,7 @@
 [ext_resource type="Script" path="res://scripts/world/drops/region_drop_ctrl.gd" id="11_drop_ctrl"]
 [ext_resource type="PackedScene" path="res://scenes/world/drops/world_item_drop.tscn" id="12_drop_scene"]
 [ext_resource type="PackedScene" path="res://scenes/world/root_surface/root_surface_formal_map_layers.tscn" id="13_surface_layers"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/storage_chest.tscn" id="14_storage_chest"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
 size = Vector2(160, 32)
@@ -45,7 +46,7 @@ effects = [NodePath("../UnlockEffects/BackMountainAccessEffect"), NodePath("../U
 [node name="RegionSaveCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "facilities")]
 script = ExtResource("10_save")
 region_ctrl = NodePath("..")
-facilities = [NodePath("../Interactables/RootWaterPurifierRuin01/FacilitySaveComp"), NodePath("../Interactables/SimplePurifier01/FacilitySaveComp")]
+facilities = [NodePath("../Interactables/RootWaterPurifierRuin01/FacilitySaveComp"), NodePath("../Interactables/SimplePurifier01/FacilitySaveComp"), NodePath("../Interactables/StorageChest01/FacilitySaveComp")]
 
 [node name="MapLayers" parent="." unique_id=1595042395 instance=ExtResource("13_surface_layers")]
 
@@ -107,6 +108,9 @@ position = Vector2(384, 512)
 
 [node name="SimplePurifier01" parent="Interactables" unique_id=1037133369 instance=ExtResource("3_simple_purifier")]
 position = Vector2(640, 512)
+
+[node name="StorageChest01" parent="Interactables" instance=ExtResource("14_storage_chest")]
+position = Vector2(640, 640)
 
 [node name="TreehouseBed" parent="Interactables" unique_id=236279452 instance=ExtResource("5_bed")]
 position = Vector2(512, 640)
