@@ -29,25 +29,47 @@ func _ready() -> void:
 func can_apply_level(level_value: int) -> bool:
 	if level_value <= 0:
 		return false
+	if not is_instance_valid(facility_comp) or not is_instance_valid(container):
+		return false
+	if storage_key.is_empty() or not ConfigDb.is_loaded() or ConfigDb.facility == null:
+		return false
 
-	var slot_infos := ConfigDb.facility.get_storage_slots(
-		facility_comp.facility_id,
-		level_value,
-		storage_key
-	)
+	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, level_value, storage_key)
 	if slot_infos.is_empty():
 		return false
 	return container.can_reconfigure_slots(slot_infos)
 
 
-# 把已经通过预检的指定等级存储配置应用到目标容器。
-# level_value：准备应用的设施等级。
-func apply_level(level_value: int) -> void:
-	assert(can_apply_level(level_value), "FacilityStorageBinder：指定等级存储配置不能应用。")
+# 无副作用地验证指定等级的槽位配置能否完整接收存档内容。
+# level_value：存档中的设施等级。
+# slot_data：当前 storage_key 对应的槽位存档数组。
+func can_restore_level(level_value: int, slot_data: Array) -> bool:
+	if level_value <= 0:
+		return false
+	if not is_instance_valid(facility_comp) or not is_instance_valid(container) or storage_key.is_empty():
+		return false
 
 	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, level_value, storage_key)
+	return container.can_restore_configured_slot_save_data(slot_infos, slot_data)
 
+
+# 应用指定等级的存储配置，并按需发送普通槽位数量信号。
+# level_value：准备应用的设施等级。
+# emit_signals：true 发送普通槽位数量信号；读档恢复时传 false。
+func apply_level(level_value: int, emit_signals: bool = true) -> bool:
+	if not can_apply_level(level_value):
+		GameLog.error(GameLog.FACILITY, "指定等级存储配置不能应用。", {
+			"facility_id": facility_comp.facility_id if is_instance_valid(facility_comp) else 0,
+			"storage_key": storage_key,
+			"level": level_value,
+		})
+		assert(false, "FacilityStorageBinder：指定等级存储配置不能应用。")
+		return false
+
+	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, level_value, storage_key)
 	if container.get_total_amount() == 0:
-		container.setup_configured_slots(slot_infos)
+		container.setup_configured_slots(slot_infos, emit_signals)
 	else:
-		container.reconfigure_slots(slot_infos)
+		container.reconfigure_slots(slot_infos, emit_signals)
+
+	return true

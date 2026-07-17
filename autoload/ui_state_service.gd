@@ -97,3 +97,11 @@ func recover_facility_to_player_panel() -> SystemResult:
 # 判断当前是否存在模态界面。
 func is_modal_open() -> bool:
 	return active_modal != ModalUi.NONE
+
+
+# 静默清理单局模态状态和运行时节点引用。
+# 形参：无。
+func reset_session_state() -> void:
+	active_modal = ModalUi.NONE
+	active_player = null
+	active_context = null

@@ -1,0 +1,99 @@
+extends Node
+class_name RegionSaveCtrl
+
+# 区域存档聚合控制器：显式保存当前区域需要持久化的普通设施。
+
+# 当前控制器所属的正式区域。
+@export var region_ctrl: RegionCtrl = null
+
+# 当前区域需要持久化的普通设施清单。
+@export var facilities: Array[FacilitySaveComp] = []
+
+
+# 节点就绪时验证区域归属和设施稳定 ID 唯一性。
+# 形参：无。
+func _ready() -> void:
+	assert(is_instance_valid(region_ctrl), "RegionSaveCtrl：缺少 RegionCtrl。")
+	assert(region_ctrl.region_save_ctrl == self, "RegionSaveCtrl：RegionCtrl 没有反向关联当前控制器。")
+
+	var instance_ids: Dictionary[StringName, bool] = {}
+	for facility: FacilitySaveComp in facilities:
+		assert(is_instance_valid(facility), "RegionSaveCtrl：facilities 包含空引用。")
+		var instance_id := facility.get_facility_instance_id()
+		assert(not instance_id.is_empty(), "RegionSaveCtrl：设施缺少稳定 instance_id。")
+		assert(not instance_ids.has(instance_id), "RegionSaveCtrl：区域内存在重复设施 instance_id。")
+		instance_ids[instance_id] = true
+
+
+# 导出当前区域全部普通设施快照。
+# 形参：无。
+func get_save_data() -> Dictionary:
+	var facility_data := {}
+	for facility: FacilitySaveComp in _get_sorted_facilities():
+		facility_data[String(facility.get_facility_instance_id())] = facility.get_save_data()
+	return {"facilities": facility_data}
+
+
+# 无副作用地验证区域设施字典和每个已保存实例。
+# data：当前 region_id 对应的区域快照。
+func can_load_save_data(data: Dictionary) -> SystemResult:
+	if data.size() != 1 or not data.has("facilities") or not data["facilities"] is Dictionary:
+		return SystemResult.failure("区域存档字段无效。")
+
+	var saved_facilities := data["facilities"] as Dictionary
+	var current_facilities := _get_facility_by_instance_id()
+	for raw_instance_id: Variant in saved_facilities:
+		if not raw_instance_id is String or String(raw_instance_id).is_empty():
+			return SystemResult.failure("区域存档包含非法设施 instance_id。")
+		var instance_id := StringName(String(raw_instance_id))
+		var facility := current_facilities.get(instance_id) as FacilitySaveComp
+		if not is_instance_valid(facility):
+			return SystemResult.failure("存档记录的设施在当前区域中不存在。")
+		if not saved_facilities[raw_instance_id] is Dictionary:
+			return SystemResult.failure("设施快照必须是 Dictionary。")
+		var validation := facility.can_load_save_data(saved_facilities[raw_instance_id])
+		if not validation.succeeded:
+			return SystemResult.failure("设施 %s 无法恢复：%s" % [instance_id, validation.message])
+	return SystemResult.success("区域存档有效。")
+
+
+# 静默恢复存档中存在的设施；当前新增设施保留场景默认状态。
+# data：已经通过 can_load_save_data() 预检的区域快照。
+func load_save_data(data: Dictionary) -> SystemResult:
+	var validation := can_load_save_data(data)
+	if not validation.succeeded:
+		return validation
+
+	var saved_facilities := data["facilities"] as Dictionary
+	var current_facilities := _get_facility_by_instance_id()
+	var instance_ids: Array[String] = []
+	for raw_instance_id: Variant in saved_facilities:
+		instance_ids.append(String(raw_instance_id))
+	instance_ids.sort()
+
+	for instance_id: String in instance_ids:
+		var facility := current_facilities[StringName(instance_id)] as FacilitySaveComp
+		var restore_result := facility.load_save_data(saved_facilities[instance_id])
+		if not restore_result.succeeded:
+			return SystemResult.failure("设施 %s 恢复失败：%s" % [instance_id, restore_result.message])
+	return SystemResult.success("区域状态已经恢复。")
+
+
+# 按设施 instance_id 文本升序返回稳定列表。
+# 形参：无。
+func _get_sorted_facilities() -> Array[FacilitySaveComp]:
+	var result := facilities.duplicate()
+	result.sort_custom(func(left: FacilitySaveComp, right: FacilitySaveComp) -> bool:
+		return String(left.get_facility_instance_id()) < String(right.get_facility_instance_id())
+	)
+	return result
+
+
+# 按稳定 instance_id 建立当前区域设施索引。
+# 形参：无。
+func _get_facility_by_instance_id() -> Dictionary[StringName, FacilitySaveComp]:
+	var result: Dictionary[StringName, FacilitySaveComp] = {}
+	for facility: FacilitySaveComp in facilities:
+		if is_instance_valid(facility):
+			result[facility.get_facility_instance_id()] = facility
+	return result

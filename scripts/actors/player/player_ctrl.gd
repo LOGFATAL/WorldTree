@@ -48,6 +48,71 @@ func get_item_container() -> ItemContainerComp:
 	return item_container
 
 
+# 导出玩家局部位置、朝向和背包内容。
+# 形参：无。
+func get_save_data() -> Dictionary:
+	return {
+		"position": {"x": position.x, "y": position.y},
+		"facing": {"x": facing_direction.x, "y": facing_direction.y},
+		"inventory_slots": item_container.get_slot_save_data(),
+	}
+
+
+# 无副作用地验证玩家位置、朝向和背包存档。
+# data：准备恢复的 player 分区。
+func can_load_save_data(data: Dictionary) -> SystemResult:
+	if data.size() != 3 or not data.has_all(["position", "facing", "inventory_slots"]):
+		return SystemResult.failure("玩家存档字段无效。")
+	if not _is_saved_vector_valid(data["position"], true):
+		return SystemResult.failure("玩家存档位置无效。")
+	if not _is_saved_vector_valid(data["facing"], false):
+		return SystemResult.failure("玩家存档朝向无效。")
+	if not data["inventory_slots"] is Array:
+		return SystemResult.failure("玩家背包存档必须是数组。")
+	if not is_instance_valid(item_container):
+		return SystemResult.failure("玩家缺少背包容器。")
+	if not item_container.can_restore_slot_save_data(data["inventory_slots"]):
+		return SystemResult.failure("玩家背包内容与当前槽位不兼容。")
+
+	return SystemResult.success("玩家存档有效。")
+
+
+# 静默恢复玩家背包、局部位置和朝向，不模拟输入或触发移动。
+# data：已经通过预检的 player 分区。
+func load_save_data(data: Dictionary) -> SystemResult:
+	var validation := can_load_save_data(data)
+	if not validation.succeeded:
+		return validation
+	if not item_container.restore_slot_save_data(data["inventory_slots"], false):
+		return SystemResult.failure("玩家背包恢复失败。")
+
+	var saved_position: Dictionary = data["position"]
+	var saved_facing: Dictionary = data["facing"]
+	position = Vector2(float(saved_position["x"]), float(saved_position["y"]))
+	facing_direction = Vector2(float(saved_facing["x"]), float(saved_facing["y"]))
+	velocity = Vector2.ZERO
+	_movement_input_active = false
+	return SystemResult.success("玩家状态已经恢复。")
+
+
+# 判断存档二维向量是否只包含有限 x/y，并按需允许零向量。
+# raw_data：准备验证的 position 或 facing。
+# allow_zero：true 允许零向量；玩家朝向传 false。
+func _is_saved_vector_valid(raw_data: Variant, allow_zero: bool) -> bool:
+	if not raw_data is Dictionary:
+		return false
+	var data := raw_data as Dictionary
+	if data.size() != 2 or not data.has_all(["x", "y"]):
+		return false
+	if (not data["x"] is int and not data["x"] is float) or (not data["y"] is int and not data["y"] is float):
+		return false
+
+	var value := Vector2(float(data["x"]), float(data["y"]))
+	if is_nan(value.x) or is_inf(value.x) or is_nan(value.y) or is_inf(value.y):
+		return false
+	return allow_zero or value != Vector2.ZERO
+
+
 # 绑定当前玩家使用的场景级输入控制器。
 # input_ctrl：Main 场景装配给当前玩家的输入控制器。
 func bind_input_ctrl(input_ctrl: GameInputCtrl) -> void:

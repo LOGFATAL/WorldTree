@@ -27,6 +27,8 @@ func _ready() -> void:
 		return
 	if not await _test_idle_signal_reentrant_restart():
 		return
+	if not _test_save_round_trip_states():
+		return
 	if not _test_recipe_unavailable_after_current_cycle():
 		return
 
@@ -271,6 +273,70 @@ func _test_idle_signal_reentrant_restart() -> bool:
 
 	(fixture["root"] as Node).free()
 	return true
+
+
+# 验证 IDLE、WAITING、RUNNING、BLOCKED_OUTPUT 的静默存档往返和非法数据拒绝。
+# 形参：无。
+func _test_save_round_trip_states() -> bool:
+	var pending_outputs: Array[Dictionary] = []
+	for output: ItemStack in _build_cycle_items(true):
+		pending_outputs.append({"item_id": output.item_id, "amount": output.amount})
+	var cases: Array[Dictionary] = [
+		{"state": "IDLE"},
+		{"state": "WAITING_OUTPUT", "recipe_id": RECIPE_ID, "continuous_requested": true},
+		{
+			"state": "RUNNING",
+			"recipe_id": RECIPE_ID,
+			"active_duration": 5.0,
+			"remaining_time": 2.5,
+			"continuous_requested": false,
+			"pending_outputs": pending_outputs,
+		},
+		{
+			"state": "BLOCKED_OUTPUT",
+			"recipe_id": RECIPE_ID,
+			"active_duration": 5.0,
+			"remaining_time": 0.0,
+			"continuous_requested": true,
+			"pending_outputs": pending_outputs,
+		},
+	]
+
+	for save_data: Dictionary in cases:
+		var fixture := _make_fixture()
+		var input := fixture["input"] as ItemContainerComp
+		var processing := fixture["processing"] as ProcessingComp
+		var input_items := _build_cycle_items(false)
+		input.try_add_items(input_items)
+		var input_before := input.get_slot_save_data()
+		var observed := {"state": 0, "cycle": 0, "stopped": 0}
+		processing.state_changed.connect(func(_previous: ProcessingComp.State, _current: ProcessingComp.State) -> void:
+			observed["state"] += 1
+		)
+		processing.cycle_completed.connect(func(_recipe_id: int) -> void: observed["cycle"] += 1)
+		processing.processing_stopped.connect(
+			func(_recipe_id: int, _reason: ProcessingComp.StopReason) -> void: observed["stopped"] += 1
+		)
+
+		if not _expect(processing.can_load_save_data(save_data).succeeded, "四种正式加工状态都应通过预检。"):
+			return false
+		if not _expect(processing.load_save_data(save_data).succeeded, "四种正式加工状态都应完成静默恢复。"):
+			return false
+		if not _expect(processing.get_save_data() == save_data, "加工状态恢复后重新导出必须等价。"):
+			return false
+		if not _expect(input.get_slot_save_data() == input_before, "恢复加工状态不能重复扣除输入。"):
+			return false
+		if not _expect(observed == {"state": 0, "cycle": 0, "stopped": 0}, "静默恢复不能发送普通加工信号。"):
+			return false
+		(fixture["root"] as Node).free()
+
+	var invalid_fixture := _make_fixture()
+	var invalid_processing := invalid_fixture["processing"] as ProcessingComp
+	var invalid_running := cases[2].duplicate(true)
+	invalid_running["pending_outputs"] = []
+	var invalid_result := invalid_processing.can_load_save_data(invalid_running)
+	(invalid_fixture["root"] as Node).free()
+	return _expect(not invalid_result.succeeded, "RUNNING 缺少 pending outputs 必须被拒绝。")
 
 
 # 验证当前轮使用启动快照，下一轮重新读取等级配置并在不可用时停止。

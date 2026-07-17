@@ -5,11 +5,17 @@ extends Node
 # 测试直接实例化的正式 Main 场景。
 const MAIN_SCENE: PackedScene = preload("res://scenes/app/main.tscn")
 
+# 本测试独占的睡眠存档目录。
+const TEST_SAVE_ROOT: String = "user://tests/wt011_sleep_interaction"
+
 
 # 验证床配置、正式交互、世界树升级和首批世界解锁闭环。形参：无。
 func _ready() -> void:
 	GameClockService.reset_clock()
 	FeedbackService.clear_message()
+	SaveService._save_root_path = TEST_SAVE_ROOT
+	SaveService.clear_slot(1)
+	SaveService.activate_slot(1, false)
 
 	var main := MAIN_SCENE.instantiate()
 	add_child(main)
@@ -84,6 +90,9 @@ func _ready() -> void:
 		return
 
 	main.free()
+	SaveService.clear_active_slot()
+	SaveService.clear_slot(1)
+	SaveService._save_root_path = SaveService.DEFAULT_SAVE_ROOT_PATH
 	print("[WorldTreeTest] sleep interaction passed")
 	get_tree().quit(0)
 
@@ -156,5 +165,6 @@ func _expect(condition: bool, message: String) -> bool:
 	if condition:
 		return true
 	push_error("[WorldTreeTest] %s" % message)
+	SaveService._save_root_path = SaveService.DEFAULT_SAVE_ROOT_PATH
 	get_tree().quit(1)
 	return false

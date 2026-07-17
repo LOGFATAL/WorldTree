@@ -60,13 +60,30 @@ func is_valid_facility() -> bool:
 # 把设施提升到指定等级，并在状态写入后发送等级变化信号。
 # new_level：准备设置的新设施等级；必须大于等于当前等级。
 func set_level(new_level: int) -> void:
-	assert(new_level >= level, "FacilityComp：设施等级不能降低。")
+	if new_level < level:
+		GameLog.error(GameLog.FACILITY, "普通设施等级变更不能回退。", {
+			"instance_id": instance_id,
+			"current_level": level,
+			"requested_level": new_level,
+		})
+		assert(false, "FacilityComp：设施等级不能降低。")
+		return
 	if new_level == level:
 		return
 
 	var previous_level := level
 	level = new_level
 	level_changed.emit(previous_level, level)
+
+
+# 静默恢复存档等级，允许从场景默认等级恢复到更低等级。
+# saved_level：存档中已经通过上层预检的设施等级。
+func restore_level(saved_level: int) -> bool:
+	if saved_level < 0:
+		return false
+
+	level = saved_level
+	return true
 
 
 # 根据分配模式准备设施实例 ID。

@@ -1,6 +1,6 @@
 extends Node
 
-# ConfigDb 加载失败时 Boot 阻止正式 Main 实例化的集成测试。
+# ConfigDb 加载失败时 Boot 阻止永久 AppRoot 实例化的集成测试。
 
 # 正式 Boot 场景使用的启动脚本。
 const BOOT_SCRIPT = preload("res://scripts/core/boot.gd")
@@ -23,10 +23,10 @@ func _ready() -> void:
 		ConfigDb._load_errors.append(failure_reason)
 
 		var boot := BOOT_SCRIPT.new()
-		boot.main_scene_path = "res://scenes/app/main.tscn"
+		boot.app_root_scene_path = "res://scenes/app/app_root.tscn"
 		add_child(boot)
-		boot._change_to_main_scene()
-		if not _expect(get_tree().current_scene == original_scene, "%s Boot 不得进入 Main。" % failure_reason):
+		boot._change_to_app_root()
+		if not _expect(get_tree().current_scene == original_scene, "%s Boot 不得进入 AppRoot。" % failure_reason):
 			boot.free()
 			_restore_config_state(original_state, original_errors)
 			return

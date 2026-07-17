@@ -33,7 +33,8 @@ func _test_initial_config() -> bool:
 		return false
 	if not _expect(container.try_add_item(1000, 81), "两个槽位应能保存 81 份污水。"):
 		return false
-	if not _expect(container.get_stack(0).amount == 50 and container.get_stack(1).amount == 31, "第一槽使用覆盖容量，第二槽使用物品默认堆叠上限。"):
+	var configured_amounts_valid := container.get_stack(0).amount == 50 and container.get_stack(1).amount == 31
+	if not _expect(configured_amounts_valid, "第一槽使用覆盖容量，第二槽使用物品默认堆叠上限。"):
 		return false
 	if not _expect(not container.try_add_item(1001, 1), "槽位过滤规则应拒绝未允许的物品。"):
 		return false
@@ -138,6 +139,16 @@ func _test_slot_save_restore() -> bool:
 	if not _expect(container.get_stack(0).amount == 50 and container.get_stack(1).amount == 20, "恢复后应还原两个槽位的精确数量。"):
 		return false
 
+	var silent_target := _make_container(slot_infos)
+	var observed := {"slot": 0, "amount": 0, "count": 0}
+	silent_target.slot_changed.connect(func(_id: int, _old: ItemStack, _new: ItemStack) -> void: observed["slot"] += 1)
+	silent_target.item_amount_changed.connect(func(_id: int, _before: int, _after: int) -> void: observed["amount"] += 1)
+	silent_target.slot_count_changed.connect(func(_before: int, _after: int) -> void: observed["count"] += 1)
+	if not _expect(silent_target.restore_slot_save_data(saved_slots, false), "静默槽位恢复应该成功。"):
+		return false
+	if not _expect(observed == {"slot": 0, "amount": 0, "count": 0}, "静默槽位恢复不能发送普通变化信号。"):
+		return false
+
 	var restored_before_invalid := container.get_slot_save_data()
 	var duplicate_slot := [
 		{"slot_id": 0, "item_id": 1000, "amount": 10},
@@ -176,7 +187,12 @@ func _make_container(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> ItemCon
 # max_stack：槽位容量覆盖值；零表示使用物品默认值。
 # item_ids：允许存放的物品 ID。
 # item_types：允许存放的物品类型。
-func _make_slot_info(slot_id: int, max_stack: int, item_ids: Array[int], item_types: Array[int]) -> GlobalConfig.StorageSlotInfo:
+func _make_slot_info(
+	slot_id: int,
+	max_stack: int,
+	item_ids: Array[int],
+	item_types: Array[int]
+) -> GlobalConfig.StorageSlotInfo:
 	return GlobalConfig.StorageSlotInfo.new({
 		"slot_id": slot_id,
 		"max_stack": max_stack,

@@ -7,9 +7,6 @@ const WORLD_TREE_FACILITY_ID: int = 1000
 # 世界树中央水槽允许保存的淡水物品 ID。
 const WATER_ITEM_ID: int = 1001
 
-# 当前世界树存档结构版本。
-const SAVE_VERSION: int = 1
-
 # 提交升级并进入等待状态时发出。
 # target_level：已经提交的目标等级。
 signal upgrade_submitted(target_level: int)
@@ -171,46 +168,69 @@ func complete_pending_upgrade() -> SystemResult:
 	return SystemResult.success("世界树升级已经完成。")
 
 
-# 导出世界树等级、待升级状态和中央水槽内容。形参：无。
+# 导出世界树等级、待升级状态和中央水槽内容。
+# 形参：无。
 func get_save_data() -> Dictionary:
 	return {
-		"save_version": SAVE_VERSION,
 		"level": facility_comp.level,
 		"pending_upgrade_level": pending_upgrade_level,
 		"water_slots": water_container.get_slot_save_data(),
 	}
 
 
-# 从存档恢复世界树等级、水槽内容和待升级状态。
-# data：世界树控制器之前导出的存档字典。
-func load_save_data(data: Dictionary) -> void:
-	assert(int(data.get("save_version", 0)) == SAVE_VERSION, "WorldTreeCtrl：不支持该世界树存档版本。")
+# 无副作用地验证世界树存档和目标等级水槽配置。
+# data：准备恢复的 world_tree 分区。
+func can_load_save_data(data: Dictionary) -> SystemResult:
+	if data.size() != 3 or not data.has_all(["level", "pending_upgrade_level", "water_slots"]):
+		return SystemResult.failure("世界树存档字段无效。")
+	if not _is_saved_integer(data["level"], 1) or not _is_saved_integer(data["pending_upgrade_level"], 0):
+		return SystemResult.failure("世界树存档等级无效。")
+	if not data["water_slots"] is Array:
+		return SystemResult.failure("世界树水槽存档必须是数组。")
 
-	var saved_level := int(data.get("level", 0))
-	var saved_pending_level := int(data.get("pending_upgrade_level", 0))
-	var water_slots: Array = data.get("water_slots", [])
-
-	assert(saved_level > 0, "WorldTreeCtrl：存档中的世界树等级无效。")
-	assert(saved_pending_level == 0 or saved_pending_level == saved_level + 1, "WorldTreeCtrl：存档中的待升级等级无效。")
-	assert(water_container.get_total_amount() == 0, "WorldTreeCtrl：世界树读档必须在运行时写入淡水前完成。")
-
-	var slot_infos := ConfigDb.facility.get_storage_slots(
-		facility_comp.facility_id,
-		saved_level,
-		water_storage_binder.storage_key
-	)
-	assert(not slot_infos.is_empty(), "WorldTreeCtrl：存档等级缺少水槽配置。")
-	assert(water_container.can_reconfigure_slots(slot_infos), "WorldTreeCtrl：无法应用存档等级的水槽配置。")
-
-	water_container.reconfigure_slots(slot_infos)
-	assert(water_container.can_restore_slot_save_data(water_slots), "WorldTreeCtrl：存档中的水槽内容无效。")
-	water_container.restore_slot_save_data(water_slots)
-
+	var saved_level := int(data["level"])
+	var saved_pending_level := int(data["pending_upgrade_level"])
+	if saved_pending_level != 0 and saved_pending_level != saved_level + 1:
+		return SystemResult.failure("世界树待升级等级无效。")
+	if not water_storage_binder.can_restore_level(saved_level, data["water_slots"]):
+		return SystemResult.failure("世界树水槽内容与保存等级不兼容。")
 	if saved_pending_level > 0:
-		assert(ConfigDb.facility.get_upgrade_info(facility_comp.facility_id, saved_pending_level) != null, "WorldTreeCtrl：待升级目标缺少升级配置。")
+		var upgrade_info := ConfigDb.facility.get_upgrade_info(facility_comp.facility_id, saved_pending_level)
+		if upgrade_info == null:
+			return SystemResult.failure("世界树待升级目标缺少配置。")
 
-	facility_comp.level = saved_level
-	pending_upgrade_level = saved_pending_level
+	return SystemResult.success("世界树存档有效。")
+
+
+# 静默恢复世界树等级、中央水槽和待升级状态。
+# data：已经通过预检的 world_tree 分区。
+func load_save_data(data: Dictionary) -> SystemResult:
+	var validation := can_load_save_data(data)
+	if not validation.succeeded:
+		return validation
+
+	var saved_level := int(data["level"])
+	if not water_storage_binder.apply_level(saved_level, false):
+		return SystemResult.failure("世界树水槽结构恢复失败。")
+	if not water_container.restore_slot_save_data(data["water_slots"], false):
+		GameLog.error(GameLog.WORLD_TREE, "预检通过后世界树水槽内容恢复失败。")
+		assert(false, "WorldTreeCtrl：水槽存档提交违反预检不变量。")
+		return SystemResult.failure("世界树水槽内容恢复失败。")
+	if not facility_comp.restore_level(saved_level):
+		return SystemResult.failure("世界树等级恢复失败。")
+
+	pending_upgrade_level = int(data["pending_upgrade_level"])
+	return SystemResult.success("世界树状态已经恢复。")
+
+
+# 判断存档数字是否为不小于下限的有限整数。
+# value：准备检查的 JSON 数字。
+# minimum：允许的最小整数。
+func _is_saved_integer(value: Variant, minimum: int) -> bool:
+	if not value is int and not value is float:
+		return false
+	var number := float(value)
+	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number >= minimum
 
 
 # 汇总升级配置中的重复物品消耗。

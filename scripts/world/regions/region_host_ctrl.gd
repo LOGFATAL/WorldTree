@@ -26,6 +26,13 @@ const REGION_SCENES: Dictionary[StringName, PackedScene] = {
 	&"back_mountain": preload("res://scenes/world/back_mountain/back_mountain.tscn"),
 }
 
+# 读档准备区域时使用的已冻结默认出生点。
+const REGION_DEFAULT_SPAWNS: Dictionary[StringName, StringName] = {
+	&"root_surface": &"initial",
+	&"world_tree_middle": &"from_root_surface",
+	&"back_mountain": &"from_root_surface",
+}
+
 # Main 启动时已经存在的地表区域。
 @export var initial_region: RegionCtrl = null
 
@@ -222,6 +229,109 @@ func get_registered_regions() -> Array[RegionCtrl]:
 		var candidate: Variant = _regions.get(region_id)
 		regions.append(candidate as RegionCtrl if is_instance_valid(candidate) else null)
 	return regions
+
+
+# 按 region_id 文本升序返回全部已访问区域 ID。
+# 形参：无。
+func get_registered_region_ids() -> Array[StringName]:
+	var result: Array[StringName] = []
+	for region_id: StringName in _regions:
+		result.append(region_id)
+	result.sort_custom(Callable(self, "_string_name_precedes"))
+	return result
+
+
+# 返回指定区域用于读档越界回退的默认出生点 ID。
+# region_id：需要查询的正式区域 ID。
+func get_default_spawn_id(region_id: StringName) -> StringName:
+	return REGION_DEFAULT_SPAWNS.get(region_id, &"") as StringName
+
+
+# 为隐藏 Main 同步准备全部已访问区域，新增区域保持停用。
+# region_ids：经过文件层验证、按文本升序排列的已访问区域 ID。
+func prepare_visited_regions(region_ids: Array) -> SystemResult:
+	if _traveling:
+		return SystemResult.failure("旅行事务中不能准备读档区域。")
+	for raw_region_id: Variant in region_ids:
+		if not raw_region_id is String or String(raw_region_id).is_empty():
+			return SystemResult.failure("存档包含非法区域 ID。")
+		var region_id := StringName(String(raw_region_id))
+		if not has_region_definition(region_id):
+			return SystemResult.failure("存档区域在当前版本中没有定义。")
+		var spawn_id := get_default_spawn_id(region_id)
+		if spawn_id.is_empty():
+			return SystemResult.failure("存档区域缺少默认出生点合同。")
+		var region := get_registered_region(region_id)
+		if region == null:
+			region = _prepare_region(region_id, spawn_id)
+		if not is_instance_valid(region) or not is_instance_valid(region.get_spawn(spawn_id)):
+			return SystemResult.failure("存档区域准备失败。")
+		if region != _active_region:
+			region.set_region_active(false)
+	return SystemResult.success("已访问区域已经准备完成。")
+
+
+# 导出活动区域、回退出生点和稳定排序后的已访问区域。
+# 形参：无。
+func get_save_data() -> Dictionary:
+	var active_region_id := get_active_region_id()
+	return {
+		"active_region_id": String(active_region_id),
+		"fallback_spawn_id": String(get_default_spawn_id(active_region_id)),
+		"visited_region_ids": get_registered_region_ids().map(func(id: StringName) -> String: return String(id)),
+	}
+
+
+# 无副作用地验证区域会话、回退出生点和玩家保存坐标。
+# data：存档 session 分区。
+# player_position：已经通过玩家领域预检的保存坐标。
+func can_load_save_data(data: Dictionary, player_position: Vector2) -> SystemResult:
+	if data.size() != 3 or not data.has_all(["active_region_id", "fallback_spawn_id", "visited_region_ids"]):
+		return SystemResult.failure("区域会话存档字段无效。")
+	if not data["active_region_id"] is String or not data["fallback_spawn_id"] is String:
+		return SystemResult.failure("区域会话 ID 必须是 String。")
+	if not data["visited_region_ids"] is Array:
+		return SystemResult.failure("已访问区域必须是 Array。")
+
+	var active_region_id := StringName(String(data["active_region_id"]))
+	var fallback_spawn_id := StringName(String(data["fallback_spawn_id"]))
+	var active_region := get_registered_region(active_region_id)
+	if not is_instance_valid(active_region):
+		return SystemResult.failure("活动区域尚未完成读档准备。")
+	if not is_instance_valid(active_region.get_spawn(fallback_spawn_id)):
+		return SystemResult.failure("活动区域缺少存档指定的回退出生点。")
+
+	var registered_ids: Array[String] = []
+	for region_id: StringName in get_registered_region_ids():
+		registered_ids.append(String(region_id))
+	if registered_ids != data["visited_region_ids"]:
+		return SystemResult.failure("已准备区域与存档 visited_region_ids 不一致。")
+	if is_nan(player_position.x) or is_inf(player_position.x) or is_nan(player_position.y) or is_inf(player_position.y):
+		return SystemResult.failure("玩家保存坐标不是有限数值。")
+	return SystemResult.success("区域会话存档有效。")
+
+
+# 静默恢复活动区域、玩家越界回退和相机边界。
+# data：已经通过 can_load_save_data() 预检的 session 分区。
+func load_save_data(data: Dictionary) -> SystemResult:
+	var validation := can_load_save_data(data, player.position)
+	if not validation.succeeded:
+		return validation
+
+	var active_region_id := StringName(String(data["active_region_id"]))
+	var fallback_spawn_id := StringName(String(data["fallback_spawn_id"]))
+	var active_region := get_registered_region(active_region_id)
+	for region: RegionCtrl in get_registered_regions():
+		region.set_region_active(region == active_region)
+	_active_region = active_region
+
+	if not active_region.contains_local_position(player.position):
+		var fallback_spawn := active_region.get_spawn(fallback_spawn_id)
+		player.global_position = fallback_spawn.global_position
+	camera_follow.bind_target(player)
+	camera_follow.bind_map_layers(active_region.map_layers)
+	camera_follow.snap_to_target()
+	return SystemResult.success("区域会话已经恢复。")
 
 
 # 从缓存取得目标，或验证并缓存首次访问的区域实例。
@@ -491,6 +601,10 @@ func _get_region_contract_error(region: RegionCtrl, expected_region_id: StringNa
 		return "区域缺少有效 RegionUnlockCtrl。"
 	if region.region_unlock_ctrl.get_parent() != region:
 		return "RegionUnlockCtrl 必须是区域根节点的直接子节点。"
+	if not is_instance_valid(region.region_save_ctrl):
+		return "区域缺少有效 RegionSaveCtrl。"
+	if region.region_save_ctrl.get_parent() != region:
+		return "RegionSaveCtrl 必须是区域根节点的直接子节点。"
 	return ""
 
 

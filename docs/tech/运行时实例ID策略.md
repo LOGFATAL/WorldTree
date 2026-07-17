@@ -32,13 +32,12 @@ simple_purifier_0003
 
 ## 读档时怎么避免重复
 
-未来读档有两种可选方式：
+WT-011 当前不保存 allocator 计数器。每局创建 Main 前清空 `RuntimeInstanceIdService`，场景中稳定静态对象进入树时通过 `reserve_instance_id(existing_id)` 重建计数边界。
 
-- 保存并恢复 `RuntimeInstanceIdService.get_save_data()` 里的计数器。
-- 或者读入已有对象后，对每个已有实例调用 `RuntimeInstanceIdService.reserve_instance_id(existing_id)`，让服务把下一个编号推到更后面。
+未来第一个需要动态持久化实例 ID 的系统必须重新评审：根据已保存实体集合调用 `reserve_instance_id()`，或升级 schema 后保存 allocator。不能在没有正式消费者时提前恢复已删除的通用计数器接口。
 
 例如存档里已经有 `simple_purifier_0007`，读档后再建一个净化器，就应该生成 `simple_purifier_0008`，而不是重复生成 `0001`。
 
 ## 当前边界
 
-本轮只建立 ID 生成服务和文档规则，没有开始做正式建造系统和正式存档落盘。等后续做建造时，新建筑/交互物的实例化流程应统一从这里申请实例 ID。
+正式存档已经落地，但首版只保存场景中的静态设施，不保存动态建造实体。后续建造系统仍应统一从本服务申请实例 ID，并在设计持久化格式时明确 allocator 的恢复来源。

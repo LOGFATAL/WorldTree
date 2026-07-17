@@ -10,6 +10,7 @@
 [ext_resource type="Script" uid="uid://buewtpj0i06no" path="res://scripts/components/facility_ui_comp.gd" id="7_0cn63"]
 [ext_resource type="PackedScene" uid="uid://bedesay6pj13c" path="res://scenes/ui/facility/processing_view.tscn" id="8_v1ist"]
 [ext_resource type="Script" uid="uid://dokc54fvf5joi" path="res://scripts/components/facility_repair_comp.gd" id="9_yjh68"]
+[ext_resource type="Script" path="res://scripts/components/facility_save_comp.gd" id="10_save"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
 radius = 48.0
@@ -76,6 +77,13 @@ repair_ui_anchor = NodePath("../RepairUiAnchor")
 main_action_target = NodePath("../FacilityUiComp")
 storage_binders = [NodePath("../InputStorageBinder"), NodePath("../OutputStorageBinder")]
 metadata/_custom_type_script = "uid://dokc54fvf5joi"
+
+[node name="FacilitySaveComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "storage_binders", "processing_comp", "facility_repair_comp")]
+script = ExtResource("10_save")
+facility_comp = NodePath("../FacilityComp")
+storage_binders = [NodePath("../InputStorageBinder"), NodePath("../OutputStorageBinder")]
+processing_comp = NodePath("../ProcessingComp")
+facility_repair_comp = NodePath("../FacilityRepairComp")
 
 [node name="MainInteractable" type="Area2D" parent="." unique_id=1066336944 node_paths=PackedStringArray("facility_comp", "action_target")]
 script = ExtResource("6_p8jta")

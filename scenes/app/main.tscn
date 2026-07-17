@@ -14,6 +14,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/repair_overlay.tscn" id="5_repair"]
 [ext_resource type="PackedScene" path="res://scenes/ui/debug/debug_console.tscn" id="6_debug_console"]
 [ext_resource type="Script" uid="uid://csl75s8n46ayf" path="res://scripts/input/game_input_ctrl.gd" id="8_hbcfe"]
+[ext_resource type="Script" path="res://scripts/systems/save/main_save_ctrl.gd" id="9_save"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -22,6 +23,16 @@
 [node name="WorldUnlockCtrl" type="Node" parent="ServicesRoot" unique_id=108585984 node_paths=PackedStringArray("region_host_ctrl")]
 script = ExtResource("1_g3loi")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
+
+[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "world_unlock_ctrl", "item_ui_session", "world_root", "ui_root")]
+script = ExtResource("9_save")
+region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
+player = NodePath("../../WorldRoot/ActorsRoot/Player")
+world_tree_ctrl = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/SetPieces/WorldTreeRoot/WorldTreeCtrl")
+world_unlock_ctrl = NodePath("../WorldUnlockCtrl")
+item_ui_session = NodePath("../../UiRoot/ItemUiSession")
+world_root = NodePath("../../WorldRoot")
+ui_root = NodePath("../../UiRoot")
 
 [node name="WorldRoot" type="Node2D" parent="." unique_id=210889546]
 

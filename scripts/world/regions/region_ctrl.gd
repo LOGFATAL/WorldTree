@@ -18,6 +18,9 @@ class_name RegionCtrl
 # 当前区域负责验证和应用世界解锁效果的控制器。
 @export var region_unlock_ctrl: RegionUnlockCtrl = null
 
+# 当前区域显式聚合持久化设施的存档控制器。
+@export var region_save_ctrl: RegionSaveCtrl = null
+
 # 按 snake_case Spawn ID 索引的出生点。
 var _spawns: Dictionary[StringName, Marker2D] = {}
 
@@ -50,6 +53,8 @@ func _ready() -> void:
 	assert(spawn_points != null, "RegionCtrl：缺少 SpawnPoints。")
 	assert(is_instance_valid(region_unlock_ctrl), "RegionCtrl：缺少 RegionUnlockCtrl。")
 	assert(region_unlock_ctrl.get_parent() == self, "RegionCtrl：RegionUnlockCtrl 必须是区域根节点的直接子节点。")
+	assert(is_instance_valid(region_save_ctrl), "RegionCtrl：缺少 RegionSaveCtrl。")
+	assert(region_save_ctrl.get_parent() == self, "RegionCtrl：RegionSaveCtrl 必须是区域根节点的直接子节点。")
 
 	_build_spawn_index()
 	_capture_activation_states(self)
@@ -59,6 +64,30 @@ func _ready() -> void:
 # spawn_id：需要查找的 snake_case Spawn ID。
 func get_spawn(spawn_id: StringName) -> Marker2D:
 	return _spawns.get(spawn_id) as Marker2D
+
+
+# 按稳定 ID 文本升序返回当前区域全部出生点 ID。
+# 形参：无。
+func get_spawn_ids() -> Array[StringName]:
+	var result: Array[StringName] = []
+	for spawn_id: StringName in _spawns:
+		result.append(spawn_id)
+	result.sort_custom(func(left: StringName, right: StringName) -> bool: return String(left) < String(right))
+	return result
+
+
+# 判断区域局部坐标是否位于当前地图像素边界内。
+# local_position：准备验证的玩家区域坐标。
+func contains_local_position(local_position: Vector2) -> bool:
+	if not is_instance_valid(map_layers) or not map_layers.has_method("get_map_size_pixels"):
+		return false
+	var map_size: Variant = map_layers.call("get_map_size_pixels")
+	if not map_size is Vector2:
+		return false
+	var map_size_value: Vector2 = map_size
+	var inside_x: bool = local_position.x >= 0.0 and local_position.x <= map_size_value.x
+	var inside_y: bool = local_position.y >= 0.0 and local_position.y <= map_size_value.y
+	return inside_x and inside_y
 
 
 # 切换当前区域的画面、物理碰撞和 Area2D 检测。

@@ -1,0 +1,95 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/save/save_slot_screen_ctrl.gd" id="1_ctrl"]
+[ext_resource type="PackedScene" path="res://scenes/ui/save/save_slot_row.tscn" id="2_row"]
+
+[node name="SaveSlotScreen" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+script = ExtResource("1_ctrl")
+
+[node name="SafeMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 120.0
+offset_top = 54.0
+offset_right = -120.0
+offset_bottom = -54.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RootVBox" type="VBoxContainer" parent="SafeMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="SafeMargin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="BackButton" type="Button" parent="SafeMargin/RootVBox/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 42)
+layout_mode = 2
+text = "返回"
+
+[node name="TitleLabel" type="Label" parent="SafeMargin/RootVBox/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 28
+text = "选择新游戏槽位"
+vertical_alignment = 1
+
+[node name="ModeTabs" type="TabBar" parent="SafeMargin/RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+tab_count = 2
+tab_0/title = "新游戏"
+tab_1/title = "读取游戏"
+
+[node name="SlotList" type="VBoxContainer" parent="SafeMargin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="Slot1" parent="SafeMargin/RootVBox/SlotList" instance=ExtResource("2_row")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Slot2" parent="SafeMargin/RootVBox/SlotList" instance=ExtResource("2_row")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Slot3" parent="SafeMargin/RootVBox/SlotList" instance=ExtResource("2_row")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Slot4" parent="SafeMargin/RootVBox/SlotList" instance=ExtResource("2_row")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Slot5" parent="SafeMargin/RootVBox/SlotList" instance=ExtResource("2_row")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ErrorLabel" type="Label" parent="SafeMargin/RootVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.55, 0.5, 1)
+text = "读取失败"
+horizontal_alignment = 1
+
+[node name="OverwriteConfirm" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "覆盖存档"
+ok_button_text = "确认覆盖"
+cancel_button_text = "取消"

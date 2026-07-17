@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[node name="CreditsScreen" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 180.0
+offset_top = 72.0
+offset_right = -180.0
+offset_bottom = -72.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
+
+[node name="Header" type="HBoxContainer" parent="RootVBox"]
+layout_mode = 2
+
+[node name="BackButton" type="Button" parent="RootVBox/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 42)
+layout_mode = 2
+text = "返回"
+
+[node name="Title" type="Label" parent="RootVBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 30
+text = "制作人员"
+horizontal_alignment = 1
+
+[node name="Spacer" type="Control" parent="RootVBox/Header"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+
+[node name="CreditsScroll" type="ScrollContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CreditsText" type="RichTextLabel" parent="RootVBox/CreditsScroll"]
+custom_minimum_size = Vector2(0, 720)
+layout_mode = 2
+size_flags_horizontal = 3
+bbcode_enabled = true
+text = "[center][font_size=26]WORLD TREE[/font_size]\n\n[font_size=18]设计与开发[/font_size]\nLOGFATAL\n\n[font_size=18]技术协作[/font_size]\nOpenAI Codex\n\n[font_size=18]引擎[/font_size]\nGodot Engine 4.7\n\n[font_size=18]配置工具[/font_size]\nLuban\n\n感谢所有开源工具与素材作者。[/center]"

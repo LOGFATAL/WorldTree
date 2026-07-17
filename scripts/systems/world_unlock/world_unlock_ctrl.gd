@@ -250,6 +250,53 @@ func acknowledge_unlocks(unlock_ids: Array[StringName]) -> void:
 			_acknowledged_unlock_ids[unlock_id] = true
 
 
+# 导出已经处理过反馈的稳定解锁 ID，不保存可重建的 active IDs。
+# 形参：无。
+func get_save_data() -> Dictionary:
+	var acknowledged_ids: Array[String] = []
+	for unlock_id: StringName in _acknowledged_unlock_ids:
+		acknowledged_ids.append(String(unlock_id))
+	acknowledged_ids.sort()
+	return {"acknowledged_unlock_ids": acknowledged_ids}
+
+
+# 无副作用地验证世界解锁确认状态。
+# data：准备恢复的 world_unlock 分区。
+func can_load_save_data(data: Dictionary) -> SystemResult:
+	if data.size() != 1 or not data.has("acknowledged_unlock_ids"):
+		return SystemResult.failure("世界解锁存档字段无效。")
+
+	var raw_ids: Variant = data["acknowledged_unlock_ids"]
+	if not raw_ids is Array:
+		return SystemResult.failure("世界解锁确认 ID 必须是数组。")
+
+	var previous_id := ""
+	for raw_id: Variant in raw_ids as Array:
+		if not raw_id is String or String(raw_id).is_empty():
+			return SystemResult.failure("世界解锁确认 ID 无效。")
+
+		var unlock_id := String(raw_id)
+		if not previous_id.is_empty() and unlock_id <= previous_id:
+			return SystemResult.failure("世界解锁确认 ID 必须按文本严格升序且不重复。")
+		previous_id = unlock_id
+
+	return SystemResult.success("世界解锁确认状态有效。")
+
+
+# 静默恢复反馈确认集合，不重建 active IDs，也不发送 unlocks_applied。
+# data：已经通过预检的 world_unlock 分区。
+func load_save_data(data: Dictionary) -> SystemResult:
+	var validation := can_load_save_data(data)
+	if not validation.succeeded:
+		return validation
+
+	_acknowledged_unlock_ids.clear()
+	for unlock_id: String in data["acknowledged_unlock_ids"]:
+		_acknowledged_unlock_ids[StringName(unlock_id)] = true
+
+	return SystemResult.success("世界解锁确认状态已经恢复。")
+
+
 # 检查配置仓库、区域控制器和唯一世界树条件源是否可用。
 # 形参：无。
 func _get_runtime_error() -> String:

@@ -35,7 +35,8 @@ func _ready() -> void:
 
 # 建立使用物品默认堆叠上限的普通槽位。
 # slot_count：需要创建的槽位数量。
-func setup_default_slots(slot_count: int) -> void:
+# emit_signals：true 发送普通槽位数量信号；读档恢复时传 false。
+func setup_default_slots(slot_count: int, emit_signals: bool = true) -> void:
 	assert(slot_count > 0, "ItemContainerComp：默认槽位数量必须大于 0。")
 	assert(_is_container_empty(), "ItemContainerComp：不能覆盖仍保存物品的槽位。")
 
@@ -45,13 +46,14 @@ func setup_default_slots(slot_count: int) -> void:
 		_slots.append(ItemSlot.new(slot_id))
 
 	initial_slot_count = slot_count
-	if is_node_ready() and previous_count != slot_count:
+	if emit_signals and is_node_ready() and previous_count != slot_count:
 		slot_count_changed.emit(previous_count, slot_count)
 
 
 # 根据 Luban 存储组配置建立设施槽位。
 # slot_infos：指定存储组包含的槽位配置。
-func setup_configured_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> void:
+# emit_signals：true 发送普通槽位数量信号；读档恢复时传 false。
+func setup_configured_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo], emit_signals: bool = true) -> void:
 	assert(not slot_infos.is_empty(), "ItemContainerComp：设施存储组至少需要一个槽位。")
 	assert(_is_container_empty(), "ItemContainerComp：不能覆盖仍保存物品的槽位。")
 
@@ -63,7 +65,7 @@ func setup_configured_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> 
 		_slots.append(ItemSlot.from_config(info))
 
 	initial_slot_count = _slots.size()
-	if is_node_ready() and previous_count != _slots.size():
+	if emit_signals and is_node_ready() and previous_count != _slots.size():
 		slot_count_changed.emit(previous_count, _slots.size())
 
 
@@ -75,7 +77,8 @@ func can_reconfigure_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> b
 
 # 在保留已有物品的情况下应用已经通过预检的新槽位配置。
 # slot_infos：准备应用的新存储槽位配置。
-func reconfigure_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> void:
+# emit_signals：true 发送普通槽位数量信号；读档恢复时传 false。
+func reconfigure_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo], emit_signals: bool = true) -> void:
 	var next_slots := _build_reconfigured_slots(slot_infos)
 	assert(not next_slots.is_empty(), "ItemContainerComp：不能应用与已有物品不兼容的槽位配置。")
 
@@ -83,7 +86,7 @@ func reconfigure_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> void:
 	_slots = next_slots
 	initial_slot_count = _slots.size()
 
-	if previous_count != _slots.size():
+	if emit_signals and previous_count != _slots.size():
 		slot_count_changed.emit(previous_count, _slots.size())
 
 
@@ -268,14 +271,32 @@ func can_restore_slot_save_data(slot_data: Array) -> bool:
 	return not _build_restored_slots(slot_data).is_empty()
 
 
-# 原子恢复已经通过预检的槽位存档数据。
+# 无副作用地验证一组设施槽位配置能否完整接收指定存档内容。
+# slot_infos：存档等级对应的设施槽位配置。
 # slot_data：准备恢复的槽位存档数组。
-func restore_slot_save_data(slot_data: Array) -> void:
+func can_restore_configured_slot_save_data(
+	slot_infos: Array[GlobalConfig.StorageSlotInfo],
+	slot_data: Array
+) -> bool:
+	var configured_slots := _build_empty_configured_slots(slot_infos)
+	if configured_slots.is_empty():
+		return false
+	return not _build_restored_slots_from(configured_slots, slot_data).is_empty()
+
+
+# 原子恢复槽位存档；读档时可以静默提交，不发送普通物品变化信号。
+# slot_data：准备恢复的槽位存档数组。
+# emit_signals：true 发送普通物品变化信号；读档恢复时传 false。
+func restore_slot_save_data(slot_data: Array, emit_signals: bool = true) -> bool:
 	var next_slots := _build_restored_slots(slot_data)
-	assert(not next_slots.is_empty(), "ItemContainerComp：槽位存档与当前容器配置不兼容。")
+	if next_slots.is_empty():
+		return false
+
+	if not emit_signals:
+		_slots = next_slots
+		return true
 
 	var affected_items: Array[ItemStack] = []
-
 	for slot: ItemSlot in _slots:
 		var stack := slot.get_item()
 		if stack != null:
@@ -287,6 +308,7 @@ func restore_slot_save_data(slot_data: Array) -> void:
 			affected_items.append(stack)
 
 	_commit_slots(next_slots, affected_items)
+	return true
 
 
 # 尝试把指定源槽中的物品转移到指定目标槽。
@@ -670,13 +692,37 @@ func _build_reconfigured_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) 
 	return next_slots
 
 
+# 从设施配置建立不含运行时物品的槽位副本。
+# slot_infos：准备应用的设施槽位配置。
+func _build_empty_configured_slots(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> Array[ItemSlot]:
+	if slot_infos.is_empty():
+		return []
+
+	var result: Array[ItemSlot] = []
+	for slot_index in slot_infos.size():
+		var info := slot_infos[slot_index]
+		if info == null or info.slot_id != slot_index:
+			return []
+		result.append(ItemSlot.from_config(info))
+	return result
+
+
 # 在当前槽位配置副本中模拟恢复存档内容，失败时返回空数组。
 # slot_data：准备模拟恢复的槽位存档数组。
 func _build_restored_slots(slot_data: Array) -> Array[ItemSlot]:
-	if _slots.is_empty():
+	return _build_restored_slots_from(_slots, slot_data)
+
+
+# 在指定槽位结构副本中模拟恢复存档内容，失败时返回空数组。
+# base_slots：提供容量和物品过滤规则的基础槽位。
+# slot_data：准备模拟恢复的槽位存档数组。
+func _build_restored_slots_from(base_slots: Array[ItemSlot], slot_data: Array) -> Array[ItemSlot]:
+	if base_slots.is_empty():
 		return []
 
-	var next_slots := _copy_slots()
+	var next_slots: Array[ItemSlot] = []
+	for slot: ItemSlot in base_slots:
+		next_slots.append(slot.copy())
 	for slot: ItemSlot in next_slots:
 		slot.try_set_item(null)
 

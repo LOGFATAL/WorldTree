@@ -51,19 +51,44 @@ func reset_clock() -> void:
 	set_day(1)
 
 
-# 返回可存档的日期数据。
+# 静默重置单局日期，避免候选 Main 恢复前广播普通玩法信号。
+# 形参：无。
+func reset_session_state() -> void:
+	day = 1
+
+
+# 返回不包含局部版本号的正式日期快照。
 # 形参：无。
 func get_save_data() -> Dictionary:
-	return {
-		"save_version": 1,
-		"day": day,
-	}
+	return {"day": day}
 
 
-# 从存档数据恢复日期；缺失字段回到第 1 天。
-# data：由 get_save_data() 或未来正式存档系统提供的日期状态字典。
-func load_save_data(data: Dictionary) -> void:
-	set_day(int(data.get("day", 1)))
+# 无副作用地验证日期存档。
+# data：准备恢复的 clock 分区。
+func can_load_save_data(data: Dictionary) -> SystemResult:
+	if data.size() != 1 or not data.has("day"):
+		return SystemResult.failure("日期存档字段无效。")
+
+	var raw_day: Variant = data["day"]
+	if not raw_day is int and not raw_day is float:
+		return SystemResult.failure("日期存档中的 day 必须是数字。")
+
+	var numeric_day := float(raw_day)
+	if is_nan(numeric_day) or is_inf(numeric_day) or numeric_day != floorf(numeric_day) or numeric_day < 1.0:
+		return SystemResult.failure("日期存档中的 day 必须是大于零的整数。")
+
+	return SystemResult.success("日期存档有效。")
+
+
+# 静默恢复已经通过预检的日期，不发送 day_changed。
+# data：准备恢复的 clock 分区。
+func load_save_data(data: Dictionary) -> SystemResult:
+	var validation := can_load_save_data(data)
+	if not validation.succeeded:
+		return validation
+
+	day = int(data["day"])
+	return SystemResult.success("日期已经恢复。")
 
 
 # 广播当前天数。形参：无。

@@ -2,9 +2,6 @@
 
 extends Node
 
-# 正常游戏使用的正式主场景路径。
-const MAIN_SCENE_PATH: String = "res://scenes/app/main.tscn"
-
 # 清晨摘要最多显示的世界解锁消息数量。
 const MAX_DISPLAYED_UNLOCK_MESSAGES: int = 3
 
@@ -30,12 +27,6 @@ var _duplicate_world_tree_registration_detected: bool = false
 
 # 是否曾检测到第二个世界解锁控制器注册。
 var _duplicate_world_unlock_registration_detected: bool = false
-
-
-# 服务启动后等待正式主场景加载，再验证完整夜晚结算装配。
-# 形参：无。
-func _ready() -> void:
-	call_deferred("_validate_startup_registration")
 
 
 # 注册正式世界树控制器，并在两个所有者齐备后初始化世界解锁。
@@ -170,6 +161,18 @@ func validate_world_unlock_registration() -> bool:
 		_world_tree.get_current_level()
 	)
 	return validation.succeeded
+
+
+# 清理上一局世界树、世界解锁注册及重复注册标记。
+# 形参：无。
+func reset_session_state() -> void:
+	if is_instance_valid(_world_unlock) and is_instance_valid(_world_tree):
+		_world_unlock.unbind_world_tree_source(_world_tree)
+	_world_tree = null
+	_world_unlock = null
+	_world_unlock_initialized = false
+	_duplicate_world_tree_registration_detected = false
+	_duplicate_world_unlock_registration_detected = false
 
 
 # 结算当前夜晚，完成 pending 升级与世界解锁，然后推进日期并发布清晨反馈。
@@ -308,26 +311,3 @@ func _build_feedback_message(
 		lines.append("- %s" % message)
 
 	return "\n".join(lines)
-
-
-# 正式主场景加载完成后验证夜晚结算的全部唯一注册不变量。
-# 形参：无。
-func _validate_startup_registration() -> void:
-	await get_tree().process_frame
-
-	var current_scene := get_tree().current_scene
-	if current_scene == null or current_scene.scene_file_path != MAIN_SCENE_PATH:
-		return
-
-	var registration_valid := (
-		validate_world_tree_registration()
-		and validate_world_unlock_registration()
-	)
-	if registration_valid:
-		return
-
-	GameLog.error(GameLog.WORLD_TREE, "正式主场景没有正确装配唯一世界树和世界解锁控制器。")
-	assert(registration_valid, "NightService：正式主场景夜晚结算注册验证失败。")
-
-	# Release 构建会移除断言，因此仍需主动停止错误装配的游戏。
-	get_tree().quit(1)

@@ -27,3 +27,9 @@ func set_message(message: String) -> void:
 # 形参：无。
 func clear_message() -> void:
 	set_message("")
+
+
+# 静默清空单局反馈，不向尚未交付的 Main 广播变化。
+# 形参：无。
+func reset_session_state() -> void:
+	latest_message = ""

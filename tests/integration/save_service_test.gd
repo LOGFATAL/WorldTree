@@ -1,0 +1,169 @@
+extends Node
+
+# WT-011 SaveService 五槽位、文件轮换、坏档、备份恢复和写盘锁集成测试。
+
+# 本测试独占的 user:// 存档根，禁止接触开发者真实槽位。
+const TEST_SAVE_ROOT: String = "user://tests/wt011_save_service"
+
+
+# 依次验证 SaveService 文件层验收矩阵。
+# 形参：无。
+func _ready() -> void:
+	SaveService._save_root_path = TEST_SAVE_ROOT
+	_cleanup_slots()
+	if not _test_empty_and_invalid_slots():
+		return
+	if not _test_write_rotation_and_backup_recovery():
+		return
+	if not _test_corrupted_unsupported_and_lock():
+		return
+	_cleanup_slots()
+	SaveService._save_root_path = SaveService.DEFAULT_SAVE_ROOT_PATH
+	print("[WorldTreeTest] WT-011 save service passed")
+	get_tree().quit(0)
+
+
+# 验证固定五槽位、空槽位状态和越界请求。
+# 形参：无。
+func _test_empty_and_invalid_slots() -> bool:
+	var slots := SaveService.inspect_slots()
+	if not _expect(slots.size() == 5, "SaveService 必须固定返回五个槽位。"):
+		return false
+	for index: int in slots.size():
+		if not _expect(slots[index].slot_id == index + 1, "槽位编号必须固定为 1 至 5。"):
+			return false
+		if not _expect(slots[index].status == SaveSlotInfo.Status.EMPTY, "测试初始槽位必须为空。"):
+			return false
+	if not _expect(not SaveService.read_slot(0).succeeded, "槽位 0 必须被拒绝。"):
+		return false
+	return _expect(not SaveService.activate_slot(6, false).succeeded, "槽位 6 必须被拒绝。")
+
+
+# 验证首次写入、第二次轮换、遗留 tmp 清理和正式档损坏时的备份读取。
+# 形参：无。
+func _test_write_rotation_and_backup_recovery() -> bool:
+	SaveService.activate_slot(1, false)
+	if not _expect(SaveService.write_active_snapshot(_build_gameplay_snapshot(2)).succeeded, "首次写盘应该成功。"):
+		return false
+	if not _expect(SaveService.write_active_snapshot(_build_gameplay_snapshot(3)).succeeded, "第二次写盘应该成功。"):
+		return false
+
+	var slot := SaveService.inspect_slots()[0] as SaveSlotInfo
+	if not _expect(slot.status == SaveSlotInfo.Status.VALID and slot.day == 3, "正式档应该显示第二次睡眠摘要。"):
+		return false
+	var temp_path := "%s/slot_1/save.tmp" % TEST_SAVE_ROOT
+	if not _expect(_write_text(temp_path, "stale tmp"), "测试应该能够写入遗留 tmp。"):
+		return false
+	SaveService.inspect_slots()
+	if not _expect(not FileAccess.file_exists(temp_path), "槽位检查必须清理遗留 tmp。"):
+		return false
+
+	var save_path := "%s/slot_1/save.json" % TEST_SAVE_ROOT
+	if not _expect(_write_text(save_path, "{broken"), "测试应该能够损坏正式档。"):
+		return false
+	slot = SaveService.inspect_slots()[0]
+	if not _expect(slot.status == SaveSlotInfo.Status.BACKUP_RECOVERABLE, "正式档损坏且 bak 有效时应可恢复备份。"):
+		return false
+	var read_result := SaveService.read_slot(1)
+	if not _expect(read_result.succeeded and read_result.changes["source"] == SaveService.SOURCE_BACKUP, "读档应明确使用 bak。"):
+		return false
+	if not _expect(int(read_result.changes["snapshot"]["clock"]["day"]) == 2, "bak 应保留上一份正式快照。"):
+		return false
+
+	SaveService.activate_slot(1, true)
+	if not _expect(SaveService.write_active_snapshot(_build_gameplay_snapshot(4)).succeeded, "备份恢复会话应能提交新正式档。"):
+		return false
+	var backup_result := SaveService._read_candidate("%s/slot_1/save.bak" % TEST_SAVE_ROOT)
+	var backup_day := int(backup_result.changes["snapshot"]["clock"]["day"]) if backup_result.succeeded else 0
+	return _expect(backup_result.succeeded and backup_day == 2, "恢复会话写盘必须保留唯一有效 bak。")
+
+
+# 验证完全坏档、高版本和写盘锁拒绝重入。
+# 形参：无。
+func _test_corrupted_unsupported_and_lock() -> bool:
+	var slot_2_directory := "%s/slot_2" % TEST_SAVE_ROOT
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(slot_2_directory))
+	_write_text("%s/save.json" % slot_2_directory, "not json")
+	var slot_2 := SaveService.inspect_slots()[1] as SaveSlotInfo
+	if not _expect(slot_2.status == SaveSlotInfo.Status.CORRUPTED, "无有效备份的坏档应标记 CORRUPTED。"):
+		return false
+
+	var unsupported := _build_envelope(4)
+	unsupported["schema_version"] = SaveService.CURRENT_SCHEMA_VERSION + 1
+	var slot_3_directory := "%s/slot_3" % TEST_SAVE_ROOT
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(slot_3_directory))
+	_write_text("%s/save.json" % slot_3_directory, JSON.stringify(unsupported))
+	var slot_3 := SaveService.inspect_slots()[2] as SaveSlotInfo
+	if not _expect(slot_3.status == SaveSlotInfo.Status.UNSUPPORTED, "高版本存档应标记 UNSUPPORTED。"):
+		return false
+
+	SaveService.activate_slot(4, false)
+	SaveService._is_writing = true
+	var locked_result := SaveService.write_active_snapshot(_build_gameplay_snapshot(4))
+	SaveService._is_writing = false
+	return _expect(not locked_result.succeeded, "写盘锁必须立即拒绝重入。")
+
+
+# 构造不含顶层元数据的最小合法玩法快照。
+# day：摘要和正式时钟使用的当前天数。
+func _build_gameplay_snapshot(day: int) -> Dictionary:
+	return {
+		"summary": {"day": day, "world_tree_level": 1},
+		"clock": {"day": day},
+		"session": {
+			"active_region_id": "root_surface",
+			"fallback_spawn_id": "initial",
+			"visited_region_ids": ["root_surface"],
+		},
+		"player": {
+			"position": {"x": 512.0, "y": 512.0},
+			"facing": {"x": 0.0, "y": 1.0},
+			"inventory_slots": [],
+		},
+		"world_tree": {"level": 1, "pending_upgrade_level": 0, "water_slots": []},
+		"world_unlock": {"acknowledged_unlock_ids": []},
+		"regions": {"root_surface": {"facilities": {}}},
+	}
+
+
+# 为直接写入 fixture 添加当前顶层存档信封。
+# day：fixture 使用的当前天数。
+func _build_envelope(day: int) -> Dictionary:
+	var envelope := _build_gameplay_snapshot(day)
+	envelope["schema_version"] = SaveService.CURRENT_SCHEMA_VERSION
+	envelope["game_version"] = SaveService.GAME_VERSION
+	envelope["saved_at_utc"] = "2026-07-17T00:00:00Z"
+	return envelope
+
+
+# 向测试专用路径写入 UTF-8 文本。
+# path：TEST_SAVE_ROOT 下的文件路径。
+# content：准备写入的完整文本。
+func _write_text(path: String, content: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(content)
+	file.close()
+	return true
+
+
+# 清理测试五槽位文件并重置 SaveService 会话状态。
+# 形参：无。
+func _cleanup_slots() -> void:
+	SaveService.clear_active_slot()
+	SaveService._is_writing = false
+	for slot_id: int in range(1, SaveService.SLOT_COUNT + 1):
+		SaveService.clear_slot(slot_id)
+
+
+# 验证测试条件，失败时输出错误并结束测试。
+# condition：必须满足的条件。
+# message：失败时输出的说明。
+func _expect(condition: bool, message: String) -> bool:
+	if condition:
+		return true
+	push_error("[WorldTreeTest] %s" % message)
+	SaveService._save_root_path = SaveService.DEFAULT_SAVE_ROOT_PATH
+	get_tree().quit(1)
+	return false

@@ -52,30 +52,6 @@ func parse_instance_id(instance_id: StringName) -> Dictionary:
 	}
 
 
-# 返回可存档的自增计数器数据。
-# 形参：无。
-func get_save_data() -> Dictionary:
-	return {
-		"save_version": 1,
-		"next_indices": _next_indices.duplicate(true),
-	}
-
-
-# 从存档数据恢复自增计数器。
-# data：由 get_save_data() 或未来正式存档系统提供的 ID 服务状态。
-func load_save_data(data: Dictionary) -> void:
-	_next_indices.clear()
-	var raw_indices: Variant = data.get("next_indices", {})
-	if not raw_indices is Dictionary:
-		return
-	var indices: Dictionary = raw_indices as Dictionary
-	for key in indices.keys():
-		var next_index: int = int(indices[key])
-		if next_index < 1:
-			next_index = 1
-		_next_indices[str(key)] = next_index
-
-
 # 清空所有计数器，供新游戏或测试重置使用。
 # 形参：无。
 func reset_allocator() -> void:

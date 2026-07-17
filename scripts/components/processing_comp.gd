@@ -160,6 +160,201 @@ func get_progress_ratio() -> float:
 	return clampf(1.0 - remaining_time / active_duration, 0.0, 1.0)
 
 
+# 导出当前连续加工状态；当前轮输入已经扣除，因此不重复保存 inputs。
+# 形参：无。
+func get_save_data() -> Dictionary:
+	match state:
+		State.IDLE:
+			return {"state": "IDLE"}
+		State.WAITING_OUTPUT:
+			return {
+				"state": "WAITING_OUTPUT",
+				"recipe_id": active_recipe_id,
+				"continuous_requested": _continuous_requested,
+			}
+		State.RUNNING, State.BLOCKED_OUTPUT:
+			return {
+				"state": "RUNNING" if state == State.RUNNING else "BLOCKED_OUTPUT",
+				"recipe_id": active_recipe_id,
+				"active_duration": active_duration,
+				"remaining_time": remaining_time,
+				"continuous_requested": _continuous_requested,
+				"pending_outputs": _get_pending_output_save_data(),
+			}
+
+	GameLog.error(GameLog.FACILITY, "加工组件包含无法保存的未知状态。", {"state": state})
+	assert(false, "ProcessingComp：未知加工状态不能保存。")
+	return {"state": "IDLE"}
+
+
+# 无副作用地验证加工存档、状态特定字段和保存等级下的配方配置。
+# data：准备恢复的 processing 分区。
+# facility_level_override：完整快照预检使用的保存等级；负数表示使用当前设施等级。
+func can_load_save_data(data: Dictionary, facility_level_override: int = -1) -> SystemResult:
+	var dependencies_valid := (
+		is_instance_valid(facility_comp)
+		and is_instance_valid(input_container)
+		and is_instance_valid(output_container)
+	)
+	if not dependencies_valid:
+		return SystemResult.failure("加工组件运行时依赖无效。")
+	if not data.has("state") or not data["state"] is String:
+		return SystemResult.failure("加工存档缺少有效 state。")
+
+	var state_name := String(data["state"])
+	if state_name == "IDLE":
+		return SystemResult.success("空闲加工状态有效。") if data.size() == 1 else SystemResult.failure("IDLE 包含多余字段。")
+
+	var level_value := facility_comp.level if facility_level_override < 0 else facility_level_override
+	if level_value <= 0:
+		return SystemResult.failure("未启用设施不能恢复活动加工状态。")
+	if not _has_exact_save_keys(data, ["state", "recipe_id", "continuous_requested"], [
+		"active_duration",
+		"remaining_time",
+		"pending_outputs",
+	]):
+		return SystemResult.failure("加工存档包含未知字段。")
+	if not _is_saved_positive_integer(data.get("recipe_id")) or not data.get("continuous_requested") is bool:
+		return SystemResult.failure("加工配方或连续意图无效。")
+
+	var recipe_id := int(data["recipe_id"])
+	var recipe := ConfigDb.recipe.get_recipe(recipe_id)
+	var recipe_info := ConfigDb.facility.get_processing_recipe(facility_comp.facility_id, level_value, recipe_id)
+	if recipe == null or recipe_info == null:
+		return SystemResult.failure("保存等级不再支持该加工配方。")
+	if recipe.speed <= 0.0 or recipe_info.speed_multi <= 0.0 or recipe_info.batch_size <= 0:
+		return SystemResult.failure("加工配方时间或批量配置无效。")
+
+	if state_name == "WAITING_OUTPUT":
+		if data.size() != 3:
+			return SystemResult.failure("WAITING_OUTPUT 包含当前轮字段。")
+		if not bool(data["continuous_requested"]):
+			return SystemResult.failure("WAITING_OUTPUT 必须保留连续加工意图。")
+		return SystemResult.success("等待输出状态有效。")
+	if state_name != "RUNNING" and state_name != "BLOCKED_OUTPUT":
+		return SystemResult.failure("加工存档包含未知状态。")
+	if data.size() != 6 or not data.has_all(["active_duration", "remaining_time", "pending_outputs"]):
+		return SystemResult.failure("加工当前轮字段不完整。")
+	if not _is_saved_positive_number(data["active_duration"]) or not _is_saved_nonnegative_number(data["remaining_time"]):
+		return SystemResult.failure("加工当前轮时间无效。")
+
+	var duration := float(data["active_duration"])
+	var remaining := float(data["remaining_time"])
+	if state_name == "RUNNING" and remaining > duration:
+		return SystemResult.failure("RUNNING 剩余时间超过当前轮总时间。")
+	if state_name == "BLOCKED_OUTPUT" and not is_zero_approx(remaining):
+		return SystemResult.failure("BLOCKED_OUTPUT 剩余时间必须为 0。")
+	if _build_saved_pending_outputs(data["pending_outputs"]).is_empty():
+		return SystemResult.failure("加工待提交产物无效。")
+	return SystemResult.success("加工当前轮状态有效。")
+
+
+# 静默恢复加工状态，不扣输入、不提交输出，也不发送普通加工信号。
+# data：已经通过预检的 processing 分区。
+func load_save_data(data: Dictionary) -> SystemResult:
+	var validation := can_load_save_data(data)
+	if not validation.succeeded:
+		return validation
+
+	var state_name := String(data["state"])
+	last_stop_reason = StopReason.NONE
+	active_recipe_id = 0
+	active_duration = 0.0
+	remaining_time = 0.0
+	_continuous_requested = false
+	_pending_outputs.clear()
+
+	match state_name:
+		"IDLE":
+			state = State.IDLE
+		"WAITING_OUTPUT":
+			state = State.WAITING_OUTPUT
+			active_recipe_id = int(data["recipe_id"])
+			_continuous_requested = bool(data["continuous_requested"])
+		"RUNNING", "BLOCKED_OUTPUT":
+			state = State.RUNNING if state_name == "RUNNING" else State.BLOCKED_OUTPUT
+			active_recipe_id = int(data["recipe_id"])
+			active_duration = float(data["active_duration"])
+			remaining_time = float(data["remaining_time"])
+			_continuous_requested = bool(data["continuous_requested"])
+			_pending_outputs = _build_saved_pending_outputs(data["pending_outputs"])
+
+	set_process(state != State.IDLE)
+	return SystemResult.success("加工状态已经恢复。")
+
+
+# 导出当前轮尚未提交到 output 容器的产物快照。
+# 形参：无。
+func _get_pending_output_save_data() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for item: ItemStack in _pending_outputs:
+		result.append({"item_id": item.item_id, "amount": item.amount})
+	return result
+
+
+# 从存档构建独立待提交产物；非法或空数组返回空结果。
+# raw_outputs：pending_outputs 存档数组。
+func _build_saved_pending_outputs(raw_outputs: Variant) -> Array[ItemStack]:
+	var result: Array[ItemStack] = []
+	if not raw_outputs is Array or (raw_outputs as Array).is_empty():
+		return result
+
+	for raw_output: Variant in raw_outputs as Array:
+		if not raw_output is Dictionary:
+			return []
+		var output := raw_output as Dictionary
+		if output.size() != 2 or not output.has_all(["item_id", "amount"]):
+			return []
+		if not _is_saved_positive_integer(output["item_id"]) or not _is_saved_positive_integer(output["amount"]):
+			return []
+
+		var item_id := int(output["item_id"])
+		if ConfigDb.item.get_item(item_id) == null:
+			return []
+		result.append(ItemStack.new(item_id, int(output["amount"])))
+	return result
+
+
+# 判断存档字典是否只包含全部必填键和允许的可选键。
+# data：准备验证的加工存档。
+# required_keys：必须存在的键。
+# optional_keys：允许存在但不强制的键。
+func _has_exact_save_keys(data: Dictionary, required_keys: Array, optional_keys: Array = []) -> bool:
+	for key: String in required_keys:
+		if not data.has(key):
+			return false
+	for key: Variant in data:
+		if not key is String or (not required_keys.has(key) and not optional_keys.has(key)):
+			return false
+	return true
+
+
+# 判断存档值是否为大于零的有限整数。
+# value：准备检查的 JSON 数字。
+func _is_saved_positive_integer(value: Variant) -> bool:
+	if not _is_saved_positive_number(value):
+		return false
+	return float(value) == floorf(float(value))
+
+
+# 判断存档值是否为大于零的有限数字。
+# value：准备检查的 JSON 数字。
+func _is_saved_positive_number(value: Variant) -> bool:
+	if not value is int and not value is float:
+		return false
+	var number := float(value)
+	return not is_nan(number) and not is_inf(number) and number > 0.0
+
+
+# 判断存档值是否为大于等于零的有限数字。
+# value：准备检查的 JSON 数字。
+func _is_saved_nonnegative_number(value: Variant) -> bool:
+	if not value is int and not value is float:
+		return false
+	var number := float(value)
+	return not is_nan(number) and not is_inf(number) and number >= 0.0
+
+
 # 每帧推进加工时间、重试下一轮启动或提交被阻塞的产物。
 # delta：距离上一帧经过的秒数。
 func _process(delta: float) -> void:

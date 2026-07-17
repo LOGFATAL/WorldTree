@@ -1,0 +1,56 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/app_root_ctrl.gd" id="1_ctrl"]
+[ext_resource type="PackedScene" uid="uid://bwy0s2upy1ofx" path="res://scenes/app/main.tscn" id="2_main"]
+[ext_resource type="Texture2D" uid="uid://cqy2yhhgoupx4" path="res://assets/art/placeholder/set_pieces/world_tree_root_placeholder_192x128.png" id="3_tree"]
+[ext_resource type="PackedScene" path="res://scenes/ui/save/title_screen.tscn" id="4_title"]
+[ext_resource type="PackedScene" path="res://scenes/ui/save/save_slot_screen.tscn" id="5_slots"]
+[ext_resource type="PackedScene" path="res://scenes/ui/save/credits_screen.tscn" id="6_credits"]
+
+[node name="AppRoot" type="Node" node_paths=PackedStringArray("session_host", "frontend_root", "title_screen", "save_slot_screen", "credits_screen")]
+script = ExtResource("1_ctrl")
+main_scene = ExtResource("2_main")
+session_host = NodePath("SessionHost")
+frontend_root = NodePath("FrontendRoot")
+title_screen = NodePath("FrontendRoot/TitleScreen")
+save_slot_screen = NodePath("FrontendRoot/SaveSlotScreen")
+credits_screen = NodePath("FrontendRoot/CreditsScreen")
+
+[node name="SessionHost" type="Node" parent="."]
+
+[node name="FrontendRoot" type="CanvasLayer" parent="."]
+
+[node name="BackgroundColor" type="ColorRect" parent="FrontendRoot"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.055, 0.082, 0.067, 1)
+
+[node name="Background" type="TextureRect" parent="FrontendRoot"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+modulate = Color(0.42, 0.58, 0.42, 0.42)
+mouse_filter = 2
+texture = ExtResource("3_tree")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Shade" type="ColorRect" parent="FrontendRoot"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.035, 0.027, 0.48)
+
+[node name="TitleScreen" parent="FrontendRoot" instance=ExtResource("4_title")]
+
+[node name="SaveSlotScreen" parent="FrontendRoot" instance=ExtResource("5_slots")]
+
+[node name="CreditsScreen" parent="FrontendRoot" instance=ExtResource("6_credits")]
