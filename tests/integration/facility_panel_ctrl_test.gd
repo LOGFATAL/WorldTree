@@ -133,7 +133,7 @@ func _test_cursor_return_and_shortcuts() -> bool:
 		"拿取后来源槽应为空且鼠标持有 40 份污水。"
 	):
 		return false
-	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "右键语义应该能够归还鼠标物品。"):
+	if not _expect(_item_ui_session.try_cancel_cursor_item().succeeded, "右键语义应该能够归还鼠标物品。"):
 		return false
 
 	if not _expect(_player_inventory.try_add_item(1000, 40), "玩家背包应该能够加入第二组污水。"):
@@ -231,7 +231,7 @@ func _test_output_put_permission() -> bool:
 		return false
 	if not _expect(_cursor_container.get_amount(1000) == 40, "放入被拒绝后鼠标物品必须保持不变。"):
 		return false
-	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "权限拒绝后应该能够归还鼠标物品。"):
+	if not _expect(_item_ui_session.try_cancel_cursor_item().succeeded, "权限拒绝后应该能够归还鼠标物品。"):
 		return false
 	if not _expect(_panel.try_close_panel().succeeded, "输出权限测试结束后应该能够关闭面板。"):
 		return false
@@ -267,7 +267,7 @@ func _test_container_role_directions() -> bool:
 		"input -> output 被拒绝后鼠标和 output 必须保持不变。"
 	):
 		return false
-	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "方向测试结束前应该能够归还鼠标物品。"):
+	if not _expect(_item_ui_session.try_cancel_cursor_item().succeeded, "方向测试结束前应该能够归还鼠标物品。"):
 		return false
 	if not _expect(_panel.try_close_panel().succeeded, "容器方向测试结束后应该能够关闭面板。"):
 		return false
@@ -305,7 +305,7 @@ func _test_complete_cross_container_swap() -> bool:
 		"交换失败后鼠标和目标槽必须保持不变。"
 	):
 		return false
-	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "交换失败后应该能够归还鼠标物品。"):
+	if not _expect(_item_ui_session.try_cancel_cursor_item().succeeded, "交换失败后应该能够归还鼠标物品。"):
 		return false
 
 	if not _expect(

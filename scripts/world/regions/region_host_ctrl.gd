@@ -92,6 +92,8 @@ func _ready() -> void:
 	_regions[ROOT_SURFACE_REGION_ID] = initial_region
 	_active_region = initial_region
 	_bind_travel_components(initial_region)
+	initial_region.region_drop_ctrl.bind_player(player)
+	player.collect_ctrl.bind_region_drop_ctrl(initial_region.region_drop_ctrl)
 	initial_region.set_region_active(true)
 
 	player.global_position = initial_spawn.global_position
@@ -195,6 +197,14 @@ func request_travel(
 # 形参：无。
 func get_active_region_id() -> StringName:
 	return _active_region.region_id if is_instance_valid(_active_region) else &""
+
+
+# 返回当前活动区域的唯一掉落控制器；区域失效时返回 null。
+# 形参：无。
+func get_active_region_drop_ctrl() -> RegionDropCtrl:
+	if not is_instance_valid(_active_region) or not is_instance_valid(_active_region.region_drop_ctrl):
+		return null
+	return _active_region.region_drop_ctrl
 
 
 # 返回当前是否正在执行旅行事务。
@@ -324,6 +334,7 @@ func load_save_data(data: Dictionary) -> SystemResult:
 	for region: RegionCtrl in get_registered_regions():
 		region.set_region_active(region == active_region)
 	_active_region = active_region
+	player.collect_ctrl.bind_region_drop_ctrl(active_region.region_drop_ctrl)
 
 	if not active_region.contains_local_position(player.position):
 		var fallback_spawn := active_region.get_spawn(fallback_spawn_id)
@@ -363,6 +374,7 @@ func _prepare_region(region_id: StringName, spawn_id: StringName) -> RegionCtrl:
 		return null
 
 	add_child(region)
+	region.region_drop_ctrl.bind_player(player)
 	region.set_region_active(false)
 
 	if region.get_spawn(spawn_id) == null:
@@ -415,6 +427,7 @@ func _run_travel_transaction(
 	valid_source.set_region_active(false)
 	valid_destination.set_region_active(true)
 	_active_region = valid_destination
+	player.collect_ctrl.bind_region_drop_ctrl(valid_destination.region_drop_ctrl)
 
 	player.global_position = valid_marker.global_position
 	player.facing_direction = Vector2.RIGHT.rotated(valid_marker.global_rotation).normalized()
@@ -521,6 +534,8 @@ func _restore_travel_snapshot(
 			(destination as RegionCtrl).set_region_active(false)
 		valid_source.set_region_active(true)
 		_active_region = valid_source
+		if is_instance_valid(player) and is_instance_valid(player.collect_ctrl):
+			player.collect_ctrl.bind_region_drop_ctrl(valid_source.region_drop_ctrl)
 
 		if is_instance_valid(player):
 			player.global_position = source_position
@@ -534,6 +549,8 @@ func _restore_travel_snapshot(
 		var valid_destination := destination as RegionCtrl
 		valid_destination.set_region_active(true)
 		_active_region = valid_destination
+		if is_instance_valid(player) and is_instance_valid(player.collect_ctrl):
+			player.collect_ctrl.bind_region_drop_ctrl(valid_destination.region_drop_ctrl)
 
 		var fallback_marker := valid_destination.get_spawn(destination_spawn)
 		if is_instance_valid(player) and is_instance_valid(fallback_marker):
@@ -605,6 +622,10 @@ func _get_region_contract_error(region: RegionCtrl, expected_region_id: StringNa
 		return "区域缺少有效 RegionSaveCtrl。"
 	if region.region_save_ctrl.get_parent() != region:
 		return "RegionSaveCtrl 必须是区域根节点的直接子节点。"
+	if not is_instance_valid(region.region_drop_ctrl):
+		return "区域缺少有效 RegionDropCtrl。"
+	if region.region_drop_ctrl.get_parent() != region:
+		return "RegionDropCtrl 必须是区域根节点的直接子节点。"
 	return ""
 
 

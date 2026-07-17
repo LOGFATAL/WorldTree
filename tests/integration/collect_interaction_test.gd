@@ -9,6 +9,9 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/actors/player/player.tsc
 # 测试使用的污水池场景。
 const POLLUTED_POOL_SCENE: PackedScene = preload("res://scenes/interactables/polluted_pool.tscn")
 
+# 测试使用的正式区域掉落合同。
+const ROOT_SURFACE_SCENE: PackedScene = preload("res://scenes/world/root_surface/root_surface_formal.tscn")
+
 
 # 场景就绪后执行正式采集交互链的主要验收。
 # 形参：无。
@@ -17,17 +20,21 @@ func _ready() -> void:
 	FeedbackService.clear_message()
 
 	var player := PLAYER_SCENE.instantiate() as PlayerCtrl
+	var region := ROOT_SURFACE_SCENE.instantiate() as RegionCtrl
 	var polluted_pool := POLLUTED_POOL_SCENE.instantiate()
 	var container := player.get_node("Inventory") as ItemContainerComp
 	var input_ctrl := GameInputCtrl.new()
 	container.initial_slot_count = 1
 	player.bind_input_ctrl(input_ctrl)
+	add_child(region)
 	add_child(player)
 	add_child(polluted_pool)
+	region.region_drop_ctrl.bind_player(player)
 
 	var interactable := polluted_pool.get_node("MainInteractable") as InteractableComp
 	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
 	var collect_ctrl := player.get_node("CollectCtrl") as CollectCtrl
+	collect_ctrl.bind_region_drop_ctrl(region.region_drop_ctrl)
 	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
 	interactor._on_area_entered(interactable)
 	var collection_info := ConfigDb.facility.get_collection_info(

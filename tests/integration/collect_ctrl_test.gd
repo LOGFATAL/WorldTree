@@ -9,6 +9,9 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/actors/player/player.tsc
 # 测试使用的污水池场景。
 const POLLUTED_POOL_SCENE: PackedScene = preload("res://scenes/interactables/polluted_pool.tscn")
 
+# 测试使用的正式区域掉落合同。
+const ROOT_SURFACE_SCENE: PackedScene = preload("res://scenes/world/root_surface/root_surface_formal.tscn")
+
 
 # 场景就绪后依次执行全部采集状态机验收。
 # 形参：无。
@@ -168,12 +171,13 @@ func _test_destroyed_target_cancellation() -> bool:
 	return true
 
 
-# 验证计时期间背包变化会让完成提交整体失败。
+# 验证计时期间背包被填满后，本轮合法产物会完整转移到地面。
 # 形参：无。
 func _test_completion_capacity_change() -> bool:
 	var fixture := _create_fixture()
 	var container := fixture["container"] as ItemContainerComp
 	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var drop_ctrl := fixture["drop_ctrl"] as RegionDropCtrl
 	var output_item_id: int = fixture["output_item_id"]
 	var duration: float = fixture["duration"]
 
@@ -182,9 +186,14 @@ func _test_completion_capacity_change() -> bool:
 	if not _expect(container.try_add_item(1003, 1), "计时期间应该能够由其他系统占用唯一格子。"):
 		return false
 	collect_ctrl._physics_process(duration)
-	if not _expect(container.get_amount(output_item_id) == 0 and container.get_amount(1003) == 1, "完成提交失败时不能产生部分采集产物。"):
+	if not _expect(container.get_amount(output_item_id) == 0 and container.get_amount(1003) == 1, "背包满时不能覆盖已有物品。"):
 		return false
-	if not _expect(not collect_ctrl.is_collecting(), "完成提交失败后应该回到空闲状态。"):
+	if not _expect(drop_ctrl.get_drop_count() == 1, "背包满时本轮采集产物必须转移到地面。"):
+		return false
+	var drop := drop_ctrl.get_drop(&"root_surface:1")
+	if not _expect(is_instance_valid(drop) and drop.item_id == output_item_id, "地面产物必须保留正确物品 ID。"):
+		return false
+	if not _expect(not collect_ctrl.is_collecting(), "落地产物提交后应该回到空闲状态。"):
 		return false
 
 	_dispose_fixture(fixture)
@@ -275,13 +284,17 @@ func _create_fixture(slot_count: int = 1) -> Dictionary:
 	_reset_global_state()
 
 	var player := PLAYER_SCENE.instantiate() as PlayerCtrl
+	var region := ROOT_SURFACE_SCENE.instantiate() as RegionCtrl
 	var polluted_pool := POLLUTED_POOL_SCENE.instantiate()
 	var container := player.get_node("Inventory") as ItemContainerComp
 	var input_ctrl := GameInputCtrl.new()
 	container.initial_slot_count = slot_count
 	player.bind_input_ctrl(input_ctrl)
+	add_child(region)
 	add_child(player)
 	add_child(polluted_pool)
+	region.region_drop_ctrl.bind_player(player)
+	(player.get_node("CollectCtrl") as CollectCtrl).bind_region_drop_ctrl(region.region_drop_ctrl)
 
 	var interactable := polluted_pool.get_node("MainInteractable") as Area2D
 	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
@@ -298,6 +311,8 @@ func _create_fixture(slot_count: int = 1) -> Dictionary:
 
 	return {
 		"player": player,
+		"region": region,
+		"drop_ctrl": region.region_drop_ctrl,
 		"pool": polluted_pool,
 		"container": container,
 		"interactable": interactable,
@@ -322,10 +337,13 @@ func _start_collection(fixture: Dictionary) -> SystemResult:
 # fixture：由 _create_fixture() 返回的测试环境。
 func _dispose_fixture(fixture: Dictionary) -> void:
 	var player := fixture["player"] as PlayerCtrl
+	var region := fixture["region"] as RegionCtrl
 	var polluted_pool := fixture["pool"] as Node
 	var input_ctrl := fixture["input_ctrl"] as GameInputCtrl
 	if is_instance_valid(player):
 		player.free()
+	if is_instance_valid(region):
+		region.free()
 	if is_instance_valid(polluted_pool):
 		polluted_pool.free()
 	if is_instance_valid(input_ctrl):

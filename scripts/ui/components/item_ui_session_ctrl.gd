@@ -1,11 +1,17 @@
 extends Control
 class_name ItemUiSessionCtrl
 
+# 公共物品 UI 会话：独占鼠标持物、来源记录、转移事务、关闭归还和最终掉地出口。
+
 # 公共物品会话需要向当前面板显示反馈时发出。
+# message：准备交给当前面板显示的反馈文本。
 signal feedback_requested(message: String)
 
 # 鼠标容器唯一槽位的稳定 ID。
 const CURSOR_SLOT_ID: int = 0
+
+# 当前活动区域和地面掉落所有权的唯一查询入口。
+@export var region_host_ctrl: RegionHostCtrl = null
 
 # 保存鼠标真实持有物品的单槽容器。
 @onready var _cursor_container: ItemContainerComp = %CursorContainer
@@ -56,7 +62,7 @@ func _input(event: InputEvent) -> void:
 		return
 
 	get_viewport().set_input_as_handled()
-	var result := try_return_cursor_item()
+	var result := try_cancel_cursor_item()
 	feedback_requested.emit(result.message)
 
 
@@ -206,9 +212,15 @@ func _on_container_slot_clicked(
 	feedback_requested.emit(result.message)
 
 
-# 按来源槽、来源容器和玩家背包的顺序归还鼠标物品。
+# 右键取消当前鼠标持物，但不关闭所在面板。
 # excluded_containers：正在失效、不能再作为归还目标的容器。
-func try_return_cursor_item(excluded_containers: Array[ItemContainerComp] = []) -> SystemResult:
+func try_cancel_cursor_item(excluded_containers: Array[ItemContainerComp] = []) -> SystemResult:
+	return _try_return_cursor_item(excluded_containers)
+
+
+# 按来源槽、来源容器、玩家背包和当前区域地面的顺序归还鼠标物品。
+# excluded_containers：正在失效、不能再作为归还目标的容器。
+func _try_return_cursor_item(excluded_containers: Array[ItemContainerComp]) -> SystemResult:
 	if is_cursor_empty():
 		_clear_cursor_origin()
 		return SystemResult.success("鼠标当前没有持有物品。")
@@ -236,6 +248,9 @@ func try_return_cursor_item(excluded_containers: Array[ItemContainerComp] = []) 
 		and _cursor_origin_container != _player_container
 	):
 		_try_return_to_container(_player_container)
+
+	if not is_cursor_empty():
+		_try_drop_cursor_remainder()
 
 	if is_cursor_empty():
 		_clear_cursor_origin()
@@ -278,13 +293,33 @@ func _try_return_to_container(target: ItemContainerComp) -> void:
 # 尝试在关闭面板前归还鼠标物品。
 # excluded_containers：正在失效、不能再作为归还目标的容器。
 func try_prepare_close(excluded_containers: Array[ItemContainerComp] = []) -> SystemResult:
-	var return_result := try_return_cursor_item(excluded_containers)
+	var return_result := _try_return_cursor_item(excluded_containers)
 	if not is_cursor_empty():
 		return SystemResult.failure("请先放置鼠标上的物品，当前不能关闭物品界面。", {
 			"return_result": return_result.to_dictionary(),
 		})
 
 	return SystemResult.success("物品界面可以关闭。")
+
+
+# 尝试把鼠标容器剩余物品放到当前玩家附近或区域 DropFallback。
+# 形参：无。
+func _try_drop_cursor_remainder() -> void:
+	if not is_instance_valid(region_host_ctrl) or not is_instance_valid(_active_player):
+		return
+	var region_drop_ctrl := region_host_ctrl.get_active_region_drop_ctrl()
+	if not is_instance_valid(region_drop_ctrl):
+		return
+	var remaining_stack := _cursor_container.get_stack(CURSOR_SLOT_ID)
+	if remaining_stack == null:
+		return
+	region_drop_ctrl.try_drop_from_container(
+		_cursor_container,
+		CURSOR_SLOT_ID,
+		remaining_stack.item_id,
+		remaining_stack.amount,
+		_active_player.global_position
+	)
 
 
 # 清理鼠标物品的来源记录。
@@ -307,7 +342,7 @@ func try_handle_slot_input(
 	shift_pressed: bool
 ) -> SystemResult:
 	if button_index == MOUSE_BUTTON_RIGHT:
-		return try_return_cursor_item()
+		return try_cancel_cursor_item()
 	if button_index != MOUSE_BUTTON_LEFT:
 		return SystemResult.failure("当前鼠标按键不支持物品操作。")
 

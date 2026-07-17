@@ -87,7 +87,7 @@ func _test_close_failure_feedback() -> bool:
 
 	if not _expect(_player_container.try_remove_item(1003, 1), "关闭失败测试应能够释放原来源槽。"):
 		return false
-	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "释放空间后鼠标物品应能归还。"):
+	if not _expect(_item_ui_session.try_cancel_cursor_item().succeeded, "释放空间后鼠标物品应能归还。"):
 		return false
 	await _send_action(&"player_panel_toggle")
 	return _expect(_player_container.try_remove_item(1000, 480), "关闭失败测试结束后应能够清理玩家物品。")

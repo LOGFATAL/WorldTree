@@ -15,6 +15,8 @@ func _ready() -> void:
 		return
 	if not _test_write_rotation_and_backup_recovery():
 		return
+	if not _test_v1_to_v2_migration():
+		return
 	if not _test_corrupted_unsupported_and_lock():
 		return
 	_cleanup_slots()
@@ -104,6 +106,24 @@ func _test_corrupted_unsupported_and_lock() -> bool:
 	return _expect(not locked_result.succeeded, "写盘锁必须立即拒绝重入。")
 
 
+# 验证 schema v1 只通过纯 Dictionary 迁移增加区域掉落字段。
+# 形参：无。
+func _test_v1_to_v2_migration() -> bool:
+	var old_envelope := _build_envelope(3)
+	old_envelope["schema_version"] = 1
+	var old_region := old_envelope["regions"]["root_surface"] as Dictionary
+	old_region.erase("drops")
+	old_region.erase("next_drop_index")
+
+	var migration := SaveService._prepare_snapshot(old_envelope)
+	if not _expect(migration.succeeded, "schema v1 应能够迁移到 v2。"):
+		return false
+	var migrated_region := migration.changes["snapshot"]["regions"]["root_surface"] as Dictionary
+	if not _expect(migrated_region["drops"] == [], "v1 迁移后 drops 应为空数组。"):
+		return false
+	return _expect(int(migrated_region["next_drop_index"]) == 1, "v1 迁移后 next_drop_index 应为 1。")
+
+
 # 构造不含顶层元数据的最小合法玩法快照。
 # day：摘要和正式时钟使用的当前天数。
 func _build_gameplay_snapshot(day: int) -> Dictionary:
@@ -122,7 +142,7 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 		},
 		"world_tree": {"level": 1, "pending_upgrade_level": 0, "water_slots": []},
 		"world_unlock": {"acknowledged_unlock_ids": []},
-		"regions": {"root_surface": {"facilities": {}}},
+		"regions": {"root_surface": {"facilities": {}, "drops": [], "next_drop_index": 1}},
 	}
 
 

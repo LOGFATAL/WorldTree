@@ -1,7 +1,7 @@
 extends Node
 class_name CollectCtrl
 
-# 玩家采集控制器：负责单轮计时、目标锁定、取消、产物提交和连续采集。
+# 玩家采集控制器：负责单轮计时、目标锁定、取消、产物分配和连续采集。
 # 它不读取原始输入、不解析交互配置，也不负责绘制采集进度条。
 
 # 采集控制器的长期状态。
@@ -18,8 +18,8 @@ signal collection_started(ctx: InteractionCtx, duration: float)
 # progress：范围固定为 0.0 到 1.0 的归一化进度。
 signal collection_progress_changed(progress: float)
 
-# 全部产物原子写入玩家背包后发出。
-# ctx：已完成轮次的上下文；result：包含产物变化的成功结果。
+# 全部产物在玩家背包和当前区域地面之间安全分配后发出。
+# ctx：已完成轮次的上下文；result：包含入包、掉地和最终数量的成功结果。
 signal collection_completed(ctx: InteractionCtx, result: SystemResult)
 
 # 当前轮未产出并被取消后发出。
@@ -50,6 +50,9 @@ var _duration := 0.0
 # 当前轮已经经过的时间，单位为秒。
 var _elapsed := 0.0
 
+# 当前活动区域负责产物分配和 overflow 的掉落控制器。
+var _region_drop_ctrl: RegionDropCtrl = null
+
 
 # 节点就绪后取得所属玩家、验证交互器并关闭空闲物理处理。
 # 形参：无。
@@ -67,6 +70,13 @@ func _ready() -> void:
 # 形参：无。
 func is_collecting() -> bool:
 	return state == State.COLLECTING
+
+
+# 绑定区域旅行完成后当前玩家使用的活动掉落控制器。
+# region_drop_ctrl：当前活动区域的唯一 RegionDropCtrl。
+func bind_region_drop_ctrl(region_drop_ctrl: RegionDropCtrl) -> void:
+	assert(is_instance_valid(region_drop_ctrl), "CollectCtrl：不能绑定无效 RegionDropCtrl。")
+	_region_drop_ctrl = region_drop_ctrl
 
 
 # 由区域旅行等外部事务取消当前采集轮次。
@@ -138,7 +148,13 @@ func _validate_start(
 		return SystemResult.failure("采集目标不可用。")
 	if info.time_cost <= 0.0 or info.stamina_cost != 0 or outputs.is_empty():
 		return SystemResult.failure("采集配置不可用。")
-	if not _player.item_container.can_add_items(outputs):
+	if not is_instance_valid(_region_drop_ctrl) or not _region_drop_ctrl.is_runtime_ready():
+		return SystemResult.failure("当前区域无法接收采集产物。")
+
+	var distribution := _region_drop_ctrl.can_distribute_items(_player.item_container, _player.global_position, outputs)
+	if not distribution.succeeded:
+		return distribution
+	if _get_planned_amount(distribution.changes.get("accepted")) <= 0:
 		return SystemResult.failure("背包空间不足。")
 
 	return SystemResult.success()
@@ -212,33 +228,35 @@ func _is_locked_target_available() -> bool:
 	return is_instance_valid(_locked_target) and player_interactor.is_interactable_available(_locked_target)
 
 
-# 原子提交当前轮全部产物并决定是否尝试连续下一轮。
+# 在背包和当前区域地面之间提交全部产物，并决定是否尝试连续下一轮。
 # 形参：无。
 func _complete_round() -> void:
 	if state != State.COLLECTING:
 		return
-	if not _player.item_container.try_add_items(_outputs_snapshot):
-		_cancel_round("背包空间不足，采集未完成。")
+	if not is_instance_valid(_region_drop_ctrl) or not _region_drop_ctrl.is_runtime_ready():
+		GameLog.error(GameLog.COLLECTION, "采集完成时活动 RegionDropCtrl 已失效。")
+		_cancel_round("采集目标所在区域已失效。")
+		return
+	var distribution := _region_drop_ctrl.try_distribute_items(
+		_player.item_container,
+		_player.global_position,
+		_outputs_snapshot
+	)
+	if not distribution.succeeded:
+		_cancel_round("采集产物提交失败。")
 		return
 
 	var completed_ctx := _ctx
 	var completed_target := _locked_target
 	var completed_cmd := _ctx.cmd
-	var added_items: Dictionary[int, int] = {}
-	var item_totals: Dictionary[int, int] = {}
-
-	for output: ItemStack in _outputs_snapshot:
-		added_items[output.item_id] = output.amount
-		item_totals[output.item_id] = _player.item_container.get_amount(output.item_id)
-
-	var result := SystemResult.success("采集完成。", {
+	var changes := distribution.changes.duplicate(true)
+	changes.merge({
 		"facility_id": completed_ctx.facility_id,
 		"instance_id": String(completed_ctx.instance_id),
-		"items_added": added_items,
-		"item_totals": item_totals,
 		"time_cost": _duration,
 		"stamina_cost": 0,
-	})
+	}, true)
+	var result := SystemResult.success("采集完成。", changes)
 
 	_clear_round()
 	collection_completed.emit(completed_ctx, result)
@@ -301,3 +319,15 @@ func _try_continue_collection(target: Area2D, cmd: int) -> void:
 func _stop_continuous_attempt(reason: String) -> void:
 	_player.suppress_interact_until_release()
 	FeedbackService.set_message(reason)
+
+
+# 汇总计划 changes 中 ItemStack 数组的数量。
+# raw_items：RegionDropCtrl 返回的 accepted 或 overflow Variant。
+func _get_planned_amount(raw_items: Variant) -> int:
+	if not raw_items is Array:
+		return 0
+	var total := 0
+	for raw_item: Variant in raw_items as Array:
+		if raw_item is ItemStack:
+			total += (raw_item as ItemStack).amount
+	return total

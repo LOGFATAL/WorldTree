@@ -3,6 +3,9 @@ extends Node
 # 计时采集真实输入链集成测试。
 # 它通过 GameInputCtrl 验证轻按松开、B 中断和连续失败后的松开门槛。
 
+# 测试使用的正式区域掉落合同。
+const ROOT_SURFACE_SCENE: PackedScene = preload("res://scenes/world/root_surface/root_surface_formal.tscn")
+
 # 当前测试使用的玩家。
 @onready var _player: PlayerCtrl = $Player
 
@@ -36,11 +39,22 @@ var _output_amount := 0
 # 当前污水池单轮采集配置的耗时。
 var _duration := 0.0
 
+# 当前测试动态创建的正式区域。
+var _region: RegionCtrl = null
+
+# 当前区域负责采集 overflow 的掉落控制器。
+var _drop_ctrl: RegionDropCtrl = null
+
 
 # 场景就绪后执行全部真实输入链验收。
 # 形参：无。
 func _ready() -> void:
 	_reset_global_state()
+	_region = ROOT_SURFACE_SCENE.instantiate() as RegionCtrl
+	add_child(_region)
+	_drop_ctrl = _region.region_drop_ctrl
+	_drop_ctrl.bind_player(_player)
+	_collect_ctrl.bind_region_drop_ctrl(_drop_ctrl)
 	_container.setup_default_slots(1)
 	_interactor._on_area_entered(_interactable)
 	if not _load_collection_snapshot():
@@ -106,7 +120,7 @@ func _test_b_cancels_and_opens_player_panel() -> bool:
 	)
 
 
-# 验证连续链完成提交失败后，E 必须真正松开才能重新开始。
+# 验证本轮 overflow 落地后，下一轮容量预检失败会屏蔽 E 到真正松开。
 # 形参：无。
 func _test_capacity_failure_requires_release() -> bool:
 	if not _expect(_container.try_remove_item(_output_item_id, _output_amount), "容量失败测试应该先清空上一轮产物。"):
@@ -120,14 +134,22 @@ func _test_capacity_failure_requires_release() -> bool:
 		return false
 
 	_collect_ctrl._physics_process(_duration)
+	await get_tree().process_frame
 	if not _expect(
 		not _collect_ctrl.is_collecting() and _container.get_amount(_output_item_id) == 0,
-		"完成提交失败后应该停止连续链且没有部分产出。"
+		"本轮全部产物落地且下一轮容量预检失败后应该停止连续链。"
 	):
 		return false
-	if not _expect(not _input_ctrl.is_world_interact_held(), "提交失败后 held-interact 应该被屏蔽到松开。"):
+	var overflow_drop := _drop_ctrl.get_drop(&"root_surface:1")
+	if not _expect(is_instance_valid(overflow_drop) and overflow_drop.amount == _output_amount, "背包满时本轮产物必须完整落地。"):
+		return false
+	if not _expect(not _input_ctrl.is_world_interact_held(), "下一轮容量预检失败后 held-interact 应该被屏蔽到松开。"):
 		return false
 	if not _expect(_container.try_remove_item(1003, 1), "容量失败测试应该能够释放背包格子。"):
+		return false
+	if is_instance_valid(overflow_drop):
+		_drop_ctrl.try_pickup(overflow_drop.drop_id, _container)
+	if not _expect(_container.try_remove_item(_output_item_id, _output_amount), "重启测试应该清理上一轮落地产物。"):
 		return false
 
 	await get_tree().process_frame

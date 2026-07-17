@@ -1,6 +1,7 @@
 extends Node
 class_name ItemContainerComp
 
+# 通用物品容器组件：独占槽位状态，并提供计划、原子增减、转移、重装和存档能力。
 
 # 指定格子的内容发生变化时发出。
 # slot_id：发生变化的格子下标。
@@ -220,6 +221,22 @@ func try_remove_item(item_id: int, amount: int) -> bool:
 	return try_remove_items(items)
 
 
+# 原子地从指定槽位移除精确数量，不会改动其他同类物品槽位。
+# slot_id：准备移除物品的稳定槽位 ID。
+# item_id：准备移除的物品配置 ID。
+# amount：必须从该槽位移除的精确数量。
+func try_remove_from_slot(slot_id: int, item_id: int, amount: int) -> bool:
+	if slot_id < 0 or slot_id >= _slots.size() or item_id <= 0 or amount <= 0:
+		return false
+
+	var next_slots := _copy_slots()
+	if next_slots[slot_id].remove_item(item_id, amount) != amount:
+		return false
+
+	_commit_slots(next_slots, [ItemStack.new(item_id, amount)])
+	return true
+
+
 # 在末尾增加普通槽位，不支持缩减。
 # additional_count：需要增加的槽位数量。
 func expand_slots(additional_count: int) -> bool:
@@ -249,20 +266,66 @@ func get_all_item_amounts() -> Dictionary[int, int]:
 # 导出当前所有非空槽位的存档数据。
 # 形参：无。
 func get_slot_save_data() -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
+	return _get_slot_save_data_from(_slots)
 
-	for slot_id in _slots.size():
-		var stack := _slots[slot_id].get_item()
-		if stack == null:
-			continue
 
-		result.append({
-			"slot_id": slot_id,
-			"item_id": stack.item_id,
-			"amount": stack.amount,
-		})
+# 无副作用地规划一批物品可以接收的部分和必须溢出的部分。
+# items：准备按 item_id 升序尽量放入容器的物品堆。
+func build_partial_add_plan(items: Array[ItemStack]) -> SystemResult:
+	var normalized := _normalize_item_stacks(items)
+	if normalized.is_empty():
+		return SystemResult.failure("待加入物品为空或无效。")
 
-	return result
+	var expected_slots := _copy_slots()
+	var next_slots := _copy_slots()
+	var accepted: Array[ItemStack] = []
+	var overflow: Array[ItemStack] = []
+
+	for item: ItemStack in normalized:
+		var accepted_amount := _add_item_partially_to_slots(next_slots, item.item_id, item.amount)
+		if accepted_amount > 0:
+			accepted.append(ItemStack.new(item.item_id, accepted_amount))
+		if accepted_amount < item.amount:
+			overflow.append(ItemStack.new(item.item_id, item.amount - accepted_amount))
+
+	return _build_slot_plan_result(expected_slots, next_slots, normalized, accepted, overflow, {})
+
+
+# 按当前槽位配置确定性重装旧存档内容，并输出无法容纳的合法物品。
+# slot_data：按旧 slot_id 升序保存的非空槽位数据。
+func build_restore_repack_plan(slot_data: Array) -> SystemResult:
+	return _build_restore_repack_plan_from(_slots, slot_data)
+
+
+# 按指定设施槽位配置确定性重装旧存档内容，并输出无法容纳的合法物品。
+# slot_infos：保存等级在当前配置中对应的完整槽位规则。
+# slot_data：按旧 slot_id 升序保存的非空槽位数据。
+func build_configured_restore_repack_plan(
+	slot_infos: Array[GlobalConfig.StorageSlotInfo],
+	slot_data: Array
+) -> SystemResult:
+	var configured_slots := _build_empty_configured_slots(slot_infos)
+	if configured_slots.is_empty():
+		return SystemResult.failure("目标设施槽位配置无效。")
+	return _build_restore_repack_plan_from(configured_slots, slot_data)
+
+
+# 提交由当前容器生成且尚未过期的槽位计划。
+# plan：build_partial_add_plan 或 build_restore_repack_plan 返回的 changes。
+# emit_signals：true 发送普通容器变化信号；隐藏读档恢复时传 false。
+func commit_slot_plan(plan: Dictionary, emit_signals: bool = true) -> bool:
+	var expected_slots := _get_plan_slots(plan, "expected_slots")
+	var next_slots := _get_plan_slots(plan, "next_slots")
+	if expected_slots.is_empty() or next_slots.is_empty() or not _slot_states_equal(_slots, expected_slots):
+		return false
+
+	if not emit_signals:
+		_slots = _copy_slot_array(next_slots)
+		initial_slot_count = _slots.size()
+		return true
+
+	_commit_repacked_slots(next_slots)
+	return true
 
 
 # 预检当前槽位配置能否完整恢复指定存档数据。
@@ -754,6 +817,233 @@ func _build_restored_slots_from(base_slots: Array[ItemSlot], slot_data: Array) -
 		restored_slot_ids[slot_id] = true
 
 	return next_slots
+
+
+# 在指定槽位规则上规划确定性存档重装，不修改当前容器。
+# base_slots：当前配置下提供容量与过滤规则的空槽位结构。
+# slot_data：旧存档中的非空槽位数据。
+func _build_restore_repack_plan_from(base_slots: Array[ItemSlot], slot_data: Array) -> SystemResult:
+	if base_slots.is_empty():
+		return SystemResult.failure("容器缺少可用槽位配置。")
+
+	var next_slots := _copy_empty_slot_array(base_slots)
+	var pending_by_id: Dictionary[int, int] = {}
+	var removed_invalid: Dictionary[int, int] = {}
+	var previous_slot_id := -1
+
+	for raw_slot: Variant in slot_data:
+		if not raw_slot is Dictionary:
+			return SystemResult.failure("槽位存档条目必须是 Dictionary。")
+		var data := raw_slot as Dictionary
+		if data.size() != 3 or not data.has_all(["slot_id", "item_id", "amount"]):
+			return SystemResult.failure("槽位存档条目字段无效。")
+		if not _is_saved_nonnegative_integer(data["slot_id"]):
+			return SystemResult.failure("槽位存档 slot_id 无效。")
+		if not _is_saved_positive_integer(data["item_id"]) or not _is_saved_positive_integer(data["amount"]):
+			return SystemResult.failure("槽位存档物品或数量无效。")
+
+		var slot_id := int(data["slot_id"])
+		var item_id := int(data["item_id"])
+		var amount := int(data["amount"])
+		if slot_id <= previous_slot_id:
+			return SystemResult.failure("槽位存档必须按 slot_id 严格升序且不重复。")
+		previous_slot_id = slot_id
+
+		if ConfigDb.item.get_item(item_id) == null:
+			removed_invalid[item_id] = removed_invalid.get(item_id, 0) + amount
+			continue
+
+		var placed_amount := 0
+		if slot_id < next_slots.size():
+			placed_amount = next_slots[slot_id].add_item(item_id, amount)
+		if placed_amount < amount:
+			pending_by_id[item_id] = pending_by_id.get(item_id, 0) + amount - placed_amount
+
+	var accepted: Array[ItemStack] = []
+	var overflow: Array[ItemStack] = []
+	var item_ids: Array[int] = []
+	for item_id: int in pending_by_id:
+		item_ids.append(item_id)
+	item_ids.sort()
+
+	for item_id: int in item_ids:
+		var pending_amount: int = pending_by_id[item_id]
+		var accepted_amount := _add_item_partially_to_slots(next_slots, item_id, pending_amount)
+		if accepted_amount > 0:
+			accepted.append(ItemStack.new(item_id, accepted_amount))
+		if accepted_amount < pending_amount:
+			overflow.append(ItemStack.new(item_id, pending_amount - accepted_amount))
+
+	var all_items := _get_items_from_slots(next_slots)
+	for item: ItemStack in overflow:
+		all_items.append(item.copy())
+	return _build_slot_plan_result(_copy_slots(), next_slots, all_items, accepted, overflow, removed_invalid)
+
+
+# 构造统一槽位计划结果，并附带可写回存档的最终槽位数据。
+# 其余形参分别表示预期状态、最终状态、相关物品、接收部分、溢出部分和失效删除汇总。
+func _build_slot_plan_result(
+	expected_slots: Array[ItemSlot],
+	next_slots: Array[ItemSlot],
+	affected_items: Array[ItemStack],
+	accepted: Array[ItemStack],
+	overflow: Array[ItemStack],
+	removed_invalid: Dictionary[int, int]
+) -> SystemResult:
+	return SystemResult.success("容器槽位计划已经建立。", {
+		"expected_slots": _copy_slot_array(expected_slots),
+		"next_slots": _copy_slot_array(next_slots),
+		"affected_items": _copy_item_stacks(affected_items),
+		"accepted": _copy_item_stacks(accepted),
+		"overflow": _copy_item_stacks(overflow),
+		"removed_invalid": removed_invalid.duplicate(),
+		"slot_data": _get_slot_save_data_from(next_slots),
+	})
+
+
+# 从计划字典安全取得 ItemSlot 深拷贝数组。
+# plan：当前容器生成的计划 changes。
+# key：expected_slots 或 next_slots。
+func _get_plan_slots(plan: Dictionary, key: String) -> Array[ItemSlot]:
+	var result: Array[ItemSlot] = []
+	if not plan.has(key) or not plan[key] is Array:
+		return result
+	for raw_slot: Variant in plan[key] as Array:
+		if not raw_slot is ItemSlot:
+			return []
+		result.append((raw_slot as ItemSlot).copy())
+	return result
+
+
+# 按 item_id 汇总并排序一组合法物品堆；任一条无效时返回空数组。
+# items：准备标准化的物品堆。
+func _normalize_item_stacks(items: Array[ItemStack]) -> Array[ItemStack]:
+	var totals: Dictionary[int, int] = {}
+	for item: ItemStack in items:
+		if item == null or not item.is_valid() or ConfigDb.item.get_item(item.item_id) == null:
+			return []
+		totals[item.item_id] = totals.get(item.item_id, 0) + item.amount
+
+	var item_ids: Array[int] = []
+	for item_id: int in totals:
+		item_ids.append(item_id)
+	item_ids.sort()
+
+	var result: Array[ItemStack] = []
+	for item_id: int in item_ids:
+		result.append(ItemStack.new(item_id, totals[item_id]))
+	return result
+
+
+# 返回指定槽位数组中全部非空物品堆的副本。
+# slots：准备读取的槽位数组。
+func _get_items_from_slots(slots: Array[ItemSlot]) -> Array[ItemStack]:
+	var result: Array[ItemStack] = []
+	for slot: ItemSlot in slots:
+		var stack := slot.get_item()
+		if stack != null:
+			result.append(stack)
+	return result
+
+
+# 把一组槽位转换为严格升序的非空存档条目。
+# slots：准备序列化的槽位数组。
+func _get_slot_save_data_from(slots: Array[ItemSlot]) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for slot_id in slots.size():
+		var stack := slots[slot_id].get_item()
+		if stack != null:
+			result.append({"slot_id": slot_id, "item_id": stack.item_id, "amount": stack.amount})
+	return result
+
+
+# 创建槽位数组的深层副本。
+# slots：准备复制的槽位数组。
+func _copy_slot_array(slots: Array[ItemSlot]) -> Array[ItemSlot]:
+	var result: Array[ItemSlot] = []
+	for slot: ItemSlot in slots:
+		result.append(slot.copy())
+	return result
+
+
+# 复制槽位规则并清空全部物品内容。
+# slots：提供当前容量与过滤规则的槽位数组。
+func _copy_empty_slot_array(slots: Array[ItemSlot]) -> Array[ItemSlot]:
+	var result := _copy_slot_array(slots)
+	for slot: ItemSlot in result:
+		slot.try_set_item(null)
+	return result
+
+
+# 创建物品堆数组的深层副本。
+# items：准备复制的物品堆数组。
+func _copy_item_stacks(items: Array[ItemStack]) -> Array[ItemStack]:
+	var result: Array[ItemStack] = []
+	for item: ItemStack in items:
+		result.append(item.copy())
+	return result
+
+
+# 判断两组槽位规则和内容是否完全一致，用于拒绝提交过期计划。
+# left：当前真实槽位；right：计划建立时保存的预期槽位。
+func _slot_states_equal(left: Array[ItemSlot], right: Array[ItemSlot]) -> bool:
+	if left.size() != right.size():
+		return false
+	for slot_id in left.size():
+		var left_slot := left[slot_id]
+		var right_slot := right[slot_id]
+		if left_slot.slot_id != right_slot.slot_id:
+			return false
+		if left_slot._max_stack_override != right_slot._max_stack_override:
+			return false
+		if left_slot._allowed_item_ids != right_slot._allowed_item_ids:
+			return false
+		if left_slot._allowed_item_types != right_slot._allowed_item_types:
+			return false
+		if not _stacks_equal(left_slot.get_item(), right_slot.get_item()):
+			return false
+	return true
+
+
+# 提交可能改变槽位数量的计划，并按最终差异发送容器信号。
+# next_slots：准备提交的当前配置槽位状态。
+func _commit_repacked_slots(next_slots: Array[ItemSlot]) -> void:
+	var previous_slots := _slots
+	var previous_count := previous_slots.size()
+	var affected_items := _get_items_from_slots(previous_slots)
+	for item: ItemStack in _get_items_from_slots(next_slots):
+		affected_items.append(item)
+	var previous_amounts := _capture_item_amounts(affected_items)
+
+	_slots = _copy_slot_array(next_slots)
+	initial_slot_count = _slots.size()
+	var maximum_count := maxi(previous_count, _slots.size())
+	for slot_id in maximum_count:
+		var previous_stack := previous_slots[slot_id].get_item() if slot_id < previous_count else null
+		var current_stack := _slots[slot_id].get_item() if slot_id < _slots.size() else null
+		if not _stacks_equal(previous_stack, current_stack):
+			slot_changed.emit(slot_id, previous_stack, current_stack)
+	if previous_count != _slots.size():
+		slot_count_changed.emit(previous_count, _slots.size())
+	for item_id: int in previous_amounts:
+		var current_amount := get_amount(item_id)
+		if previous_amounts[item_id] != current_amount:
+			item_amount_changed.emit(item_id, previous_amounts[item_id], current_amount)
+
+
+# 判断存档值是否为大于等于零的有限整数。
+# value：准备检查的 JSON 数字。
+func _is_saved_nonnegative_integer(value: Variant) -> bool:
+	if not value is int and not value is float:
+		return false
+	var number := float(value)
+	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number >= 0.0
+
+
+# 判断存档值是否为大于零的有限整数。
+# value：准备检查的 JSON 数字。
+func _is_saved_positive_integer(value: Variant) -> bool:
+	return _is_saved_nonnegative_integer(value) and float(value) > 0.0
 
 
 # 创建全部槽位的深层副本，用于事务模拟。

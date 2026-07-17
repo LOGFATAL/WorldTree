@@ -21,6 +21,9 @@ class_name RegionCtrl
 # 当前区域显式聚合持久化设施的存档控制器。
 @export var region_save_ctrl: RegionSaveCtrl = null
 
+# 当前区域独占动态地面物品的掉落控制器。
+@export var region_drop_ctrl: RegionDropCtrl = null
+
 # 按 snake_case Spawn ID 索引的出生点。
 var _spawns: Dictionary[StringName, Marker2D] = {}
 
@@ -55,6 +58,8 @@ func _ready() -> void:
 	assert(region_unlock_ctrl.get_parent() == self, "RegionCtrl：RegionUnlockCtrl 必须是区域根节点的直接子节点。")
 	assert(is_instance_valid(region_save_ctrl), "RegionCtrl：缺少 RegionSaveCtrl。")
 	assert(region_save_ctrl.get_parent() == self, "RegionCtrl：RegionSaveCtrl 必须是区域根节点的直接子节点。")
+	assert(is_instance_valid(region_drop_ctrl), "RegionCtrl：缺少 RegionDropCtrl。")
+	assert(region_drop_ctrl.get_parent() == self, "RegionCtrl：RegionDropCtrl 必须是区域根节点的直接子节点。")
 
 	_build_spawn_index()
 	_capture_activation_states(self)
@@ -94,6 +99,7 @@ func contains_local_position(local_position: Vector2) -> bool:
 # active：true 恢复原始状态；false 完全停用区域物理和显示。
 func set_region_active(active: bool) -> void:
 	if _is_region_active == active:
+		region_drop_ctrl.set_region_active(active)
 		return
 
 	_is_region_active = active
@@ -120,6 +126,8 @@ func set_region_active(active: bool) -> void:
 		var tile_map_layer := instance_from_id(instance_id) as TileMapLayer
 		if is_instance_valid(tile_map_layer):
 			tile_map_layer.collision_enabled = _tile_map_collision_states[instance_id] if active else false
+
+	region_drop_ctrl.set_region_active(active)
 
 
 # 返回当前区域是否参与画面、物理和交互。

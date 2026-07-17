@@ -14,12 +14,14 @@
 [ext_resource type="PackedScene" uid="uid://d8l6yqj2pk1a" path="res://scenes/interactables/travel_passage.tscn" id="8_travel_passage"]
 [ext_resource type="Script" uid="uid://ij2l6qvsmis6" path="res://scripts/components/world_unlock_reveal_comp.gd" id="9_pacub"]
 [ext_resource type="Script" path="res://scripts/systems/save/region_save_ctrl.gd" id="10_save"]
+[ext_resource type="Script" path="res://scripts/world/drops/region_drop_ctrl.gd" id="11_drop_ctrl"]
+[ext_resource type="PackedScene" path="res://scenes/world/drops/world_item_drop.tscn" id="12_drop_scene"]
 [ext_resource type="PackedScene" path="res://scenes/world/root_surface/root_surface_formal_map_layers.tscn" id="13_surface_layers"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
 size = Vector2(160, 32)
 
-[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl")]
+[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl")]
 script = ExtResource("1_00dd8")
 region_id = &"root_surface"
 map_layers = NodePath("MapLayers")
@@ -27,6 +29,14 @@ actors = NodePath("Actors")
 spawn_points = NodePath("SpawnPoints")
 region_unlock_ctrl = NodePath("RegionUnlockCtrl")
 region_save_ctrl = NodePath("RegionSaveCtrl")
+region_drop_ctrl = NodePath("RegionDropCtrl")
+
+[node name="RegionDropCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "drops_root", "drop_fallback")]
+script = ExtResource("11_drop_ctrl")
+region_ctrl = NodePath("..")
+drops_root = NodePath("../DropsRoot")
+drop_fallback = NodePath("../DropFallback")
+world_item_drop_scene = ExtResource("12_drop_scene")
 
 [node name="RegionUnlockCtrl" type="Node" parent="." unique_id=1166085661 node_paths=PackedStringArray("effects")]
 script = ExtResource("2_27ytl")
@@ -127,6 +137,9 @@ activation_mode = 1
 [node name="Actors" type="Node2D" parent="." unique_id=810571112]
 y_sort_enabled = true
 
+[node name="DropsRoot" type="Node2D" parent="."]
+y_sort_enabled = true
+
 [node name="Debug" type="Node2D" parent="." unique_id=413432601]
 
 [node name="SpawnPoints" type="Node2D" parent="." unique_id=1458177897]
@@ -141,6 +154,9 @@ rotation = 1.5707964
 [node name="FromBackMountain" type="Marker2D" parent="SpawnPoints" unique_id=921255069]
 position = Vector2(512, 128)
 rotation = 1.5707964
+
+[node name="DropFallback" type="Marker2D" parent="."]
+position = Vector2(448, 544)
 
 [editable path="Interactables/WorldTreeMiddleEntrance"]
 [editable path="Interactables/NorthBackMountainPassage"]

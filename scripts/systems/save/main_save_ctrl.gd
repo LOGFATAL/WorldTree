@@ -94,11 +94,83 @@ func build_gameplay_snapshot() -> SystemResult:
 func can_restore_snapshot(snapshot: Dictionary) -> SystemResult:
 	if _restoring:
 		return SystemResult.failure("正在恢复存档。")
+	var plan_result := _build_restore_transaction_plan(snapshot)
+	if not plan_result.succeeded:
+		return plan_result
+	return SystemResult.success("完整玩法快照和配置重装计划有效。")
+
+
+# 建立并提交完整隐藏恢复计划，成功后仅发一次 load_completed。
+# snapshot：SaveService 已迁移并完成文件层验证的完整存档信封。
+func restore_snapshot(snapshot: Dictionary) -> SystemResult:
+	if _restoring:
+		return SystemResult.failure("正在恢复存档。")
+	var plan_result := _build_restore_transaction_plan(snapshot)
+	if not plan_result.succeeded:
+		return plan_result
+
+	_restoring = true
+	var restore_result := _commit_restore(plan_result.changes)
+	_restoring = false
+	if not restore_result.succeeded:
+		return restore_result
+	load_completed.emit()
+	return SystemResult.success("存档已经完整恢复。")
+
+
+# 为玩家、世界树、设施容器和全部区域地面建立无副作用组合恢复计划。
+# snapshot：SaveService 已迁移到当前 schema 的完整存档。
+func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	for section_name: String in ["clock", "session", "player", "world_tree", "world_unlock", "regions"]:
 		if not snapshot.get(section_name) is Dictionary:
 			return SystemResult.failure("存档缺少领域分区：%s。" % section_name)
 	if not NightService.validate_world_tree_registration() or not NightService.validate_world_unlock_registration():
 		return SystemResult.failure("隐藏 Main 的世界树或世界解锁注册无效。")
+
+	var adjusted_snapshot := snapshot.duplicate(true)
+	var overflow_by_region := {}
+	var removed_audit: Array[Dictionary] = []
+	var repack_result := _build_all_container_repack_plans(adjusted_snapshot, overflow_by_region, removed_audit)
+	if not repack_result.succeeded:
+		return repack_result
+
+	var drop_plans := {}
+	var regions := adjusted_snapshot["regions"] as Dictionary
+	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
+		var region := region_host_ctrl.get_registered_region(region_id)
+		if not is_instance_valid(region) or not is_instance_valid(region.region_drop_ctrl):
+			return SystemResult.failure("已准备区域缺少 RegionDropCtrl：%s。" % region_id)
+		if not regions.has(String(region_id)) or not regions[String(region_id)] is Dictionary:
+			return SystemResult.failure("存档缺少已准备区域：%s。" % region_id)
+
+		var region_data := regions[String(region_id)] as Dictionary
+		var overflow_items := _amounts_to_stacks(overflow_by_region.get(String(region_id), {}))
+		var drop_result := region.region_drop_ctrl.build_restore_plan(
+			region_data.get("drops", []) as Array,
+			int(region_data.get("next_drop_index", 0)),
+			overflow_items
+		)
+		if not drop_result.succeeded:
+			return SystemResult.failure("区域 %s 掉落恢复计划失败：%s" % [region_id, drop_result.message])
+		drop_plans[String(region_id)] = drop_result.changes
+		var planned_save_data := drop_result.changes["save_data"] as Dictionary
+		region_data["drops"] = planned_save_data["drops"]
+		region_data["next_drop_index"] = planned_save_data["next_drop_index"]
+
+	var domain_validation := _validate_adjusted_snapshot(adjusted_snapshot)
+	if not domain_validation.succeeded:
+		return domain_validation
+	return SystemResult.success("完整隐藏恢复计划已经建立。", {
+		"snapshot": adjusted_snapshot,
+		"drop_plans": drop_plans,
+		"removed_audit": removed_audit,
+		"overflow_total": _sum_nested_amounts(overflow_by_region),
+	})
+
+
+# 验证已经完成容器重装和地面规划的领域快照。
+# snapshot：所有容器 slot_data 已调整为当前配置合法状态的快照。
+func _validate_adjusted_snapshot(snapshot: Dictionary) -> SystemResult:
 
 	var player_data := snapshot["player"] as Dictionary
 	var player_validation := player.can_load_save_data(player_data)
@@ -130,20 +202,187 @@ func can_restore_snapshot(snapshot: Dictionary) -> SystemResult:
 	return SystemResult.success("完整玩法快照有效。")
 
 
-# 按冻结顺序静默提交全部领域状态，成功后仅发一次 load_completed。
-# snapshot：已经准备全部 visited regions 的完整存档信封。
-func restore_snapshot(snapshot: Dictionary) -> SystemResult:
-	var validation := can_restore_snapshot(snapshot)
-	if not validation.succeeded:
-		return validation
+# 为全部正式库存建立当前配置下的确定性重装计划并写入快照副本。
+# snapshot：准备调整的内存深拷贝。
+# overflow_by_region：按 region_id 和 item_id 汇总的合法溢出数量。
+# removed_audit：当前配置已不存在物品的删除审计列表。
+func _build_all_container_repack_plans(
+	snapshot: Dictionary,
+	overflow_by_region: Dictionary,
+	removed_audit: Array[Dictionary]
+) -> SystemResult:
+	var session := snapshot["session"] as Dictionary
+	if not session.get("active_region_id") is String:
+		return SystemResult.failure("存档活动区域 ID 无效。")
+	var active_region_id := String(session["active_region_id"])
+	if not snapshot["regions"].has(active_region_id):
+		return SystemResult.failure("玩家背包无法确定所属活动区域。")
 
-	_restoring = true
-	var restore_result := _commit_restore(snapshot)
-	_restoring = false
-	if not restore_result.succeeded:
-		return restore_result
-	load_completed.emit()
-	return SystemResult.success("存档已经完整恢复。")
+	var player_data := snapshot["player"] as Dictionary
+	if not player_data.get("inventory_slots") is Array:
+		return SystemResult.failure("玩家背包槽位存档无效。")
+	var player_plan := player.item_container.build_restore_repack_plan(player_data["inventory_slots"])
+	if not player_plan.succeeded:
+		return SystemResult.failure("玩家背包配置重装失败：%s" % player_plan.message)
+	player_data["inventory_slots"] = player_plan.changes["slot_data"]
+	_record_repack_effects(player_plan.changes, "player", active_region_id, overflow_by_region, removed_audit)
+
+	var world_tree_data := snapshot["world_tree"] as Dictionary
+	if not world_tree_data.get("water_slots") is Array:
+		return SystemResult.failure("世界树水槽存档无效。")
+	var world_tree_level := int(world_tree_data.get("level", 0))
+	var water_slots := ConfigDb.facility.get_storage_slots(
+		world_tree_ctrl.facility_comp.facility_id,
+		world_tree_level,
+		world_tree_ctrl.water_storage_binder.storage_key
+	)
+	var world_tree_plan := world_tree_ctrl.water_container.build_configured_restore_repack_plan(
+		water_slots,
+		world_tree_data["water_slots"]
+	)
+	if not world_tree_plan.succeeded:
+		return SystemResult.failure("世界树水槽配置重装失败：%s" % world_tree_plan.message)
+	world_tree_data["water_slots"] = world_tree_plan.changes["slot_data"]
+	_record_repack_effects(world_tree_plan.changes, "world_tree", "root_surface", overflow_by_region, removed_audit)
+
+	var regions := snapshot["regions"] as Dictionary
+	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
+		var region := region_host_ctrl.get_registered_region(region_id)
+		var region_data := regions[String(region_id)] as Dictionary
+		if region_data == null or not region_data.get("facilities") is Dictionary:
+			return SystemResult.failure("区域设施存档无效：%s。" % region_id)
+		var facility_result := _build_region_facility_repack_plans(
+			region,
+			region_data["facilities"] as Dictionary,
+			overflow_by_region,
+			removed_audit
+		)
+		if not facility_result.succeeded:
+			return facility_result
+	return SystemResult.success("全部正式库存配置重装计划已经建立。")
+
+
+# 为一个区域内存档存在的全部普通设施容器建立重装计划。
+# region：当前已准备区域；saved_facilities：instance_id 到设施快照。
+# overflow_by_region 与 removed_audit：跨容器汇总输出。
+func _build_region_facility_repack_plans(
+	region: RegionCtrl,
+	saved_facilities: Dictionary,
+	overflow_by_region: Dictionary,
+	removed_audit: Array[Dictionary]
+) -> SystemResult:
+	for raw_instance_id: Variant in saved_facilities:
+		var instance_id := StringName(String(raw_instance_id))
+		var facility := _find_facility_save_comp(region.region_save_ctrl, instance_id)
+		if not is_instance_valid(facility):
+			return SystemResult.failure("存档设施在当前区域不存在：%s。" % instance_id)
+		if not saved_facilities[raw_instance_id] is Dictionary:
+			return SystemResult.failure("设施快照必须是 Dictionary。")
+
+		var facility_data := saved_facilities[raw_instance_id] as Dictionary
+		var containers := facility_data.get("containers") as Dictionary
+		if containers == null:
+			return SystemResult.failure("设施 containers 存档无效。")
+		var saved_level := int(facility_data.get("level", -1))
+		for binder: FacilityStorageBinder in _get_sorted_binders(facility.storage_binders):
+			var storage_key := String(binder.storage_key)
+			if not containers.get(storage_key) is Array:
+				return SystemResult.failure("设施缺少存储组存档：%s。" % storage_key)
+
+			var container_plan: SystemResult
+			if saved_level > 0:
+				var slot_infos := ConfigDb.facility.get_storage_slots(
+					facility.facility_comp.facility_id,
+					saved_level,
+					binder.storage_key
+				)
+				container_plan = binder.container.build_configured_restore_repack_plan(
+					slot_infos,
+					containers[storage_key]
+				)
+			else:
+				container_plan = binder.container.build_restore_repack_plan(containers[storage_key])
+			if not container_plan.succeeded:
+				return SystemResult.failure("设施 %s/%s 配置重装失败：%s" % [instance_id, storage_key, container_plan.message])
+
+			containers[storage_key] = container_plan.changes["slot_data"]
+			var owner := "%s/%s/%s" % [region.region_id, instance_id, storage_key]
+			_record_repack_effects(
+				container_plan.changes,
+				owner,
+				String(region.region_id),
+				overflow_by_region,
+				removed_audit
+			)
+	return SystemResult.success("区域设施配置重装计划已经建立。")
+
+
+# 把一个容器计划的 overflow 和失效物品删除写入跨区域汇总。
+# plan：ItemContainerComp 计划 changes；owner：审计所有者；region_id：溢出所属区域。
+# overflow_by_region 与 removed_audit：待更新的汇总集合。
+func _record_repack_effects(
+	plan: Dictionary,
+	owner: String,
+	region_id: String,
+	overflow_by_region: Dictionary,
+	removed_audit: Array[Dictionary]
+) -> void:
+	var region_amounts: Dictionary = overflow_by_region.get(region_id, {})
+	for raw_item: Variant in plan.get("overflow", []):
+		if raw_item is ItemStack:
+			var item := raw_item as ItemStack
+			region_amounts[item.item_id] = int(region_amounts.get(item.item_id, 0)) + item.amount
+	overflow_by_region[region_id] = region_amounts
+
+	var removed: Dictionary = plan.get("removed_invalid", {})
+	for item_id: int in removed:
+		removed_audit.append({"owner": owner, "item_id": item_id, "amount": int(removed[item_id])})
+
+
+# 按稳定 instance_id 查询区域当前普通设施存档组件。
+# region_save_ctrl：当前区域聚合器；instance_id：准备查找的设施实例 ID。
+func _find_facility_save_comp(region_save_ctrl: RegionSaveCtrl, instance_id: StringName) -> FacilitySaveComp:
+	for facility: FacilitySaveComp in region_save_ctrl.facilities:
+		if is_instance_valid(facility) and facility.get_facility_instance_id() == instance_id:
+			return facility
+	return null
+
+
+# 按 storage_key 文本升序返回 Binder 副本。
+# binders：当前设施显式登记的存储装配器。
+func _get_sorted_binders(binders: Array[FacilityStorageBinder]) -> Array[FacilityStorageBinder]:
+	var result := binders.duplicate()
+	result.sort_custom(func(left: FacilityStorageBinder, right: FacilityStorageBinder) -> bool:
+		return String(left.storage_key) < String(right.storage_key)
+	)
+	return result
+
+
+# 把 item_id 到数量字典转换成稳定排序的 ItemStack 数组。
+# raw_amounts：某一区域汇总后的 overflow 字典 Variant。
+func _amounts_to_stacks(raw_amounts: Variant) -> Array[ItemStack]:
+	var result: Array[ItemStack] = []
+	if not raw_amounts is Dictionary:
+		return result
+	var item_ids: Array[int] = []
+	for raw_item_id: Variant in raw_amounts as Dictionary:
+		item_ids.append(int(raw_item_id))
+	item_ids.sort()
+	for item_id: int in item_ids:
+		result.append(ItemStack.new(item_id, int((raw_amounts as Dictionary)[item_id])))
+	return result
+
+
+# 汇总全部区域 overflow 数量，用于一次性读档反馈。
+# nested_amounts：region_id 到 item_id 数量字典。
+func _sum_nested_amounts(nested_amounts: Dictionary) -> int:
+	var total := 0
+	for raw_region_amounts: Variant in nested_amounts.values():
+		if not raw_region_amounts is Dictionary:
+			continue
+		for amount: Variant in (raw_region_amounts as Dictionary).values():
+			total += int(amount)
+	return total
 
 
 # 判断当前运行状态是否允许同步构建睡眠快照。
@@ -159,12 +398,27 @@ func _can_build_snapshot() -> SystemResult:
 		return SystemResult.failure("采集中不能保存。")
 	if item_ui_session.is_active() or not item_ui_session.is_cursor_empty() or UiStateService.is_modal_open():
 		return SystemResult.failure("物品界面活动时不能保存。")
+	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
+		if not is_instance_valid(region) or not is_instance_valid(region.region_drop_ctrl):
+			return SystemResult.failure("已访问区域缺少掉落存档所有者。")
+		if region.region_drop_ctrl.is_transaction_locked():
+			return SystemResult.failure("区域物品事务中不能保存。")
 	return SystemResult.success("当前状态允许保存。")
 
 
-# 执行预检后的静默领域提交；候选 Main 失败时由 AppRoot 整体释放。
-# snapshot：已经通过 can_restore_snapshot() 的完整存档。
-func _commit_restore(snapshot: Dictionary) -> SystemResult:
+# 执行预检后的地面、容器和领域静默提交；失败候选 Main 由 AppRoot 整体释放。
+# plan：_build_restore_transaction_plan 返回的 changes。
+func _commit_restore(plan: Dictionary) -> SystemResult:
+	var snapshot := plan["snapshot"] as Dictionary
+	var drop_plans := plan["drop_plans"] as Dictionary
+	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
+		region.set_region_active(false)
+
+	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
+		var region := region_host_ctrl.get_registered_region(region_id)
+		if not region.region_drop_ctrl.commit_restore_plan(drop_plans[String(region_id)]):
+			return SystemResult.failure("区域 %s 地面掉落提交失败。" % region_id)
+
 	var regions := snapshot["regions"] as Dictionary
 	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
 		var region := region_host_ctrl.get_registered_region(region_id)
@@ -189,7 +443,24 @@ func _commit_restore(snapshot: Dictionary) -> SystemResult:
 	var session_result := region_host_ctrl.load_save_data(snapshot["session"])
 	if not session_result.succeeded:
 		return session_result
+
+	for entry: Dictionary in plan.get("removed_audit", []):
+		GameLog.warn(GameLog.INVENTORY, "存档容器中的物品配置已失效并按规则移除。", entry)
+	_set_content_adjustment_feedback((plan.get("removed_audit", []) as Array).size(), int(plan.get("overflow_total", 0)))
 	return SystemResult.success("全部领域状态已经静默提交。")
+
+
+# 按删除和 overflow 汇总生成至多一条读档内容调整反馈。
+# removed_entry_count：发生失效物品删除的容器审计条目数。
+# overflow_total：因当前储物配置变化转移到 DropFallback 的总数量。
+func _set_content_adjustment_feedback(removed_entry_count: int, overflow_total: int) -> void:
+	var messages: Array[String] = []
+	if removed_entry_count > 0:
+		messages.append("部分物品因内容更新已移除")
+	if overflow_total > 0:
+		messages.append("部分物品因储物配置变化已移至区域保底位置")
+	if not messages.is_empty():
+		FeedbackService.set_message("；".join(messages))
 
 
 # 夜晚领域事务完成后同步构建并写入当前活动槽位。

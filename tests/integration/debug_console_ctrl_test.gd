@@ -212,7 +212,7 @@ func _test_facility_session_overlay() -> bool:
 	if not _expect(_facility_panel.visible and UiStateService.active_context == active_context, "控制台不能改变设施面板上下文。"):
 		return false
 
-	if not _expect(_item_ui_session.try_return_cursor_item().succeeded, "设施覆盖测试应该归还鼠标物品。"):
+	if not _expect(_item_ui_session.try_cancel_cursor_item().succeeded, "设施覆盖测试应该归还鼠标物品。"):
 		return false
 	if not _expect(_facility_panel.try_close_panel().succeeded, "设施覆盖测试应该安全关闭面板。"):
 		return false

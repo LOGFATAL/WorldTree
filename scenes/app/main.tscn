@@ -76,7 +76,8 @@ item_ui_session = NodePath("../ItemUiSession")
 [node name="PlayerPanel" parent="UiRoot" unique_id=1006326823 node_paths=PackedStringArray("item_ui_session") instance=ExtResource("5_laar2")]
 item_ui_session = NodePath("../ItemUiSession")
 
-[node name="ItemUiSession" parent="UiRoot" unique_id=1972833727 instance=ExtResource("5_0h4a7")]
+[node name="ItemUiSession" parent="UiRoot" unique_id=1972833727 node_paths=PackedStringArray("region_host_ctrl") instance=ExtResource("5_0h4a7")]
+region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 
 [node name="InteractionUiCtrl" type="Node" parent="UiRoot" unique_id=1167860503 node_paths=PackedStringArray("player_interactor", "interaction_prompt", "repair_overlay")]
 script = ExtResource("5_b3uu4")

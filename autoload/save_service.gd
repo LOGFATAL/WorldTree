@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 1
+const CURRENT_SCHEMA_VERSION: int = 2
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -364,10 +364,22 @@ func _prepare_snapshot(raw_data: Variant) -> SystemResult:
 	return SystemResult.success("存档候选已经准备完成。", {"snapshot": migrated})
 
 
-# 执行一个相邻 schema 版本迁移；当前 v1 没有历史迁移步骤。
+# 执行一个相邻 schema 版本迁移；当前只支持 v1 到 v2。
 # snapshot：需要迁移的内存深拷贝。
 # source_version：本次迁移开始时的 schema 版本。
 func _migrate_one_version(snapshot: Dictionary, source_version: int) -> SystemResult:
+	if source_version == 1:
+		if not snapshot.get("regions") is Dictionary:
+			return _candidate_failure(FAILURE_CORRUPTED, "v1 存档 regions 分区无效。", {"snapshot": snapshot})
+		for region_id: Variant in snapshot["regions"]:
+			var region_data: Variant = (snapshot["regions"] as Dictionary)[region_id]
+			if not region_data is Dictionary:
+				return _candidate_failure(FAILURE_CORRUPTED, "v1 区域快照无效。", {"snapshot": snapshot})
+			(region_data as Dictionary)["drops"] = []
+			(region_data as Dictionary)["next_drop_index"] = 1
+		snapshot["schema_version"] = 2
+		return SystemResult.success("存档已经从 schema v1 迁移到 v2。", {"snapshot": snapshot})
+
 	GameLog.warn(GameLog.SAVE, "缺少存档版本迁移步骤。", {
 		"source_version": source_version,
 		"target_version": source_version + 1,
@@ -531,11 +543,16 @@ func _validate_world_unlock(data: Dictionary) -> SystemResult:
 func _validate_regions(regions: Dictionary) -> SystemResult:
 	for region_id: Variant in regions:
 		var region_data: Variant = regions[region_id]
-		if not region_data is Dictionary or not _has_exact_keys(region_data as Dictionary, ["facilities"]):
+		var region_keys := ["facilities", "drops", "next_drop_index"]
+		if not region_data is Dictionary or not _has_exact_keys(region_data as Dictionary, region_keys):
 			return SystemResult.failure("存档区域 %s 的结构无效。" % region_id)
 		var facilities: Variant = (region_data as Dictionary)["facilities"]
 		if not facilities is Dictionary:
 			return SystemResult.failure("存档区域 %s 的 facilities 必须是 Dictionary。" % region_id)
+		if not (region_data as Dictionary)["drops"] is Array:
+			return SystemResult.failure("存档区域 %s 的 drops 必须是 Array。" % region_id)
+		if not _is_positive_integer((region_data as Dictionary)["next_drop_index"]):
+			return SystemResult.failure("存档区域 %s 的 next_drop_index 无效。" % region_id)
 
 		for instance_id: Variant in facilities:
 			if not instance_id is String or String(instance_id).is_empty():

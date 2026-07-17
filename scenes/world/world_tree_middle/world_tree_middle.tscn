@@ -5,8 +5,10 @@
 [ext_resource type="PackedScene" uid="uid://d8l6yqj2pk1a" path="res://scenes/interactables/travel_passage.tscn" id="3_travel_passage"]
 [ext_resource type="Script" uid="uid://bbmx8s2ag2ane" path="res://scripts/world/regions/region_unlock_ctrl.gd" id="4_a4um7"]
 [ext_resource type="Script" path="res://scripts/systems/save/region_save_ctrl.gd" id="5_save"]
+[ext_resource type="Script" path="res://scripts/world/drops/region_drop_ctrl.gd" id="6_drop_ctrl"]
+[ext_resource type="PackedScene" path="res://scenes/world/drops/world_item_drop.tscn" id="7_drop_scene"]
 
-[node name="WorldTreeMiddle" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl")]
+[node name="WorldTreeMiddle" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl")]
 script = ExtResource("1_4rpnr")
 region_id = &"world_tree_middle"
 map_layers = NodePath("MapLayers")
@@ -14,6 +16,14 @@ actors = NodePath("Actors")
 spawn_points = NodePath("SpawnPoints")
 region_unlock_ctrl = NodePath("RegionUnlockCtrl")
 region_save_ctrl = NodePath("RegionSaveCtrl")
+region_drop_ctrl = NodePath("RegionDropCtrl")
+
+[node name="RegionDropCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "drops_root", "drop_fallback")]
+script = ExtResource("6_drop_ctrl")
+region_ctrl = NodePath("..")
+drops_root = NodePath("../DropsRoot")
+drop_fallback = NodePath("../DropFallback")
+world_item_drop_scene = ExtResource("7_drop_scene")
 
 [node name="MapLayers" parent="." unique_id=456770353 instance=ExtResource("2_da8ni")]
 
@@ -36,11 +46,17 @@ destination_spawn = &"from_world_tree_middle"
 [node name="Actors" type="Node2D" parent="." unique_id=541885314]
 y_sort_enabled = true
 
+[node name="DropsRoot" type="Node2D" parent="."]
+y_sort_enabled = true
+
 [node name="SpawnPoints" type="Node2D" parent="." unique_id=2042280935]
 
 [node name="FromRootSurface" type="Marker2D" parent="SpawnPoints" unique_id=1266671995]
 position = Vector2(512, 400)
 rotation = -1.5707964
+
+[node name="DropFallback" type="Marker2D" parent="."]
+position = Vector2(448, 400)
 
 [node name="Debug" type="Node2D" parent="." unique_id=982786619]
 

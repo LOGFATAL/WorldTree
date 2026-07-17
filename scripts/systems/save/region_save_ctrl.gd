@@ -1,7 +1,7 @@
 extends Node
 class_name RegionSaveCtrl
 
-# 区域存档聚合控制器：显式保存当前区域需要持久化的普通设施。
+# 区域存档聚合控制器：显式保存当前区域的普通设施和地面掉落。
 
 # 当前控制器所属的正式区域。
 @export var region_ctrl: RegionCtrl = null
@@ -15,6 +15,7 @@ class_name RegionSaveCtrl
 func _ready() -> void:
 	assert(is_instance_valid(region_ctrl), "RegionSaveCtrl：缺少 RegionCtrl。")
 	assert(region_ctrl.region_save_ctrl == self, "RegionSaveCtrl：RegionCtrl 没有反向关联当前控制器。")
+	assert(is_instance_valid(region_ctrl.region_drop_ctrl), "RegionSaveCtrl：区域缺少 RegionDropCtrl。")
 
 	var instance_ids: Dictionary[StringName, bool] = {}
 	for facility: FacilitySaveComp in facilities:
@@ -25,20 +26,29 @@ func _ready() -> void:
 		instance_ids[instance_id] = true
 
 
-# 导出当前区域全部普通设施快照。
+# 导出当前区域全部普通设施和地面掉落快照。
 # 形参：无。
 func get_save_data() -> Dictionary:
 	var facility_data := {}
 	for facility: FacilitySaveComp in _get_sorted_facilities():
 		facility_data[String(facility.get_facility_instance_id())] = facility.get_save_data()
-	return {"facilities": facility_data}
+	var drop_data := region_ctrl.region_drop_ctrl.get_save_data()
+	return {
+		"facilities": facility_data,
+		"drops": drop_data["drops"],
+		"next_drop_index": drop_data["next_drop_index"],
+	}
 
 
-# 无副作用地验证区域设施字典和每个已保存实例。
+# 无副作用地验证区域设施字典、掉落基础字段和每个已保存实例。
 # data：当前 region_id 对应的区域快照。
 func can_load_save_data(data: Dictionary) -> SystemResult:
-	if data.size() != 1 or not data.has("facilities") or not data["facilities"] is Dictionary:
+	if data.size() != 3 or not data.has_all(["facilities", "drops", "next_drop_index"]):
 		return SystemResult.failure("区域存档字段无效。")
+	if not data["facilities"] is Dictionary or not data["drops"] is Array:
+		return SystemResult.failure("区域 facilities 或 drops 字段类型无效。")
+	if not _is_saved_positive_integer(data["next_drop_index"]):
+		return SystemResult.failure("区域 next_drop_index 无效。")
 
 	var saved_facilities := data["facilities"] as Dictionary
 	var current_facilities := _get_facility_by_instance_id()
@@ -97,3 +107,12 @@ func _get_facility_by_instance_id() -> Dictionary[StringName, FacilitySaveComp]:
 		if is_instance_valid(facility):
 			result[facility.get_facility_instance_id()] = facility
 	return result
+
+
+# 判断存档值是否为大于零的有限整数。
+# value：准备验证的 next_drop_index。
+func _is_saved_positive_integer(value: Variant) -> bool:
+	if not value is int and not value is float:
+		return false
+	var number := float(value)
+	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number > 0.0
