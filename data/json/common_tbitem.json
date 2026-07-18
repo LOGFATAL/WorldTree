@@ -14,17 +14,24 @@
     "notes": ""
   },
   {
-    "id": 1002,
-    "desc": "世界树储水",
+    "id": 1003,
+    "desc": "生命芽",
+    "type": 1,
+    "max_stack": 99,
+    "notes": ""
+  },
+  {
+    "id": 1004,
+    "desc": "木材",
     "type": 1,
     "max_stack": 40,
     "notes": ""
   },
   {
-    "id": 1003,
-    "desc": "生命芽",
+    "id": 1005,
+    "desc": "石料",
     "type": 1,
-    "max_stack": 99,
+    "max_stack": 40,
     "notes": ""
   }
 ]

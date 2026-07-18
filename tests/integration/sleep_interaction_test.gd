@@ -54,6 +54,8 @@ func _ready() -> void:
 	water.try_add_item(1001, 20)
 	if not _expect(ctrl.try_submit_upgrade(player_items).succeeded, "睡眠测试没有成功提交世界树升级。"):
 		return
+	if not _expect(player_items.get_amount(1003) == 1, "提交升级不能扣除无关的生命芽。"):
+		return
 
 	var first_sleep := interactable.request_interaction(player, GlobalConfig.InteractCmd.PRIMARY)
 	if not _expect(first_sleep.succeeded, "通过正式床执行第一次睡眠应该成功。"):

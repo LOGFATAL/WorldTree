@@ -44,6 +44,7 @@ func _test_drop_round_trip_and_cleanup() -> bool:
 		{"drop_id": "root_surface:3", "item_id": 9999, "amount": 4, "position": {"x": 720.0, "y": 700.0}},
 		{"drop_id": "root_surface:4", "item_id": 1000, "amount": 0, "position": {"x": 730.0, "y": 700.0}},
 		{"drop_id": "root_surface:6", "item_id": 1002, "amount": 2, "position": {"x": -1.0, "y": 700.0}},
+		{"drop_id": "root_surface:7", "item_id": 1001, "amount": 2, "position": {"x": -1.0, "y": 700.0}},
 	]
 	region_data["next_drop_index"] = 1
 	source.free()
@@ -64,14 +65,16 @@ func _test_drop_round_trip_and_cleanup() -> bool:
 		return false
 	if not _expect(restored_drops[0]["position"] == {"x": 700.0, "y": 700.0}, "合法旧位置必须原样恢复。"):
 		return false
-	var relocated_drop := root_drop_ctrl.get_drop(&"root_surface:6")
+	if not _expect(root_drop_ctrl.get_drop(&"root_surface:6") == null, "已删除的 Item 1002 旧掉落必须清理。"):
+		return false
+	var relocated_drop := root_drop_ctrl.get_drop(&"root_surface:7")
 	if not _expect(is_instance_valid(relocated_drop), "可迁移的旧位置不能被清理。"):
 		return false
 	if not _expect(relocated_drop.position != Vector2(-1.0, 700.0), "失效旧位置必须迁移到附近合法候选。"):
 		return false
 	if not _expect(root_drop_ctrl.region_ctrl.contains_local_position(relocated_drop.position), "迁移后的旧位置必须位于区域内。"):
 		return false
-	if not _expect(int(restored_data["next_drop_index"]) > 6, "next_drop_index 必须高于全部历史序号。"):
+	if not _expect(int(restored_data["next_drop_index"]) > 8, "next_drop_index 必须高于全部历史序号和重分配序号。"):
 		return false
 
 	SaveService.activate_slot(1, false)

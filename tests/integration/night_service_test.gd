@@ -97,7 +97,9 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 	water.try_add_item(1001, 20)
 
 	var submitted := ctrl.try_submit_upgrade(player_items)
-	if not _expect(submitted.succeeded and water.get_amount(1001) == 10, "提交升级后应该立即扣除材料和 10 份淡水。"):
+	if not _expect(submitted.succeeded and water.get_amount(1001) == 10, "提交升级后应该立即扣除 10 份淡水。"):
+		return false
+	if not _expect(player_items.get_amount(1003) == 1, "提交升级不能扣除无关的生命芽。"):
 		return false
 
 	var upgrade_night := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)

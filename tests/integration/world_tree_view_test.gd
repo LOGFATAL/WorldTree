@@ -29,7 +29,7 @@ func _ready() -> void:
 		return
 	if not _expect(next_level_label.text == "下一等级：Lv2", "一级世界树应该显示下一等级二级。"):
 		return
-	if not _expect(requirement_list.get_child_count() == 2, "一级升二级应该显示两种升级需求。"):
+	if not _expect(requirement_list.get_child_count() == 1, "一级升二级应该只显示淡水需求。"):
 		return
 	if not _expect(upgrade_button.visible and upgrade_button.disabled, "材料不足时升级按钮应该显示但不可用。"):
 		return
@@ -38,14 +38,17 @@ func _ready() -> void:
 	if not _expect(bindings.size() == 1, "WorldTreeView 应该只暴露中央淡水槽。"):
 		return
 	var binding := bindings[0]
-	if not _expect(binding.container == water and binding.allow_take and binding.allow_put and binding.quick_transfer_target, "世界树水槽应该允许存取并作为快捷转移目标。"):
+	var binding_valid := binding.container == water and binding.allow_take and binding.allow_put
+	binding_valid = binding_valid and binding.quick_transfer_target
+	if not _expect(binding_valid, "世界树水槽应该允许存取并作为快捷转移目标。"):
 		return
 
 	player_items.try_add_item(1003, 1)
 	water.try_add_item(1001, 10)
 	if not _expect(water_amount_label.text == "10 / 40", "淡水变化后视图应该立即刷新当前水量。"):
 		return
-	if not _expect(_requirements_text(requirement_list).contains("1 / 1") and _requirements_text(requirement_list).contains("10 / 10"), "升级需求应该显示玩家材料和世界树淡水的实时数量。"):
+	var requirements_text := _requirements_text(requirement_list)
+	if not _expect(requirements_text.contains("淡水") and requirements_text.contains("10 / 10"), "升级需求应该显示世界树淡水的实时数量。"):
 		return
 	if not _expect(not upgrade_button.disabled, "全部资源满足后升级按钮应该可用。"):
 		return
@@ -53,9 +56,11 @@ func _ready() -> void:
 	upgrade_button.pressed.emit()
 	if not _expect(ctrl.pending_upgrade_level == 2, "点击升级按钮后应该建立二级 pending。"):
 		return
-	if not _expect(player_items.get_amount(1003) == 0 and water.get_amount(1001) == 0, "提交升级应该立即扣除生命芽和淡水。"):
+	if not _expect(player_items.get_amount(1003) == 1 and water.get_amount(1001) == 0, "提交升级应该只扣除淡水。"):
 		return
-	if not _expect(pending_label.text == "将在今晚完成 Lv2" and upgrade_button.disabled and upgrade_button.text == "等待夜晚", "提交后应该显示等待夜晚状态。"):
+	var pending_state_visible := pending_label.text == "将在今晚完成 Lv2" and upgrade_button.disabled
+	pending_state_visible = pending_state_visible and upgrade_button.text == "等待夜晚"
+	if not _expect(pending_state_visible, "提交后应该显示等待夜晚状态。"):
 		return
 	if not _expect(feedback_messages.size() == 1 and not feedback_messages[0].is_empty(), "升级按钮应该把执行结果交给公共面板反馈。"):
 		return
@@ -70,7 +75,9 @@ func _ready() -> void:
 	var level_text_after_teardown := level_label.text
 	player_items.try_add_item(1003, 1)
 	water.try_add_item(1001, 1)
-	if not _expect(level_label.text == level_text_after_teardown and requirement_list.get_child_count() == 0, "teardown 后视图不能继续监听运行时变化。"):
+	var teardown_disconnected := level_label.text == level_text_after_teardown
+	teardown_disconnected = teardown_disconnected and requirement_list.get_child_count() == 0
+	if not _expect(teardown_disconnected, "teardown 后视图不能继续监听运行时变化。"):
 		return
 
 	fixture.root.free()

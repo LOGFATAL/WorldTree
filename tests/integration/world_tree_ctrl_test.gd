@@ -10,8 +10,6 @@ var _fixture_index: int = 0
 func _ready() -> void:
 	if not _test_config_and_initial_storage():
 		return
-	if not _test_player_material_shortage_is_atomic():
-		return
 	if not _test_water_shortage_is_atomic():
 		return
 	if not _test_duplicate_costs_are_aggregated():
@@ -34,7 +32,14 @@ func _test_config_and_initial_storage() -> bool:
 
 	if not _expect(ctrl.get_current_level() == 1 and ctrl.get_next_level() == 2, "世界树初始等级和下一等级错误。"):
 		return false
-	if not _expect(info != null and info.conds.size() == 2, "世界树一级升二级应该包含两条升级消耗。"):
+	if not _expect(info != null and info.conds.size() == 1, "世界树一级升二级应该只包含淡水消耗。"):
+		return false
+	var costs := ctrl._build_upgrade_costs(info)
+	if not _expect(costs.size() == 1 and costs.get(1001, 0) == 10, "世界树升级成本应该只包含配置中的淡水。"):
+		return false
+	if not _expect(ConfigDb.item.get_item(1002) == null, "重复物品“世界树储水”应该已从正式 Item 配置删除。"):
+		return false
+	if not _expect(ConfigDb.item.get_display_name(1003) == "生命芽", "生命芽必须保留原有稳定 Item 身份。"):
 		return false
 	if not _expect(water.try_add_item(1001, 40), "世界树一级水槽应该能够保存 40 份淡水。"):
 		return false
@@ -47,25 +52,7 @@ func _test_config_and_initial_storage() -> bool:
 	return true
 
 
-# 验证玩家材料不足时世界树淡水不会被扣除。形参：无。
-func _test_player_material_shortage_is_atomic() -> bool:
-	var fixture := _make_fixture()
-	var ctrl := fixture.ctrl as WorldTreeCtrl
-	var player_items := fixture.player_items as ItemContainerComp
-	var water := fixture.water as ItemContainerComp
-	water.try_add_item(1001, 10)
-
-	var result := ctrl.try_submit_upgrade(player_items)
-	if not _expect(not result.succeeded, "玩家缺少生命芽时升级必须失败。"):
-		return false
-	if not _expect(water.get_amount(1001) == 10 and ctrl.pending_upgrade_level == 0, "玩家材料不足不能扣水或建立 pending。"):
-		return false
-
-	fixture.root.free()
-	return true
-
-
-# 验证淡水不足时玩家材料不会被扣除。形参：无。
+# 验证淡水不足时玩家背包不会变化。形参：无。
 func _test_water_shortage_is_atomic() -> bool:
 	var fixture := _make_fixture()
 	var ctrl := fixture.ctrl as WorldTreeCtrl
@@ -77,7 +64,7 @@ func _test_water_shortage_is_atomic() -> bool:
 	var result := ctrl.try_submit_upgrade(player_items)
 	if not _expect(not result.succeeded, "世界树淡水不足时升级必须失败。"):
 		return false
-	if not _expect(player_items.get_amount(1003) == 1 and water.get_amount(1001) == 9, "淡水不足不能扣除玩家材料。"):
+	if not _expect(player_items.get_amount(1003) == 1 and water.get_amount(1001) == 9, "淡水不足不能修改玩家背包或水槽。"):
 		return false
 
 	fixture.root.free()
@@ -132,7 +119,7 @@ func _test_submit_and_complete_upgrade() -> bool:
 	var submitted := ctrl.try_submit_upgrade(player_items)
 	if not _expect(submitted.succeeded, "材料和淡水充足时应该成功提交升级。"):
 		return false
-	if not _expect(player_items.get_amount(1003) == 0 and water.get_amount(1001) == 10, "提交升级应该立即扣除生命芽和淡水。"):
+	if not _expect(player_items.get_amount(1003) == 1 and water.get_amount(1001) == 10, "提交升级应该只扣除淡水。"):
 		return false
 	if not _expect(ctrl.get_current_level() == 1 and ctrl.pending_upgrade_level == 2, "提交后等级不能立即变化，pending 应该为二级。"):
 		return false
@@ -178,6 +165,8 @@ func _test_save_and_load_pending_upgrade() -> bool:
 
 	if not _expect(source_ctrl.try_submit_upgrade(source_player_items).succeeded, "存档测试应该能够先提交升级。"):
 		return false
+	if not _expect(source_player_items.get_amount(1003) == 1, "提交升级不能扣除无关的生命芽。"):
+		return false
 	var save_data := source_ctrl.get_save_data()
 	source_fixture.root.free()
 
@@ -186,7 +175,8 @@ func _test_save_and_load_pending_upgrade() -> bool:
 	var loaded_water := loaded_fixture.water as ItemContainerComp
 	loaded_ctrl.load_save_data(save_data)
 
-	if not _expect(loaded_ctrl.get_current_level() == 1 and loaded_ctrl.pending_upgrade_level == 2, "读档后等级和 pending 没有恢复。"):
+	var pending_state_restored := loaded_ctrl.get_current_level() == 1 and loaded_ctrl.pending_upgrade_level == 2
+	if not _expect(pending_state_restored, "读档后等级和 pending 没有恢复。"):
 		return false
 	if not _expect(loaded_water.get_amount(1001) == 8, "读档后应该恢复扣费后的八份淡水。"):
 		return false
