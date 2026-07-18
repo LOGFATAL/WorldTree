@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://scenes/world/drops/world_item_drop.tscn" id="7_drop_scene"]
 [ext_resource type="Script" path="res://scripts/world/resources/region_resource_ctrl.gd" id="8_resource_ctrl"]
 [ext_resource type="Resource" path="res://data/definitions/resources/resource_point_scene_catalog.tres" id="9_resource_catalog"]
+[ext_resource type="Script" path="res://scripts/world/resources/resource_spawn_slot.gd" id="10_spawn_slot"]
 
 [node name="BackMountain" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl", "region_resource_ctrl")]
 script = ExtResource("1_m88q3")
@@ -60,6 +61,57 @@ activation_mode = 1
 y_sort_enabled = true
 
 [node name="ResourceSpawnSlots" type="Node2D" parent="."]
+
+[node name="ForestSlots" type="Node2D" parent="ResourceSpawnSlots"]
+
+[node name="ForestSlot01" type="Marker2D" parent="ResourceSpawnSlots/ForestSlots"]
+position = Vector2(160, 144)
+script = ExtResource("10_spawn_slot")
+slot_group = &"forest"
+
+[node name="ForestSlot02" type="Marker2D" parent="ResourceSpawnSlots/ForestSlots"]
+position = Vector2(336, 96)
+script = ExtResource("10_spawn_slot")
+slot_group = &"forest"
+
+[node name="ForestSlot03" type="Marker2D" parent="ResourceSpawnSlots/ForestSlots"]
+position = Vector2(816, 144)
+script = ExtResource("10_spawn_slot")
+slot_group = &"forest"
+
+[node name="MineralSlots" type="Node2D" parent="ResourceSpawnSlots"]
+
+[node name="MineralSlot01" type="Marker2D" parent="ResourceSpawnSlots/MineralSlots"]
+position = Vector2(176, 336)
+script = ExtResource("10_spawn_slot")
+slot_group = &"mineral"
+
+[node name="MineralSlot02" type="Marker2D" parent="ResourceSpawnSlots/MineralSlots"]
+position = Vector2(352, 288)
+script = ExtResource("10_spawn_slot")
+slot_group = &"mineral"
+
+[node name="MineralSlot03" type="Marker2D" parent="ResourceSpawnSlots/MineralSlots"]
+position = Vector2(848, 320)
+script = ExtResource("10_spawn_slot")
+slot_group = &"mineral"
+
+[node name="ForageSlots" type="Node2D" parent="ResourceSpawnSlots"]
+
+[node name="ForageSlot01" type="Marker2D" parent="ResourceSpawnSlots/ForageSlots"]
+position = Vector2(496, 160)
+script = ExtResource("10_spawn_slot")
+slot_group = &"forage"
+
+[node name="ForageSlot02" type="Marker2D" parent="ResourceSpawnSlots/ForageSlots"]
+position = Vector2(656, 240)
+script = ExtResource("10_spawn_slot")
+slot_group = &"forage"
+
+[node name="ForageSlot03" type="Marker2D" parent="ResourceSpawnSlots/ForageSlots"]
+position = Vector2(736, 96)
+script = ExtResource("10_spawn_slot")
+slot_group = &"forage"
 
 [node name="ResourcePoints" type="Node2D" parent="."]
 y_sort_enabled = true

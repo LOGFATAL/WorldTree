@@ -409,13 +409,24 @@ func _build_indexes() -> void:
 	for placement: GlobalConfig.ResourcePlacement in placements:
 		assert(not _rules.has(placement.id), "RegionResourceCtrl：区域内存在重复规则 ID。")
 		_rules[placement.id] = placement
-	for child: Node in spawn_slots_root.get_children():
-		var slot := child as ResourceSpawnSlot
-		assert(slot != null, "RegionResourceCtrl：ResourceSpawnSlots 只能包含 ResourceSpawnSlot。")
+	for slot: ResourceSpawnSlot in _collect_spawn_slots(spawn_slots_root):
 		var slot_id := slot.get_slot_id()
 		assert(not slot_id.is_empty() and not _slots.has(slot_id), "RegionResourceCtrl：存在重复或空 slot ID。")
 		assert(not slot.is_fixed() or slot.slot_group.is_empty(), "RegionResourceCtrl：固定槽位不能同时属于随机组。")
 		_slots[slot_id] = slot
+
+
+# 递归收集槽位根节点下的全部 ResourceSpawnSlot；中间层只允许 Node2D 分组容器。
+# root：当前正在检查的槽位根节点或分组容器。
+func _collect_spawn_slots(root: Node) -> Array[ResourceSpawnSlot]:
+	var result: Array[ResourceSpawnSlot] = []
+	for child: Node in root.get_children():
+		if child is ResourceSpawnSlot:
+			result.append(child as ResourceSpawnSlot)
+			continue
+		assert(child is Node2D, "RegionResourceCtrl：ResourceSpawnSlots 只能包含槽位或 Node2D 分组。")
+		result.append_array(_collect_spawn_slots(child))
+	return result
 
 
 # 通过唯一私有入口实例化、恢复并登记一个动态资源节点。

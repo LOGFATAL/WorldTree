@@ -1,14 +1,32 @@
-[gd_resource type="Resource" script_class="ResourcePointSceneCatalog" load_steps=4 format=3]
+[gd_resource type="Resource" script_class="ResourcePointSceneCatalog" load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/resources/resource_point_scene_catalog.gd" id="1_catalog"]
 [ext_resource type="Script" path="res://scripts/world/resources/resource_point_scene_entry.gd" id="2_entry"]
 [ext_resource type="PackedScene" path="res://scenes/world/resources/polluted_pool.tscn" id="3_pool"]
+[ext_resource type="PackedScene" path="res://scenes/world/resources/deadwood_resource_point.tscn" id="4_deadwood"]
+[ext_resource type="PackedScene" path="res://scenes/world/resources/loose_stone_resource_point.tscn" id="5_stone"]
+[ext_resource type="PackedScene" path="res://scenes/world/resources/life_sprout_resource_point.tscn" id="6_sprout"]
 
 [sub_resource type="Resource" id="ResourcePointSceneEntry_pool"]
 script = ExtResource("2_entry")
 resource_point_id = 5000
 scene = ExtResource("3_pool")
 
+[sub_resource type="Resource" id="ResourcePointSceneEntry_deadwood"]
+script = ExtResource("2_entry")
+resource_point_id = 5001
+scene = ExtResource("4_deadwood")
+
+[sub_resource type="Resource" id="ResourcePointSceneEntry_stone"]
+script = ExtResource("2_entry")
+resource_point_id = 5002
+scene = ExtResource("5_stone")
+
+[sub_resource type="Resource" id="ResourcePointSceneEntry_sprout"]
+script = ExtResource("2_entry")
+resource_point_id = 5003
+scene = ExtResource("6_sprout")
+
 [resource]
 script = ExtResource("1_catalog")
-entries = [SubResource("ResourcePointSceneEntry_pool")]
+entries = [SubResource("ResourcePointSceneEntry_pool"), SubResource("ResourcePointSceneEntry_deadwood"), SubResource("ResourcePointSceneEntry_stone"), SubResource("ResourcePointSceneEntry_sprout")]
