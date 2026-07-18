@@ -70,7 +70,10 @@ func build_gameplay_snapshot() -> SystemResult:
 	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
 		if not is_instance_valid(region) or not is_instance_valid(region.region_save_ctrl):
 			return SystemResult.failure("已访问区域缺少有效存档所有者。")
-		region_data[String(region.region_id)] = region.region_save_ctrl.get_save_data()
+		var region_result := region.region_save_ctrl.build_save_data()
+		if not region_result.succeeded:
+			return SystemResult.failure("区域 %s 无法构建快照：%s" % [region.region_id, region_result.message])
+		region_data[String(region.region_id)] = region_result.changes["region"]
 
 	var clock_data := GameClockService.get_save_data()
 	var world_tree_data := world_tree_ctrl.get_save_data()

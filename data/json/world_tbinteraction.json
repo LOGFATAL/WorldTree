@@ -52,25 +52,6 @@
     ]
   },
   {
-    "id": 1004,
-    "bindings": [
-      [
-        "main",
-        {
-          "slots": [
-            [
-              1,
-              {
-                "action": 2,
-                "prompt": "采集"
-              }
-            ]
-          ]
-        }
-      ]
-    ]
-  },
-  {
     "id": 1006,
     "bindings": [
       [
@@ -82,6 +63,25 @@
               {
                 "action": 3,
                 "prompt": "睡觉"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 1007,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 1,
+                "prompt": "打开"
               }
             ]
           ]
@@ -108,6 +108,25 @@
               {
                 "action": 5,
                 "prompt": "传送"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 5000,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 2,
+                "prompt": "采集"
               }
             ]
           ]

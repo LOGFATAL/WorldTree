@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 2
+const CURRENT_SCHEMA_VERSION: int = 3
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -323,15 +323,20 @@ func _read_candidate(path: String) -> SystemResult:
 
 	var prepare_result := _prepare_snapshot(parser.data)
 	if not prepare_result.succeeded:
-		GameLog.error(GameLog.SAVE, "存档结构或版本验证失败。", {
+		var failure_kind := String(prepare_result.changes.get("failure_kind", FAILURE_CORRUPTED))
+		var details := {
 			"path": path,
 			"reason": prepare_result.message,
-			"failure_kind": prepare_result.changes.get("failure_kind", FAILURE_CORRUPTED),
-		})
+			"failure_kind": failure_kind,
+		}
+		if failure_kind == FAILURE_UNSUPPORTED:
+			GameLog.warn(GameLog.SAVE, "存档版本与当前开发版本不兼容。", details)
+		else:
+			GameLog.error(GameLog.SAVE, "存档结构验证失败。", details)
 	return prepare_result
 
 
-# 在内存深拷贝上检查版本、执行相邻迁移并验证当前 schema。
+# 在内存深拷贝上检查版本并验证当前 schema。
 # raw_data：JSON 解析得到的任意 Variant。
 func _prepare_snapshot(raw_data: Variant) -> SystemResult:
 	if not raw_data is Dictionary:
@@ -342,50 +347,14 @@ func _prepare_snapshot(raw_data: Variant) -> SystemResult:
 		return _candidate_failure(FAILURE_CORRUPTED, "存档包含不支持的数据类型。")
 	if not source.has("schema_version") or not _is_integer_value(source["schema_version"]):
 		return _candidate_failure(FAILURE_CORRUPTED, "存档缺少合法 schema_version。")
+	if int(source["schema_version"]) != CURRENT_SCHEMA_VERSION:
+		return _candidate_failure(FAILURE_UNSUPPORTED, "存档 schema_version 与当前开发版本不兼容。")
 
-	var source_version := int(source["schema_version"])
-	if source_version > CURRENT_SCHEMA_VERSION:
-		return _candidate_failure(FAILURE_UNSUPPORTED, "存档 schema_version 高于当前版本。")
-	if source_version < 1:
-		return _candidate_failure(FAILURE_UNSUPPORTED, "存档缺少完整版本迁移链。")
-
-	var migrated := source.duplicate(true)
-	var current_version := source_version
-	while current_version < CURRENT_SCHEMA_VERSION:
-		var migration_result := _migrate_one_version(migrated, current_version)
-		if not migration_result.succeeded:
-			return migration_result
-		migrated = migration_result.changes.get("snapshot", {}).duplicate(true)
-		current_version += 1
-
-	var validation := _validate_current_snapshot(migrated)
+	var snapshot := source.duplicate(true)
+	var validation := _validate_current_snapshot(snapshot)
 	if not validation.succeeded:
 		return _candidate_failure(FAILURE_CORRUPTED, validation.message)
-	return SystemResult.success("存档候选已经准备完成。", {"snapshot": migrated})
-
-
-# 执行一个相邻 schema 版本迁移；当前只支持 v1 到 v2。
-# snapshot：需要迁移的内存深拷贝。
-# source_version：本次迁移开始时的 schema 版本。
-func _migrate_one_version(snapshot: Dictionary, source_version: int) -> SystemResult:
-	if source_version == 1:
-		if not snapshot.get("regions") is Dictionary:
-			return _candidate_failure(FAILURE_CORRUPTED, "v1 存档 regions 分区无效。", {"snapshot": snapshot})
-		for region_id: Variant in snapshot["regions"]:
-			var region_data: Variant = (snapshot["regions"] as Dictionary)[region_id]
-			if not region_data is Dictionary:
-				return _candidate_failure(FAILURE_CORRUPTED, "v1 区域快照无效。", {"snapshot": snapshot})
-			(region_data as Dictionary)["drops"] = []
-			(region_data as Dictionary)["next_drop_index"] = 1
-		snapshot["schema_version"] = 2
-		return SystemResult.success("存档已经从 schema v1 迁移到 v2。", {"snapshot": snapshot})
-
-	GameLog.warn(GameLog.SAVE, "缺少存档版本迁移步骤。", {
-		"source_version": source_version,
-		"target_version": source_version + 1,
-	})
-	return _candidate_failure(FAILURE_UNSUPPORTED, "存档缺少完整版本迁移链。", {"snapshot": snapshot})
-
+	return SystemResult.success("存档候选已经准备完成。", {"snapshot": snapshot})
 
 # 验证当前 schema 的完整持久化结构和基础语义。
 # snapshot：准备写入或已经迁移到当前版本的完整存档信封。
@@ -471,7 +440,7 @@ func _validate_clock(data: Dictionary) -> SystemResult:
 # data：session 分区。
 # regions：完整区域快照字典。
 func _validate_session(data: Dictionary, regions: Dictionary) -> SystemResult:
-	if not _has_exact_keys(data, ["active_region_id", "fallback_spawn_id", "visited_region_ids"]):
+	if not _has_exact_keys(data, ["active_region_id", "fallback_spawn_id", "visited_region_ids", "world_seed"]):
 		return SystemResult.failure("存档 session 字段无效。")
 	if not data["active_region_id"] is String or String(data["active_region_id"]).is_empty():
 		return SystemResult.failure("存档 active_region_id 无效。")
@@ -479,6 +448,8 @@ func _validate_session(data: Dictionary, regions: Dictionary) -> SystemResult:
 		return SystemResult.failure("存档 fallback_spawn_id 无效。")
 	if not data["visited_region_ids"] is Array:
 		return SystemResult.failure("存档 visited_region_ids 必须是 Array。")
+	if not _is_positive_integer(data["world_seed"]):
+		return SystemResult.failure("存档 world_seed 无效。")
 
 	var visited_result := _validate_sorted_string_array(data["visited_region_ids"] as Array, false)
 	if not visited_result.succeeded:
@@ -538,12 +509,12 @@ func _validate_world_unlock(data: Dictionary) -> SystemResult:
 	return _validate_sorted_string_array(data["acknowledged_unlock_ids"] as Array, true)
 
 
-# 验证全部已访问区域和普通设施持久化结构。
+# 验证全部已访问区域、普通设施、掉落和动态资源的持久化结构。
 # regions：region_id 到区域快照的字典。
 func _validate_regions(regions: Dictionary) -> SystemResult:
 	for region_id: Variant in regions:
 		var region_data: Variant = regions[region_id]
-		var region_keys := ["facilities", "drops", "next_drop_index"]
+		var region_keys := ["facilities", "drops", "next_drop_index", "resources"]
 		if not region_data is Dictionary or not _has_exact_keys(region_data as Dictionary, region_keys):
 			return SystemResult.failure("存档区域 %s 的结构无效。" % region_id)
 		var facilities: Variant = (region_data as Dictionary)["facilities"]
@@ -553,6 +524,9 @@ func _validate_regions(regions: Dictionary) -> SystemResult:
 			return SystemResult.failure("存档区域 %s 的 drops 必须是 Array。" % region_id)
 		if not _is_positive_integer((region_data as Dictionary)["next_drop_index"]):
 			return SystemResult.failure("存档区域 %s 的 next_drop_index 无效。" % region_id)
+		var resources_result := _validate_region_resources((region_data as Dictionary)["resources"])
+		if not resources_result.succeeded:
+			return SystemResult.failure("区域 %s 资源存档无效：%s" % [region_id, resources_result.message])
 
 		for instance_id: Variant in facilities:
 			if not instance_id is String or String(instance_id).is_empty():
@@ -562,6 +536,30 @@ func _validate_regions(regions: Dictionary) -> SystemResult:
 				return SystemResult.failure("设施 %s 存档无效：%s" % [instance_id, facility_result.message])
 	return SystemResult.success()
 
+
+# 验证区域资源集合的 JSON 基础结构；配置与槽位语义由 RegionResourceCtrl 复核。
+# raw_data：区域 resources 分区。
+func _validate_region_resources(raw_data: Variant) -> SystemResult:
+	if not raw_data is Dictionary:
+		return SystemResult.failure("resources 必须是 Dictionary。")
+	var data := raw_data as Dictionary
+	var keys := [
+		"initialized_rule_ids",
+		"active_resources",
+		"pending_respawns",
+		"next_resource_instance_index",
+		"next_respawn_ticket_index",
+	]
+	if not _has_exact_keys(data, keys):
+		return SystemResult.failure("resources 字段不完整或包含未知字段。")
+	for field: String in ["initialized_rule_ids", "active_resources", "pending_respawns"]:
+		if not data[field] is Array:
+			return SystemResult.failure("resources.%s 必须是 Array。" % field)
+	if not _is_positive_integer(data["next_resource_instance_index"]):
+		return SystemResult.failure("next_resource_instance_index 无效。")
+	if not _is_positive_integer(data["next_respawn_ticket_index"]):
+		return SystemResult.failure("next_respawn_ticket_index 无效。")
+	return SystemResult.success()
 
 # 验证一个普通设施的等级、容器和可选加工状态。
 # raw_data：设施快照 Variant。

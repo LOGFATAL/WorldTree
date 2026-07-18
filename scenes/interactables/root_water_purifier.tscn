@@ -85,9 +85,9 @@ storage_binders = [NodePath("../InputStorageBinder"), NodePath("../OutputStorage
 processing_comp = NodePath("../ProcessingComp")
 facility_repair_comp = NodePath("../FacilityRepairComp")
 
-[node name="MainInteractable" type="Area2D" parent="." unique_id=1066336944 node_paths=PackedStringArray("facility_comp", "action_target")]
+[node name="MainInteractable" type="Area2D" parent="." unique_id=1066336944 node_paths=PackedStringArray("source_comp", "action_target")]
 script = ExtResource("6_p8jta")
-facility_comp = NodePath("../FacilityComp")
+source_comp = NodePath("../FacilityComp")
 slot = &"repair"
 action_target = NodePath("../FacilityRepairComp")
 

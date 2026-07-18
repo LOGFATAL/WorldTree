@@ -1,13 +1,13 @@
 extends Node
 
-# CollectCtrl 状态机专项集成测试。
+# PlayerCollectCtrl 状态机专项集成测试。
 # 它验证重复请求阻断、取消路径、完成时原子性和按住 E 连续采集。
 
 # 测试使用的玩家场景。
 const PLAYER_SCENE: PackedScene = preload("res://scenes/actors/player/player.tscn")
 
 # 测试使用的污水池场景。
-const POLLUTED_POOL_SCENE: PackedScene = preload("res://scenes/interactables/polluted_pool.tscn")
+const POLLUTED_POOL_SCENE: PackedScene = preload("res://scenes/world/resources/polluted_pool.tscn")
 
 # 测试使用的正式区域掉落合同。
 const ROOT_SURFACE_SCENE: PackedScene = preload("res://scenes/world/root_surface/root_surface_formal.tscn")
@@ -44,7 +44,7 @@ func _ready() -> void:
 func _test_repeated_request_blocked() -> bool:
 	var fixture := _create_fixture()
 	var interactor := fixture["interactor"] as PlayerInteractor
-	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 	var duration: float = fixture["duration"]
 
 	if not _expect(interactor.try_interact(), "第一次世界交互应该启动采集。"):
@@ -65,7 +65,7 @@ func _test_movement_cancellation() -> bool:
 	var fixture := _create_fixture()
 	var player := fixture["player"] as PlayerCtrl
 	var container := fixture["container"] as ItemContainerComp
-	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
 	var output_item_id: int = fixture["output_item_id"]
 
@@ -88,7 +88,7 @@ func _test_movement_cancellation() -> bool:
 func _test_modal_cancellation() -> bool:
 	var fixture := _create_fixture()
 	var player := fixture["player"] as PlayerCtrl
-	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
 
 	if not _expect(_start_collection(fixture).succeeded, "模态取消测试应该成功开始采集。"):
@@ -112,7 +112,7 @@ func _test_target_invalidation() -> bool:
 	var fixture := _create_fixture()
 	var interactable := fixture["interactable"] as Area2D
 	var interactor := fixture["interactor"] as PlayerInteractor
-	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 	var player := fixture["player"] as PlayerCtrl
 	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
 
@@ -136,7 +136,7 @@ func _test_target_invalidation() -> bool:
 func _test_disabled_target_cancellation() -> bool:
 	var fixture := _create_fixture()
 	var interactable := fixture["interactable"] as InteractableComp
-	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 
 	if not _expect(_start_collection(fixture).succeeded, "目标禁用测试应该成功开始采集。"):
 		return false
@@ -156,7 +156,7 @@ func _test_disabled_target_cancellation() -> bool:
 func _test_destroyed_target_cancellation() -> bool:
 	var fixture := _create_fixture()
 	var interactable := fixture["interactable"] as InteractableComp
-	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 
 	if not _expect(_start_collection(fixture).succeeded, "目标销毁测试应该成功开始采集。"):
 		return false
@@ -176,7 +176,7 @@ func _test_destroyed_target_cancellation() -> bool:
 func _test_completion_capacity_change() -> bool:
 	var fixture := _create_fixture()
 	var container := fixture["container"] as ItemContainerComp
-	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 	var drop_ctrl := fixture["drop_ctrl"] as RegionDropCtrl
 	var output_item_id: int = fixture["output_item_id"]
 	var duration: float = fixture["duration"]
@@ -208,7 +208,7 @@ func _test_nearer_target_does_not_replace_lock() -> bool:
 	var original_pool := fixture["pool"] as Node2D
 	var original_target := fixture["interactable"] as Area2D
 	var interactor := fixture["interactor"] as PlayerInteractor
-	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 	var duration: float = fixture["duration"]
 	var started_targets: Array[Area2D] = []
 	collect_ctrl.collection_started.connect(func(ctx: InteractionCtx, _duration: float) -> void:
@@ -250,7 +250,7 @@ func _test_nearer_target_does_not_replace_lock() -> bool:
 func _test_held_continuous_collection() -> bool:
 	var fixture := _create_fixture(2)
 	var container := fixture["container"] as ItemContainerComp
-	var collect_ctrl := fixture["collect_ctrl"] as CollectCtrl
+	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 	var output_item_id: int = fixture["output_item_id"]
 	var output_amount: int = fixture["output_amount"]
 	var duration: float = fixture["duration"]
@@ -294,15 +294,12 @@ func _create_fixture(slot_count: int = 1) -> Dictionary:
 	add_child(player)
 	add_child(polluted_pool)
 	region.region_drop_ctrl.bind_player(player)
-	(player.get_node("CollectCtrl") as CollectCtrl).bind_region_drop_ctrl(region.region_drop_ctrl)
+	(player.get_node("PlayerCollectCtrl") as PlayerCollectCtrl).bind_region_drop_ctrl(region.region_drop_ctrl)
 
 	var interactable := polluted_pool.get_node("MainInteractable") as Area2D
 	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
 	var typed_interactable := interactable as InteractableComp
-	var collection_info := ConfigDb.facility.get_collection_info(
-		typed_interactable.facility_comp.facility_id,
-		typed_interactable.facility_comp.level
-	)
+	var collection_info := ConfigDb.resource_point.get_point(typed_interactable.source_comp.get_interaction_object_id())
 	assert(collection_info != null, "CollectCtrlTest：污水池缺少采集配置。")
 	assert(collection_info.outputs.size() == 1, "CollectCtrlTest：当前测试要求污水池恰好配置一种产物。")
 	assert(collection_info.time_cost > 0.0, "CollectCtrlTest：采集时间必须大于 0。")
@@ -317,7 +314,7 @@ func _create_fixture(slot_count: int = 1) -> Dictionary:
 		"container": container,
 		"interactable": interactable,
 		"interactor": interactor,
-		"collect_ctrl": player.get_node("CollectCtrl") as CollectCtrl,
+		"collect_ctrl": player.get_node("PlayerCollectCtrl") as PlayerCollectCtrl,
 		"input_ctrl": input_ctrl,
 		"output_item_id": collection_info.outputs[0].id,
 		"output_amount": collection_info.outputs[0].amount,

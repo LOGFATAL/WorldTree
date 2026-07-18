@@ -41,7 +41,7 @@ func _on_active_interactable_changed(interactable: Area2D) -> void:
 	var repair_comp: FacilityRepairComp = null
 	if typed_interactable != null:
 		repair_comp = typed_interactable.action_target as FacilityRepairComp
-	if repair_comp != null and typed_interactable.facility_comp != null and typed_interactable.facility_comp.level == 0:
+	if repair_comp != null and repair_comp.facility_comp != null and repair_comp.facility_comp.level == 0:
 		var player := player_interactor.get_parent() as PlayerCtrl
 		assert(player != null, "InteractionUiCtrl：PlayerInteractor 的父节点必须是 PlayerCtrl。")
 		_show_repair_route(typed_interactable, repair_comp, player)

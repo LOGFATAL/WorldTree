@@ -49,6 +49,8 @@ func _ready() -> void:
 	add_child(_main)
 	await get_tree().process_frame
 	_bind_runtime_refs()
+	if not _expect(_host.initialize_new_session(7319).succeeded, "区域旅行测试应该初始化新游戏区域资源。"):
+		return
 
 	if not _test_initial_contract():
 		return
@@ -546,6 +548,8 @@ func _replace_main() -> bool:
 	add_child(_main)
 	await get_tree().process_frame
 	_bind_runtime_refs()
+	if not _expect(_host.initialize_new_session(7319).succeeded, "替换 Main 后应该重新初始化区域资源。"):
+		return false
 	return _expect(_host.get_active_region_id() == &"root_surface", "替换 Main 后应该重新进入地表区域。")
 
 
@@ -581,7 +585,7 @@ func _expect_passage(
 	var interactable := passage.get_node("MainInteractable") as InteractableComp
 	var shape := passage.get_node("MainInteractable/CollisionShape2D") as CollisionShape2D
 	var circle := shape.shape as CircleShape2D
-	var info := ConfigDb.facility.get_interact_info(2000, &"main", cmd)
+	var info := ConfigDb.interaction.get_interact_info(GlobalConfig.InteractObjectKind.FACILITY, 2000, &"main", cmd)
 
 	if not _expect(facility.facility_id == 2000 and facility.level == 1, "旅行通道应该共用 facility 2000 Lv1。"):
 		return false

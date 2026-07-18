@@ -1,5 +1,5 @@
 extends Node
-class_name CollectCtrl
+class_name PlayerCollectCtrl
 
 # 玩家采集控制器：负责单轮计时、目标锁定、取消、产物分配和连续采集。
 # 它不读取原始输入、不解析交互配置，也不负责绘制采集进度条。
@@ -50,6 +50,9 @@ var _duration := 0.0
 # 当前轮已经经过的时间，单位为秒。
 var _elapsed := 0.0
 
+# 当前轮持有采集预留的资源点。
+var _resource_point: ResourcePointComp = null
+
 # 当前活动区域负责产物分配和 overflow 的掉落控制器。
 var _region_drop_ctrl: RegionDropCtrl = null
 
@@ -58,8 +61,8 @@ var _region_drop_ctrl: RegionDropCtrl = null
 # 形参：无。
 func _ready() -> void:
 	_player = get_parent() as PlayerCtrl
-	assert(_player != null, "CollectCtrl：父节点必须是 PlayerCtrl。")
-	assert(player_interactor != null, "CollectCtrl：缺少 PlayerInteractor。")
+	assert(_player != null, "PlayerCollectCtrl：父节点必须是 PlayerCtrl。")
+	assert(player_interactor != null, "PlayerCollectCtrl：缺少 PlayerInteractor。")
 
 	_player.movement_started.connect(_on_movement_started)
 	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
@@ -75,7 +78,7 @@ func is_collecting() -> bool:
 # 绑定区域旅行完成后当前玩家使用的活动掉落控制器。
 # region_drop_ctrl：当前活动区域的唯一 RegionDropCtrl。
 func bind_region_drop_ctrl(region_drop_ctrl: RegionDropCtrl) -> void:
-	assert(is_instance_valid(region_drop_ctrl), "CollectCtrl：不能绑定无效 RegionDropCtrl。")
+	assert(is_instance_valid(region_drop_ctrl), "PlayerCollectCtrl：不能绑定无效 RegionDropCtrl。")
 	_region_drop_ctrl = region_drop_ctrl
 
 
@@ -89,10 +92,10 @@ func cancel_current(reason: String, notify_player: bool) -> void:
 
 # 无副作用检查当前采集请求能否开始。
 # ctx：已经解析为 COLLECT 的交互上下文。
-# info：设施当前等级的采集配置。
-func can_start(ctx: InteractionCtx, info: GlobalConfig.CollectionInfo) -> SystemResult:
+# info：资源点类型的采集配置。
+func can_start(ctx: InteractionCtx, info: GlobalConfig.ResourcePoint) -> SystemResult:
 	if info == null:
-		return SystemResult.failure("找不到设施当前等级的采集配置。")
+		return SystemResult.failure("找不到资源点采集配置。")
 
 	var outputs := _make_output_snapshot(info.outputs)
 	return _validate_start(ctx, info, outputs)
@@ -100,17 +103,22 @@ func can_start(ctx: InteractionCtx, info: GlobalConfig.CollectionInfo) -> System
 
 # 再次完成预检并保存当前轮的稳定快照。
 # ctx：已经解析为 COLLECT 的交互上下文。
-# info：设施当前等级的采集配置。
-func try_start(ctx: InteractionCtx, info: GlobalConfig.CollectionInfo) -> SystemResult:
+# info：资源点类型的采集配置。
+func try_start(ctx: InteractionCtx, info: GlobalConfig.ResourcePoint) -> SystemResult:
 	if info == null:
-		return SystemResult.failure("找不到设施当前等级的采集配置。")
+		return SystemResult.failure("找不到资源点采集配置。")
 
 	var outputs := _make_output_snapshot(info.outputs)
 	var validation := _validate_start(ctx, info, outputs)
 	if not validation.succeeded:
 		return validation
+	var resource_point := ctx.action_target as ResourcePointComp
+	var reservation := resource_point.try_reserve_harvest(_player)
+	if not reservation.succeeded:
+		return reservation
 
 	_ctx = ctx
+	_resource_point = resource_point
 	_locked_target = ctx.target as Area2D
 	_outputs_snapshot = outputs
 	_duration = info.time_cost
@@ -125,17 +133,20 @@ func try_start(ctx: InteractionCtx, info: GlobalConfig.CollectionInfo) -> System
 
 # 使用已经构建的产物快照验证开始条件，不修改运行时状态。
 # ctx：准备开始的交互上下文。
-# info：设施当前等级的采集配置。
+# info：资源点类型的采集配置。
 # outputs：当前请求按确定顺序构建的产物快照。
 func _validate_start(
 	ctx: InteractionCtx,
-	info: GlobalConfig.CollectionInfo,
+	info: GlobalConfig.ResourcePoint,
 	outputs: Array[ItemStack]
 ) -> SystemResult:
 	if state != State.IDLE:
 		return SystemResult.failure("正在采集中。")
 	if ctx == null or ctx.actor != _player:
 		return SystemResult.failure("采集请求不属于当前玩家。")
+	var resource_point := ctx.action_target as ResourcePointComp
+	if resource_point == null or ctx.source_comp != resource_point:
+		return SystemResult.failure("采集目标缺少资源点能力。")
 	if not is_instance_valid(_player.item_container):
 		return SystemResult.failure("玩家缺少物品容器。")
 	if _player.is_movement_input_active():
@@ -146,8 +157,11 @@ func _validate_start(
 		return SystemResult.failure("采集目标不可用。")
 	if not player_interactor.is_interactable_available(target):
 		return SystemResult.failure("采集目标不可用。")
-	if info.time_cost <= 0.0 or info.stamina_cost != 0 or outputs.is_empty():
+	if info.time_cost <= 0.0 or outputs.is_empty():
 		return SystemResult.failure("采集配置不可用。")
+	var reservation := resource_point.can_reserve_harvest(_player)
+	if not reservation.succeeded:
+		return reservation
 	if not is_instance_valid(_region_drop_ctrl) or not _region_drop_ctrl.is_runtime_ready():
 		return SystemResult.failure("当前区域无法接收采集产物。")
 
@@ -200,7 +214,7 @@ func _physics_process(delta: float) -> void:
 		_complete_round()
 
 
-# CollectCtrl 退出场景时终止未完成轮次且不产生物品。
+# PlayerCollectCtrl 退出场景时终止未完成轮次且不产生物品。
 # 形参：无。
 func _exit_tree() -> void:
 	if state == State.COLLECTING:
@@ -237,11 +251,10 @@ func _complete_round() -> void:
 		GameLog.error(GameLog.COLLECTION, "采集完成时活动 RegionDropCtrl 已失效。")
 		_cancel_round("采集目标所在区域已失效。")
 		return
-	var distribution := _region_drop_ctrl.try_distribute_items(
-		_player.item_container,
-		_player.global_position,
-		_outputs_snapshot
-	)
+	if not is_instance_valid(_resource_point):
+		_cancel_round("采集目标已失效。")
+		return
+	var distribution := _resource_point.try_complete_harvest(_player, Callable(self, "_commit_outputs"))
 	if not distribution.succeeded:
 		_cancel_round("采集产物提交失败。")
 		return
@@ -251,10 +264,10 @@ func _complete_round() -> void:
 	var completed_cmd := _ctx.cmd
 	var changes := distribution.changes.duplicate(true)
 	changes.merge({
-		"facility_id": completed_ctx.facility_id,
+		"object_kind": completed_ctx.object_kind,
+		"object_id": completed_ctx.object_id,
 		"instance_id": String(completed_ctx.instance_id),
 		"time_cost": _duration,
-		"stamina_cost": 0,
 	}, true)
 	var result := SystemResult.success("采集完成。", changes)
 
@@ -273,6 +286,8 @@ func _cancel_round(reason: String, notify_player: bool = true) -> void:
 		return
 
 	var cancelled_ctx := _ctx
+	if is_instance_valid(_resource_point):
+		_resource_point.cancel_harvest(_player)
 	_clear_round()
 
 	if notify_player and is_instance_valid(_player):
@@ -290,6 +305,7 @@ func _clear_round() -> void:
 	_ctx = null
 	_locked_target = null
 	_outputs_snapshot = []
+	_resource_point = null
 	_duration = 0.0
 	_elapsed = 0.0
 
@@ -331,3 +347,12 @@ func _get_planned_amount(raw_items: Variant) -> int:
 		if raw_item is ItemStack:
 			total += (raw_item as ItemStack).amount
 	return total
+
+
+# 同步提交当前轮稳定产物；由 ResourcePointComp 在提交锁内调用。
+func _commit_outputs() -> SystemResult:
+	return _region_drop_ctrl.try_distribute_items(
+		_player.item_container,
+		_player.global_position,
+		_outputs_snapshot
+	)

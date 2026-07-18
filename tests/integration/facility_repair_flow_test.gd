@@ -16,6 +16,7 @@ const REPAIR_OVERLAY_SCENE: PackedScene = preload("res://scenes/ui/repair_overla
 # 测试前 ConfigDb 使用的正式仓库。
 var _previous_facility_repo: FacilityConfigRepo = null
 var _previous_item_repo: ItemConfigRepo = null
+var _previous_interaction_repo: InteractionConfigRepo = null
 
 # 为每个测试设施生成不同的实例 ID。
 var _fixture_index: int = 0
@@ -319,9 +320,10 @@ func _test_complete_repair_flow() -> bool:
 		player,
 		interactable,
 		repair,
-		TEST_FACILITY_ID,
-		0,
-		facility.instance_id,
+		facility,
+		facility.get_interaction_object_kind(),
+		facility.get_interaction_object_id(),
+		facility.get_interaction_instance_id(),
 		&"repair",
 		GlobalConfig.InteractCmd.PRIMARY
 	)
@@ -386,6 +388,7 @@ func _make_fixture(level_value: int) -> Node2D:
 func _install_test_config() -> void:
 	_previous_facility_repo = ConfigDb.facility
 	_previous_item_repo = ConfigDb.item
+	_previous_interaction_repo = ConfigDb.interaction
 
 	var table_data := {
 		"common_tbitem": [
@@ -437,8 +440,7 @@ func _install_test_config() -> void:
 				]}],
 			]}]]},
 		],
-		"building_tbcollection": [],
-		"building_tbinteraction": [
+		"world_tbinteraction": [
 			{"id": TEST_FACILITY_ID, "bindings": [
 				[
 					"repair",
@@ -463,6 +465,7 @@ func _install_test_config() -> void:
 	)
 	ConfigDb.facility = FacilityConfigRepo.new(tables)
 	ConfigDb.item = ItemConfigRepo.new(tables.TbItem)
+	ConfigDb.interaction = InteractionConfigRepo.new(tables.TbInteraction)
 	ConfigDb.facility.get_storage_slots(TEST_FACILITY_ID, 1, &"invalid_null").append(null)
 
 
@@ -471,13 +474,14 @@ func _install_test_config() -> void:
 func _restore_config() -> void:
 	ConfigDb.facility = _previous_facility_repo
 	ConfigDb.item = _previous_item_repo
+	ConfigDb.interaction = _previous_interaction_repo
 
 
 # 记录当前测试设施的修复交互返回结果。
 # ctx：刚刚完成的交互上下文。
 # result：Handler 返回结果。
 func _on_interaction_request_finished(ctx: InteractionCtx, result: SystemResult) -> void:
-	if ctx.facility_id == TEST_FACILITY_ID and ctx.act == GlobalConfig.InteractAct.REPAIR:
+	if ctx.object_id == TEST_FACILITY_ID and ctx.act == GlobalConfig.InteractAct.REPAIR:
 		_repair_request_results.append(result)
 
 

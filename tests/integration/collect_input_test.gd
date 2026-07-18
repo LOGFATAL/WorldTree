@@ -16,7 +16,7 @@ const ROOT_SURFACE_SCENE: PackedScene = preload("res://scenes/world/root_surface
 @onready var _interactor: PlayerInteractor = $Player/InteractionDetector
 
 # 当前玩家的采集控制器。
-@onready var _collect_ctrl: CollectCtrl = $Player/CollectCtrl
+@onready var _collect_ctrl: PlayerCollectCtrl = $Player/PlayerCollectCtrl
 
 # 当前玩家头顶的采集进度条。
 @onready var _progress_view: CollectProgressView = $Player/CollectProgressView
@@ -169,10 +169,7 @@ func _test_capacity_failure_requires_release() -> bool:
 # 从污水池当前设施等级读取可调采集数值，供全部输入用例共享。
 # 形参：无。
 func _load_collection_snapshot() -> bool:
-	var info := ConfigDb.facility.get_collection_info(
-		_interactable.facility_comp.facility_id,
-		_interactable.facility_comp.level
-	)
+	var info := ConfigDb.resource_point.get_point(_interactable.source_comp.get_interaction_object_id())
 	if not _expect(info != null and info.outputs.size() == 1, "污水池应该配置唯一采集产物。"):
 		return false
 	if not _expect(info.time_cost > 0.0 and info.outputs[0].amount > 0, "污水池采集数值必须有效。"):

@@ -299,9 +299,10 @@ func _make_fixture() -> Dictionary:
 		actor,
 		target,
 		null,
-		1006,
-		1,
-		StringName("sleep_test_%04d" % _fixture_index),
+		facility,
+		facility.get_interaction_object_kind(),
+		facility.get_interaction_object_id(),
+		facility.get_interaction_instance_id(),
 		&"main",
 		GlobalConfig.InteractCmd.PRIMARY
 	)

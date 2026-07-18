@@ -1,0 +1,14 @@
+[
+  {
+    "id": 5000,
+    "display_name": "污水池",
+    "time_cost": 1,
+    "max_harvests": 0,
+    "outputs": [
+      {
+        "id": 1000,
+        "amount": 20
+      }
+    ]
+  }
+]

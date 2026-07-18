@@ -26,9 +26,9 @@ destination_region = &"destination_region"
 destination_spawn = &"destination_spawn"
 metadata/_custom_type_script = "uid://btbqexqwjck13"
 
-[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("facility_comp", "action_target")]
+[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
 script = ExtResource("4_interactable")
-facility_comp = NodePath("../FacilityComp")
+source_comp = NodePath("../FacilityComp")
 action_target = NodePath("../TravelComp")
 metadata/_custom_type_script = "uid://vcx6k05p18be"
 

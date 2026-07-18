@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://c04p44pnasnwv" path="res://scripts/world/regions/region_ctrl.gd" id="1_00dd8"]
 [ext_resource type="Script" uid="uid://bbmx8s2ag2ane" path="res://scripts/world/regions/region_unlock_ctrl.gd" id="2_27ytl"]
-[ext_resource type="PackedScene" uid="uid://d1s10626kte6p" path="res://scenes/interactables/polluted_pool.tscn" id="2_polluted_pool"]
+
 [ext_resource type="PackedScene" uid="uid://2kb32g6xigx0" path="res://scenes/interactables/root_water_purifier.tscn" id="3_km7k5"]
 [ext_resource type="PackedScene" uid="uid://cihbkq7hu5rxv" path="res://scenes/interactables/simple_purifier.tscn" id="3_simple_purifier"]
 [ext_resource type="Texture2D" uid="uid://cqy2yhhgoupx4" path="res://assets/art/placeholder/set_pieces/world_tree_root_placeholder_192x128.png" id="5_5u72v"]
@@ -18,11 +18,14 @@
 [ext_resource type="PackedScene" path="res://scenes/world/drops/world_item_drop.tscn" id="12_drop_scene"]
 [ext_resource type="PackedScene" path="res://scenes/world/root_surface/root_surface_formal_map_layers.tscn" id="13_surface_layers"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/storage_chest.tscn" id="14_storage_chest"]
+[ext_resource type="Script" path="res://scripts/world/resources/region_resource_ctrl.gd" id="15_resource_ctrl"]
+[ext_resource type="Script" path="res://scripts/world/resources/resource_spawn_slot.gd" id="16_resource_slot"]
+[ext_resource type="Resource" path="res://data/definitions/resources/resource_point_scene_catalog.tres" id="17_resource_catalog"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
 size = Vector2(160, 32)
 
-[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl")]
+[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl", "region_resource_ctrl")]
 script = ExtResource("1_00dd8")
 region_id = &"root_surface"
 map_layers = NodePath("MapLayers")
@@ -31,6 +34,7 @@ spawn_points = NodePath("SpawnPoints")
 region_unlock_ctrl = NodePath("RegionUnlockCtrl")
 region_save_ctrl = NodePath("RegionSaveCtrl")
 region_drop_ctrl = NodePath("RegionDropCtrl")
+region_resource_ctrl = NodePath("RegionResourceCtrl")
 
 [node name="RegionDropCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "drops_root", "drop_fallback")]
 script = ExtResource("11_drop_ctrl")
@@ -38,6 +42,13 @@ region_ctrl = NodePath("..")
 drops_root = NodePath("../DropsRoot")
 drop_fallback = NodePath("../DropFallback")
 world_item_drop_scene = ExtResource("12_drop_scene")
+
+[node name="RegionResourceCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "spawn_slots_root", "resource_points_root")]
+script = ExtResource("15_resource_ctrl")
+region_ctrl = NodePath("..")
+spawn_slots_root = NodePath("../ResourceSpawnSlots")
+resource_points_root = NodePath("../ResourcePoints")
+scene_catalog = ExtResource("17_resource_catalog")
 
 [node name="RegionUnlockCtrl" type="Node" parent="." unique_id=1166085661 node_paths=PackedStringArray("effects")]
 script = ExtResource("2_27ytl")
@@ -103,8 +114,6 @@ y_sort_enabled = true
 [node name="RootWaterPurifierRuin01" parent="Interactables" unique_id=1033723131 instance=ExtResource("3_km7k5")]
 position = Vector2(384, 640)
 
-[node name="PollutedPool01" parent="Interactables" unique_id=109562203 instance=ExtResource("2_polluted_pool")]
-position = Vector2(384, 512)
 
 [node name="SimplePurifier01" parent="Interactables" unique_id=1037133369 instance=ExtResource("3_simple_purifier")]
 position = Vector2(640, 512)
@@ -139,6 +148,16 @@ destination_spawn = &"from_root_surface"
 activation_mode = 1
 
 [node name="Actors" type="Node2D" parent="." unique_id=810571112]
+y_sort_enabled = true
+
+[node name="ResourceSpawnSlots" type="Node2D" parent="."]
+
+[node name="PollutedPoolSlot" type="Marker2D" parent="ResourceSpawnSlots"]
+position = Vector2(384, 512)
+script = ExtResource("16_resource_slot")
+fixed_rule_id = 1000
+
+[node name="ResourcePoints" type="Node2D" parent="."]
 y_sort_enabled = true
 
 [node name="DropsRoot" type="Node2D" parent="."]

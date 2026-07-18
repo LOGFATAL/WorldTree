@@ -1,6 +1,6 @@
 extends Node
 
-# WT-023 地面掉落 schema v2 往返、旧记录清理和容器配置 overflow 集成测试。
+# WT-023 地面掉落在当前 schema v3 中的往返、旧记录清理和容器配置 overflow 集成测试。
 
 # 正式 Main 场景。
 const MAIN_SCENE: PackedScene = preload("res://scenes/app/main.tscn")
@@ -34,7 +34,7 @@ func _test_drop_round_trip_and_cleanup() -> bool:
 	var source := _create_main(false)
 	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
 	var snapshot_result := source_save.build_gameplay_snapshot()
-	if not _expect(snapshot_result.succeeded, "源 Main 应该能够构建 schema v2 快照。"):
+	if not _expect(snapshot_result.succeeded, "源 Main 应该能够构建 schema v3 快照。"):
 		return false
 	var snapshot := snapshot_result.changes["snapshot"] as Dictionary
 	var region_data := snapshot["regions"]["root_surface"] as Dictionary
@@ -76,7 +76,7 @@ func _test_drop_round_trip_and_cleanup() -> bool:
 
 	SaveService.activate_slot(1, false)
 	var round_trip := restored_save.build_gameplay_snapshot()
-	if not _expect(round_trip.succeeded, "恢复后应该能够重新构建 schema v2 快照。"):
+	if not _expect(round_trip.succeeded, "恢复后应该能够重新构建 schema v3 快照。"):
 		return false
 	var actual_region := round_trip.changes["snapshot"]["regions"]["root_surface"] as Dictionary
 	if not _expect(actual_region["drops"] == restored_drops, "地面掉落再次保存后数量和位置必须一致。"):
@@ -144,9 +144,12 @@ func _prepare_and_restore(main_save: MainSaveCtrl, snapshot: Dictionary) -> bool
 	var visited_ids := snapshot["session"]["visited_region_ids"] as Array
 	if not _expect(main_save.region_host_ctrl.prepare_visited_regions(visited_ids).succeeded, "读档应准备全部 visited regions。"):
 		return false
-	if not _expect(main_save.can_restore_snapshot(snapshot).succeeded, "schema v2 完整快照预检应该成功。"):
+	var world_seed := int(snapshot["session"]["world_seed"])
+	if not _expect(main_save.region_host_ctrl.prepare_resource_restore(world_seed).succeeded, "读档应准备区域资源恢复。"):
 		return false
-	return _expect(main_save.restore_snapshot(snapshot).succeeded, "schema v2 完整快照恢复应该成功。")
+	if not _expect(main_save.can_restore_snapshot(snapshot).succeeded, "schema v3 完整快照预检应该成功。"):
+		return false
+	return _expect(main_save.restore_snapshot(snapshot).succeeded, "schema v3 完整快照恢复应该成功。")
 
 
 # 创建正式 Main，并按需保持全树禁止处理。
@@ -156,6 +159,9 @@ func _create_main(disabled: bool) -> Node:
 	if disabled:
 		main.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(main)
+	if not disabled:
+		var region_host := main.get_node("WorldRoot/RegionHost") as RegionHostCtrl
+		assert(region_host.initialize_new_session(7319).succeeded, "WorldItemDropSaveTest：新游戏资源初始化失败。")
 	return main
 
 

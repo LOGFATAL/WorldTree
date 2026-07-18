@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1000,
+    "region_id": "root_surface",
+    "resource_point_id": 5000,
+    "slot_group": "",
+    "population_cap": 1,
+    "respawn_min_days": 0,
+    "respawn_max_days": 0
+  }
+]

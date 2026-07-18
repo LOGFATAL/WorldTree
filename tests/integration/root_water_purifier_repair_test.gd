@@ -81,8 +81,11 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl, m
 	var broken_visual := broken.get_node("Visuals/BrokenVisual") as Sprite2D
 	var active_visual := broken.get_node("Visuals/ActiveVisual") as Sprite2D
 	var costs := repair.get_repair_costs()
-	var repair_info := ConfigDb.facility.get_interact_info(1001, &"repair", GlobalConfig.InteractCmd.PRIMARY)
-	var main_info := ConfigDb.facility.get_interact_info(1001, &"main", GlobalConfig.InteractCmd.PRIMARY)
+	var object_kind := GlobalConfig.InteractObjectKind.FACILITY
+	var repair_info := ConfigDb.interaction.get_interact_info(
+		object_kind, 1001, &"repair", GlobalConfig.InteractCmd.PRIMARY
+	)
+	var main_info := ConfigDb.interaction.get_interact_info(object_kind, 1001, &"main", GlobalConfig.InteractCmd.PRIMARY)
 	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
 	var repair_overlay := main.get_node("UiRoot/RepairOverlay") as RepairOverlay
 	var prompt := main.get_node("UiRoot/InteractionPrompt") as InteractionPromptCtrl

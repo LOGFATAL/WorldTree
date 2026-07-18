@@ -19,6 +19,9 @@ func _ready() -> void:
 
 	var main := MAIN_SCENE.instantiate()
 	add_child(main)
+	var region_host := main.get_node("WorldRoot/RegionHost") as RegionHostCtrl
+	if not _expect(region_host.initialize_new_session(7319).succeeded, "睡眠测试应该初始化新游戏区域资源。"):
+		return
 
 	var root_surface := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
 	var world_tree := root_surface.get_node("SetPieces/WorldTreeRoot")
@@ -30,7 +33,8 @@ func _ready() -> void:
 	var ctrl := world_tree.get_node("WorldTreeCtrl") as WorldTreeCtrl
 	var water := world_tree.get_node("WaterContainer") as ItemContainerComp
 	var player_items := player.item_container
-	var info := ConfigDb.facility.get_interact_info(
+	var info := ConfigDb.interaction.get_interact_info(
+		GlobalConfig.InteractObjectKind.FACILITY,
 		facility.facility_id,
 		interactable.slot,
 		GlobalConfig.InteractCmd.PRIMARY
@@ -38,7 +42,7 @@ func _ready() -> void:
 
 	if not _expect(facility.facility_id == 1006 and facility.is_valid_facility(), "床没有正确配置设施身份。"):
 		return
-	if not _expect(interactable.facility_comp == facility and interactable.action_target == null, "床的交互区域装配错误。"):
+	if not _expect(interactable.source_comp == facility and interactable.action_target == null, "床的交互区域装配错误。"):
 		return
 	var sleep_config_valid := info != null and info.action == GlobalConfig.InteractAct.SLEEP and info.prompt == "睡觉"
 	if not _expect(sleep_config_valid, "床没有解析出 SLEEP 配置。"):

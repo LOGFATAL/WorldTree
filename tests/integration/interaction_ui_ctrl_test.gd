@@ -62,14 +62,15 @@ func _ready() -> void:
 
 	var target_root := Node2D.new()
 	target_root.name = "PromptTarget"
-	var facility := FacilityComp.new()
-	facility.name = "FacilityComp"
-	facility.facility_id = 1004
-	facility.instance_id = &"interaction_ui_ctrl_test_0001"
-	target_root.add_child(facility)
+	var resource_point := ResourcePointComp.new()
+	resource_point.name = "ResourcePointComp"
+	resource_point.resource_point_id = 5000
+	resource_point.instance_id = &"interaction_ui_ctrl_test_0001"
+	target_root.add_child(resource_point)
 	var interactable := InteractableComp.new()
 	interactable.name = "MainInteractable"
-	interactable.facility_comp = facility
+	interactable.source_comp = resource_point
+	interactable.action_target = resource_point
 	target_root.add_child(interactable)
 	add_child(target_root)
 
@@ -134,23 +135,25 @@ func _test_live_interactable_state_refresh() -> bool:
 
 	var target_root := Node2D.new()
 	target_root.position = Vector2(10, 0)
-	var facility := FacilityComp.new()
-	facility.facility_id = 1004
-	facility.instance_id = &"interaction_ui_live_state_0001"
-	target_root.add_child(facility)
+	var resource_point := ResourcePointComp.new()
+	resource_point.resource_point_id = 5000
+	resource_point.instance_id = &"interaction_ui_live_state_0001"
+	target_root.add_child(resource_point)
 	var interactable := InteractableComp.new()
-	interactable.facility_comp = facility
+	interactable.source_comp = resource_point
+	interactable.action_target = resource_point
 	target_root.add_child(interactable)
 	add_child(target_root)
 
 	var farther_root := Node2D.new()
 	farther_root.position = Vector2(20, 0)
-	var farther_facility := FacilityComp.new()
-	farther_facility.facility_id = 1004
-	farther_facility.instance_id = &"interaction_ui_live_state_0002"
-	farther_root.add_child(farther_facility)
+	var farther_resource_point := ResourcePointComp.new()
+	farther_resource_point.resource_point_id = 5000
+	farther_resource_point.instance_id = &"interaction_ui_live_state_0002"
+	farther_root.add_child(farther_resource_point)
 	var farther_interactable := InteractableComp.new()
-	farther_interactable.facility_comp = farther_facility
+	farther_interactable.source_comp = farther_resource_point
+	farther_interactable.action_target = farther_resource_point
 	farther_root.add_child(farther_interactable)
 	add_child(farther_root)
 
@@ -174,13 +177,13 @@ func _test_live_interactable_state_refresh() -> bool:
 		if current == interactable:
 			observed["refreshes"] += 1
 	)
-	facility.set_level(2)
-	if not _expect(observed["refreshes"] == 1, "当前设施等级变化后应该刷新同一个活动目标。"):
+	resource_point.interaction_state_changed.emit()
+	if not _expect(observed["refreshes"] == 1, "当前来源状态变化后应该刷新同一个活动目标。"):
 		return false
 
-	facility.free()
+	resource_point.free()
 	var invalidation_switched: bool = interactor.get("_active_interactable") == farther_interactable and prompt.visible
-	if not _expect(invalidation_switched, "近设施身份退出后应该立即切换到仍有效的远目标。"):
+	if not _expect(invalidation_switched, "近来源身份退出后应该立即切换到仍有效的远目标。"):
 		return false
 
 	farther_interactable.enabled = false

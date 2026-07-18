@@ -35,15 +35,24 @@ func _ready() -> void:
 		return
 	if not _expect(_opened_context != null and _opened_context == UiStateService.active_context, "打开信号和状态服务应该持有同一个交互上下文。"):
 		return
-	if not _expect(_opened_context.facility_id == 1001 and _opened_context.act == GlobalConfig.InteractAct.OPEN, "打开上下文应该包含净水器 ID 和 OPEN 动作。"):
+	var is_purifier_open := (
+		_opened_context.object_kind == GlobalConfig.InteractObjectKind.FACILITY
+		and _opened_context.object_id == 1001
+		and _opened_context.act == GlobalConfig.InteractAct.OPEN
+	)
+	if not _expect(is_purifier_open, "打开上下文应该包含设施领域、净水器 ID 和 OPEN 动作。"):
 		return
-	if not _expect(_opened_context.actor == _player and _opened_context.action_target == facility_ui, "打开上下文应该保留玩家和设施界面装配组件引用。"):
+	var keeps_targets := _opened_context.actor == _player and _opened_context.action_target == facility_ui
+	if not _expect(keeps_targets, "打开上下文应该保留玩家和设施界面装配组件引用。"):
 		return
-	if not _expect(facility_ui.detail_target == processing and facility_ui.detail_scene != null, "FacilityUiComp 应该把 ProcessingView 路由到净水器加工组件。"):
+	var routes_processing := facility_ui.detail_target == processing and facility_ui.detail_scene != null
+	if not _expect(routes_processing, "FacilityUiComp 应该把 ProcessingView 路由到净水器加工组件。"):
 		return
 
 	var closed := UiStateService.commit_close(UiStateService.ModalUi.FACILITY)
-	if not _expect(closed.succeeded and UiStateService.active_modal == UiStateService.ModalUi.NONE and UiStateService.active_context == null, "关闭设施面板后应该清理活动上下文。"):
+	var closed_cleanly := closed.succeeded and UiStateService.active_modal == UiStateService.ModalUi.NONE
+	closed_cleanly = closed_cleanly and UiStateService.active_context == null
+	if not _expect(closed_cleanly, "关闭设施面板后应该清理活动上下文。"):
 		return
 	if not _expect(_modal_change_count == 2, "打开和关闭设施面板应该各发出一次模态状态变化。"):
 		return

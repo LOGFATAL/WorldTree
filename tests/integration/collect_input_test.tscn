@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://tests/integration/collect_input_test.gd" id="1_test"]
 [ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="2_player"]
-[ext_resource type="PackedScene" path="res://scenes/interactables/polluted_pool.tscn" id="3_pool"]
+[ext_resource type="PackedScene" path="res://scenes/world/resources/polluted_pool.tscn" id="3_pool"]
 [ext_resource type="PackedScene" path="res://scenes/ui/facility/facility_panel.tscn" id="4_facility_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/player/player_panel.tscn" id="5_player_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/components/item_ui_session.tscn" id="6_session"]

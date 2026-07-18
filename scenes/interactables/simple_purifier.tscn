@@ -48,9 +48,9 @@ facility_comp = NodePath("../FacilityComp")
 input_container = NodePath("../InputContainer")
 output_container = NodePath("../OutputContainer")
 
-[node name="MainInteractable" type="Area2D" parent="." unique_id=1066336944 node_paths=PackedStringArray("facility_comp", "action_target")]
+[node name="MainInteractable" type="Area2D" parent="." unique_id=1066336944 node_paths=PackedStringArray("source_comp", "action_target")]
 script = ExtResource("5_urscx")
-facility_comp = NodePath("../FacilityComp")
+source_comp = NodePath("../FacilityComp")
 action_target = NodePath("../FacilityUiComp")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable" unique_id=249788475]

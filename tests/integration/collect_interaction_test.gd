@@ -7,7 +7,7 @@ extends Node
 const PLAYER_SCENE: PackedScene = preload("res://scenes/actors/player/player.tscn")
 
 # 测试使用的污水池场景。
-const POLLUTED_POOL_SCENE: PackedScene = preload("res://scenes/interactables/polluted_pool.tscn")
+const POLLUTED_POOL_SCENE: PackedScene = preload("res://scenes/world/resources/polluted_pool.tscn")
 
 # 测试使用的正式区域掉落合同。
 const ROOT_SURFACE_SCENE: PackedScene = preload("res://scenes/world/root_surface/root_surface_formal.tscn")
@@ -33,14 +33,11 @@ func _ready() -> void:
 
 	var interactable := polluted_pool.get_node("MainInteractable") as InteractableComp
 	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
-	var collect_ctrl := player.get_node("CollectCtrl") as CollectCtrl
+	var collect_ctrl := player.get_node("PlayerCollectCtrl") as PlayerCollectCtrl
 	collect_ctrl.bind_region_drop_ctrl(region.region_drop_ctrl)
 	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
 	interactor._on_area_entered(interactable)
-	var collection_info := ConfigDb.facility.get_collection_info(
-		interactable.facility_comp.facility_id,
-		interactable.facility_comp.level
-	)
+	var collection_info := ConfigDb.resource_point.get_point(interactable.source_comp.get_interaction_object_id())
 
 	if not _expect(interactable != null and container != null and collect_ctrl != null, "测试场景缺少采集链组件。"):
 		return

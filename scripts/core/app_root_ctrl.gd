@@ -105,6 +105,12 @@ func request_new_game(slot_id: int, overwrite_confirmed: bool) -> SystemResult:
 	var candidate_result := _create_candidate_main()
 	if not candidate_result.succeeded:
 		return _fail_session_transition(candidate_result.message)
+	var main_save_ctrl := candidate_result.changes["main_save_ctrl"] as MainSaveCtrl
+	var initialization := main_save_ctrl.region_host_ctrl.initialize_new_session()
+	if not initialization.succeeded:
+		_release_candidate(candidate_result.changes["main"] as Node)
+		return _fail_session_transition(initialization.message)
+
 	return _deliver_candidate(candidate_result.changes["main"] as Node)
 
 
@@ -135,14 +141,23 @@ func request_load_game(slot_id: int) -> SystemResult:
 	var session_data := snapshot["session"] as Dictionary
 	var prepare_result := main_save_ctrl.region_host_ctrl.prepare_visited_regions(session_data["visited_region_ids"])
 	if not prepare_result.succeeded:
+		GameLog.error(GameLog.SAVE, "读档区域准备失败。", {"reason": prepare_result.message})
 		_release_candidate(candidate)
 		return _fail_session_transition("当前版本无法恢复该存档")
+	var resource_prepare := main_save_ctrl.region_host_ctrl.prepare_resource_restore(int(session_data["world_seed"]))
+	if not resource_prepare.succeeded:
+		GameLog.error(GameLog.SAVE, "读档资源准备失败。", {"reason": resource_prepare.message})
+		_release_candidate(candidate)
+		return _fail_session_transition("当前版本无法恢复该存档")
+
 	var validation := main_save_ctrl.can_restore_snapshot(snapshot)
 	if not validation.succeeded:
+		GameLog.error(GameLog.SAVE, "读档领域预检失败。", {"reason": validation.message})
 		_release_candidate(candidate)
 		return _fail_session_transition("当前版本无法恢复该存档")
 	var restore_result := main_save_ctrl.restore_snapshot(snapshot)
 	if not restore_result.succeeded:
+		GameLog.error(GameLog.SAVE, "读档领域提交失败。", {"reason": restore_result.message})
 		_release_candidate(candidate)
 		return _fail_session_transition("当前版本无法恢复该存档")
 	return _deliver_candidate(candidate)

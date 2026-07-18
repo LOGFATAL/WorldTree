@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://d1s10626kte6p"]
+
+[ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="2_3gnwd"]
+[ext_resource type="Texture2D" uid="uid://db6rx87lukrnl" path="res://assets/art/placeholder/interactables/polluted_pool_placeholder_64x64.png" id="2_texture"]
+[ext_resource type="Script" path="res://scripts/components/resource_point_comp.gd" id="4_resource_point"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
+radius = 32.0
+
+[node name="PollutedPool" type="Node2D" unique_id=468737657]
+
+[node name="Visuals" type="Node2D" parent="."]
+
+[node name="ActiveVisual" type="Sprite2D" parent="Visuals" unique_id=1192685961]
+position = Vector2(0, -32)
+texture = ExtResource("2_texture")
+
+[node name="ResourcePointComp" type="Node" parent="." unique_id=35412590]
+script = ExtResource("4_resource_point")
+instance_id_mode = 1
+resource_point_id = 5000
+
+[node name="MainInteractable" type="Area2D" parent="." unique_id=45278241 node_paths=PackedStringArray("source_comp", "action_target")]
+script = ExtResource("2_3gnwd")
+source_comp = NodePath("../ResourcePointComp")
+action_target = NodePath("../ResourcePointComp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable" unique_id=38131005]
+shape = SubResource("CircleShape2D_wxuo1")

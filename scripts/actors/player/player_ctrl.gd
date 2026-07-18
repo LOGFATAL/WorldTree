@@ -2,7 +2,7 @@ extends CharacterBody2D
 class_name PlayerCtrl
 
 # 玩家控制器：负责移动、朝向和玩家级能力引用。
-# 交互目标选择交给 PlayerInteractor，采集计时交给 CollectCtrl。
+# 交互目标选择交给 PlayerInteractor，采集计时交给 PlayerCollectCtrl。
 
 # 移动输入从无变为有时发出。
 signal movement_started
@@ -14,7 +14,7 @@ signal movement_started
 @export var item_container: ItemContainerComp = null
 
 # 玩家持有的计时采集控制器。
-@export var collect_ctrl: CollectCtrl = null
+@export var collect_ctrl: PlayerCollectCtrl = null
 
 # 玩家最近一次非零移动方向，后续可供动画朝向和交互朝向使用。
 var facing_direction := Vector2.DOWN

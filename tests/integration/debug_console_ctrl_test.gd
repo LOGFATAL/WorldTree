@@ -38,6 +38,8 @@ func _ready() -> void:
 	add_child(_main)
 	await get_tree().process_frame
 	_bind_runtime_refs()
+	if not _expect(_region_host.initialize_new_session(7319).succeeded, "控制台测试应该初始化新游戏区域资源。"):
+		return
 
 	if not _test_scene_and_input_contract():
 		return

@@ -57,9 +57,9 @@ repair_ui_anchor = NodePath("../RepairUiAnchor")
 main_action_target = NodePath("../MainActionTarget")
 storage_binders = [NodePath("../InputStorageBinder"), NodePath("../OutputStorageBinder")]
 
-[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("facility_comp", "action_target")]
+[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
 script = ExtResource("5_interactable")
-facility_comp = NodePath("../FacilityComp")
+source_comp = NodePath("../FacilityComp")
 slot = &"repair"
 action_target = NodePath("../FacilityRepairComp")
 

@@ -78,14 +78,18 @@ func _test_recovery_mode() -> bool:
 	_facility_player_view.bind_container(_player_container)
 	if not _expect(_recovery_container.try_add_item(1000, 40), "恢复模式测试应能够向设施来源容器加入污水。"):
 		return false
+	var source := FacilityComp.new()
+	source.facility_id = 1001
+	source.instance_id = &"recovery_test"
 
 	var ctx := InteractionCtx.new(
 		_player,
 		_target,
 		_action_target,
-		1001,
-		1,
-		&"recovery_test",
+		source,
+		source.get_interaction_object_kind(),
+		source.get_interaction_object_id(),
+		source.get_interaction_instance_id(),
 		&"main",
 		GlobalConfig.InteractCmd.PRIMARY
 	)

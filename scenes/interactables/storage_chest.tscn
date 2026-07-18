@@ -52,9 +52,9 @@ script = ExtResource("7_save")
 facility_comp = NodePath("../FacilityComp")
 storage_binders = [NodePath("../StorageBinder")]
 
-[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("facility_comp", "action_target")]
+[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
 script = ExtResource("8_interactable")
-facility_comp = NodePath("../FacilityComp")
+source_comp = NodePath("../FacilityComp")
 action_target = NodePath("../FacilityUiComp")
 
 [node name="InteractionShape" type="CollisionShape2D" parent="MainInteractable"]

@@ -5,7 +5,7 @@
 [ext_resource type="Texture2D" uid="uid://c570bxf8l6m8w" path="res://assets/art/placeholder/actors/player_placeholder_32x64.png" id="3_player_placeholder"]
 [ext_resource type="PackedScene" uid="uid://d2yhns0icqef0" path="res://scenes/ui/player/collect_progress_view.tscn" id="3_qdyt2"]
 [ext_resource type="Script" uid="uid://cpqxeiestr44v" path="res://scripts/components/item_container_comp.gd" id="4_mpktj"]
-[ext_resource type="Script" uid="uid://y2bu1mca115q" path="res://scripts/actors/player/collect_ctrl.gd" id="6_g2g7f"]
+[ext_resource type="Script" uid="uid://y2bu1mca115q" path="res://scripts/actors/player/player_collect_ctrl.gd" id="6_g2g7f"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_player"]
 radius = 9.0
@@ -17,7 +17,7 @@ radius = 42.0
 [node name="Player" type="CharacterBody2D" unique_id=1112908991 node_paths=PackedStringArray("item_container", "collect_ctrl")]
 script = ExtResource("1_ctrl")
 item_container = NodePath("Inventory")
-collect_ctrl = NodePath("CollectCtrl")
+collect_ctrl = NodePath("PlayerCollectCtrl")
 
 [node name="VisualSprite" type="Sprite2D" parent="." unique_id=1193444230]
 position = Vector2(0, -32)
@@ -28,7 +28,7 @@ offset_left = -24.0
 offset_top = -76.0
 offset_right = 24.0
 offset_bottom = -70.0
-collect_ctrl = NodePath("../CollectCtrl")
+collect_ctrl = NodePath("../PlayerCollectCtrl")
 
 [node name="FootAnchor" type="Marker2D" parent="." unique_id=1022311641]
 
@@ -46,7 +46,7 @@ shape = SubResource("CircleShape2D_interaction_detector")
 script = ExtResource("4_mpktj")
 initial_slot_count = 12
 
-[node name="CollectCtrl" type="Node" parent="." unique_id=1303793 node_paths=PackedStringArray("player_interactor")]
+[node name="PlayerCollectCtrl" type="Node" parent="." unique_id=1303793 node_paths=PackedStringArray("player_interactor")]
 script = ExtResource("6_g2g7f")
 player_interactor = NodePath("../InteractionDetector")
 metadata/_custom_type_script = "uid://y2bu1mca115q"

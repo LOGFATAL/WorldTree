@@ -7,8 +7,10 @@
 [ext_resource type="Script" path="res://scripts/systems/save/region_save_ctrl.gd" id="5_save"]
 [ext_resource type="Script" path="res://scripts/world/drops/region_drop_ctrl.gd" id="6_drop_ctrl"]
 [ext_resource type="PackedScene" path="res://scenes/world/drops/world_item_drop.tscn" id="7_drop_scene"]
+[ext_resource type="Script" path="res://scripts/world/resources/region_resource_ctrl.gd" id="8_resource_ctrl"]
+[ext_resource type="Resource" path="res://data/definitions/resources/resource_point_scene_catalog.tres" id="9_resource_catalog"]
 
-[node name="WorldTreeMiddle" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl")]
+[node name="WorldTreeMiddle" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl", "region_resource_ctrl")]
 script = ExtResource("1_4rpnr")
 region_id = &"world_tree_middle"
 map_layers = NodePath("MapLayers")
@@ -17,6 +19,7 @@ spawn_points = NodePath("SpawnPoints")
 region_unlock_ctrl = NodePath("RegionUnlockCtrl")
 region_save_ctrl = NodePath("RegionSaveCtrl")
 region_drop_ctrl = NodePath("RegionDropCtrl")
+region_resource_ctrl = NodePath("RegionResourceCtrl")
 
 [node name="RegionDropCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "drops_root", "drop_fallback")]
 script = ExtResource("6_drop_ctrl")
@@ -24,6 +27,13 @@ region_ctrl = NodePath("..")
 drops_root = NodePath("../DropsRoot")
 drop_fallback = NodePath("../DropFallback")
 world_item_drop_scene = ExtResource("7_drop_scene")
+
+[node name="RegionResourceCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "spawn_slots_root", "resource_points_root")]
+script = ExtResource("8_resource_ctrl")
+region_ctrl = NodePath("..")
+spawn_slots_root = NodePath("../ResourceSpawnSlots")
+resource_points_root = NodePath("../ResourcePoints")
+scene_catalog = ExtResource("9_resource_catalog")
 
 [node name="MapLayers" parent="." unique_id=456770353 instance=ExtResource("2_da8ni")]
 
@@ -44,6 +54,11 @@ destination_region = &"root_surface"
 destination_spawn = &"from_world_tree_middle"
 
 [node name="Actors" type="Node2D" parent="." unique_id=541885314]
+y_sort_enabled = true
+
+[node name="ResourceSpawnSlots" type="Node2D" parent="."]
+
+[node name="ResourcePoints" type="Node2D" parent="."]
 y_sort_enabled = true
 
 [node name="DropsRoot" type="Node2D" parent="."]

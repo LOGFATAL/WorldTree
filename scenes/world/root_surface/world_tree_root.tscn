@@ -48,10 +48,10 @@ detail_scene = ExtResource("7_yhk6h")
 detail_target = NodePath("../WorldTreeCtrl")
 metadata/_custom_type_script = "uid://buewtpj0i06no"
 
-[node name="MainInteractable" type="Area2D" parent="." unique_id=405277639 node_paths=PackedStringArray("facility_comp", "action_target")]
+[node name="MainInteractable" type="Area2D" parent="." unique_id=405277639 node_paths=PackedStringArray("source_comp", "action_target")]
 position = Vector2(0, -32)
 script = ExtResource("8_jwuqv")
-facility_comp = NodePath("../FacilityComp")
+source_comp = NodePath("../FacilityComp")
 action_target = NodePath("../FacilityUiComp")
 metadata/_custom_type_script = "uid://vcx6k05p18be"
 

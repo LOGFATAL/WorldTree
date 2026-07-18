@@ -28,7 +28,20 @@ func _ready() -> void:
 	UiStateService.player_panel_open_requested.connect(_on_player_panel_open_requested)
 	UiStateService.facility_panel_open_requested.connect(_on_facility_panel_open_requested)
 
-	var ctx := InteractionCtx.new(_player, _target, _action_target, 1001, 1, &"test_0001", &"main", GlobalConfig.InteractCmd.PRIMARY)
+	var source := FacilityComp.new()
+	source.facility_id = 1001
+	source.instance_id = &"test_0001"
+	var ctx := InteractionCtx.new(
+		_player,
+		_target,
+		_action_target,
+		source,
+		source.get_interaction_object_kind(),
+		source.get_interaction_object_id(),
+		source.get_interaction_instance_id(),
+		&"main",
+		GlobalConfig.InteractCmd.PRIMARY
+	)
 	var player_opened := UiStateService.open_player_panel(_player)
 	if not _expect(player_opened.succeeded and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL, "NONE 应该能够打开玩家面板。"):
 		return

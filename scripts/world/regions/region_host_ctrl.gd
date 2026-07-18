@@ -62,6 +62,9 @@ var _active_region: RegionCtrl = null
 
 # 当前是否存在尚未完成的旅行事务。
 var _traveling := false
+# 当前会话资源布局与刷新使用的唯一世界种子；0 表示尚未准备会话。
+var _world_seed: int = 0
+
 
 
 # 注册初始地表，绑定永久对象并同步玩家和相机。
@@ -69,7 +72,7 @@ var _traveling := false
 func _ready() -> void:
 	assert(is_instance_valid(initial_region), "RegionHostCtrl：缺少初始区域。")
 	assert(is_instance_valid(player), "RegionHostCtrl：缺少永久玩家。")
-	assert(is_instance_valid(player.collect_ctrl), "RegionHostCtrl：永久玩家缺少 CollectCtrl。")
+	assert(is_instance_valid(player.collect_ctrl), "RegionHostCtrl：永久玩家缺少 PlayerCollectCtrl。")
 	assert(is_instance_valid(game_input_ctrl), "RegionHostCtrl：缺少 GameInputCtrl。")
 	assert(is_instance_valid(player_interactor), "RegionHostCtrl：缺少 PlayerInteractor。")
 	assert(is_instance_valid(camera_follow), "RegionHostCtrl：缺少 PixelCameraFollow。")
@@ -197,6 +200,39 @@ func request_travel(
 # 形参：无。
 func get_active_region_id() -> StringName:
 	return _active_region.region_id if is_instance_valid(_active_region) else &""
+# 为新游戏生成或接受世界种子，并初始化首个已访问区域。
+# world_seed_override：测试可传入稳定非零种子；正式新游戏传 0 自动生成。
+func initialize_new_session(world_seed_override: int = 0) -> SystemResult:
+	if _world_seed != 0:
+		return SystemResult.failure("区域会话已经准备。")
+	var seed_value := world_seed_override if world_seed_override != 0 else _generate_world_seed()
+	if seed_value <= 0:
+		return SystemResult.failure("无法生成有效 world_seed。")
+	_world_seed = seed_value
+	var initialization := initial_region.region_resource_ctrl.initialize_new_region(_world_seed)
+	if not initialization.succeeded:
+		_world_seed = 0
+		return initialization
+	return SystemResult.success("新区域会话已经初始化。")
+
+
+# 为读档会话写入保存的世界种子，并让全部已访问区域进入恢复准备状态。
+# world_seed：存档 session 中的稳定非零种子。
+func prepare_resource_restore(world_seed: int) -> SystemResult:
+	if world_seed <= 0:
+		return SystemResult.failure("存档 world_seed 无效。")
+	if _world_seed != 0 and _world_seed != world_seed:
+		return SystemResult.failure("区域会话 world_seed 与存档不一致。")
+	_world_seed = world_seed
+	for region: RegionCtrl in get_registered_regions():
+		if not is_instance_valid(region) or not is_instance_valid(region.region_resource_ctrl):
+			return SystemResult.failure("已访问区域缺少 RegionResourceCtrl。")
+		var preparation := region.region_resource_ctrl.prepare_restore(_world_seed)
+		if not preparation.succeeded:
+			return SystemResult.failure("区域 %s 无法准备资源恢复：%s" % [region.region_id, preparation.message])
+	return SystemResult.success("区域资源恢复环境已经准备。")
+
+
 
 
 # 返回当前活动区域的唯一掉落控制器；区域失效时返回 null。
@@ -273,7 +309,7 @@ func prepare_visited_regions(region_ids: Array) -> SystemResult:
 			return SystemResult.failure("存档区域缺少默认出生点合同。")
 		var region := get_registered_region(region_id)
 		if region == null:
-			region = _prepare_region(region_id, spawn_id)
+			region = _prepare_region(region_id, spawn_id, false)
 		if not is_instance_valid(region) or not is_instance_valid(region.get_spawn(spawn_id)):
 			return SystemResult.failure("存档区域准备失败。")
 		if region != _active_region:
@@ -289,14 +325,14 @@ func get_save_data() -> Dictionary:
 		"active_region_id": String(active_region_id),
 		"fallback_spawn_id": String(get_default_spawn_id(active_region_id)),
 		"visited_region_ids": get_registered_region_ids().map(func(id: StringName) -> String: return String(id)),
+		"world_seed": _world_seed,
 	}
-
 
 # 无副作用地验证区域会话、回退出生点和玩家保存坐标。
 # data：存档 session 分区。
 # player_position：已经通过玩家领域预检的保存坐标。
 func can_load_save_data(data: Dictionary, player_position: Vector2) -> SystemResult:
-	if data.size() != 3 or not data.has_all(["active_region_id", "fallback_spawn_id", "visited_region_ids"]):
+	if data.size() != 4 or not data.has_all(["active_region_id", "fallback_spawn_id", "visited_region_ids", "world_seed"]):
 		return SystemResult.failure("区域会话存档字段无效。")
 	if not data["active_region_id"] is String or not data["fallback_spawn_id"] is String:
 		return SystemResult.failure("区域会话 ID 必须是 String。")
@@ -308,6 +344,10 @@ func can_load_save_data(data: Dictionary, player_position: Vector2) -> SystemRes
 	var active_region := get_registered_region(active_region_id)
 	if not is_instance_valid(active_region):
 		return SystemResult.failure("活动区域尚未完成读档准备。")
+	if not _is_saved_positive_integer(data["world_seed"]):
+		return SystemResult.failure("存档 world_seed 无效。")
+	if _world_seed != int(data["world_seed"]):
+		return SystemResult.failure("当前区域会话 world_seed 与存档不一致。")
 	if not is_instance_valid(active_region.get_spawn(fallback_spawn_id)):
 		return SystemResult.failure("活动区域缺少存档指定的回退出生点。")
 
@@ -348,7 +388,8 @@ func load_save_data(data: Dictionary) -> SystemResult:
 # 从缓存取得目标，或验证并缓存首次访问的区域实例。
 # region_id：准备取得或创建的区域 ID。
 # spawn_id：首次创建时必须存在的出生点 ID。
-func _prepare_region(region_id: StringName, spawn_id: StringName) -> RegionCtrl:
+# initialize_resources：true 按新游戏首次访问初始化；false 保留空状态等待读档。
+func _prepare_region(region_id: StringName, spawn_id: StringName, initialize_resources: bool = true) -> RegionCtrl:
 	if _regions.has(region_id):
 		var cached_region := _regions.get(region_id) as RegionCtrl
 		if not is_instance_valid(cached_region):
@@ -387,6 +428,13 @@ func _prepare_region(region_id: StringName, spawn_id: StringName) -> RegionCtrl:
 		GameLog.error(GameLog.SYSTEM, sync_result.message, {"region_id": region_id})
 		region.free()
 		return null
+
+	if initialize_resources:
+		var initialization := region.region_resource_ctrl.initialize_new_region(_world_seed)
+		if not initialization.succeeded:
+			GameLog.error(GameLog.COLLECTION, initialization.message, {"region_id": region_id})
+			region.free()
+			return null
 
 	_regions[region_id] = region
 	_bind_travel_components(region)
@@ -626,6 +674,10 @@ func _get_region_contract_error(region: RegionCtrl, expected_region_id: StringNa
 		return "区域缺少有效 RegionDropCtrl。"
 	if region.region_drop_ctrl.get_parent() != region:
 		return "RegionDropCtrl 必须是区域根节点的直接子节点。"
+	if not is_instance_valid(region.region_resource_ctrl):
+		return "区域缺少有效 RegionResourceCtrl。"
+	if region.region_resource_ctrl.get_parent() != region:
+		return "RegionResourceCtrl 必须是区域根节点的直接子节点。"
 	return ""
 
 
@@ -676,3 +728,19 @@ func _fade_to_alpha(alpha_value: float) -> void:
 # right_id：右侧稳定 ID。
 func _string_name_precedes(left_id: StringName, right_id: StringName) -> bool:
 	return String(left_id) < String(right_id)
+
+# 生成可安全写入 JSON 整数范围的非零世界种子。
+# 形参：无。
+func _generate_world_seed() -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return rng.randi_range(1, 2147483647)
+
+
+# 判断 JSON 数值是否为可安全转成 int 的严格正整数。
+# value：待验证的存档数值。
+func _is_saved_positive_integer(value: Variant) -> bool:
+	if not value is int and not value is float:
+		return false
+	var number := float(value)
+	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number > 0.0

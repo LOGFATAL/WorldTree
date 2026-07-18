@@ -14,33 +14,6 @@ func _init(tables_value: GlobalConfig.ConfigTables) -> void:
 	_tables = tables_value
 
 
-# 查询设施指定位置和指令对应的交互配置。
-# facility_id：设施配置 ID。
-# slot：设施交互位置。
-# cmd：InteractCmd 枚举值。
-func get_interact_info(facility_id: int, slot: StringName, cmd: int) -> GlobalConfig.InteractInfo:
-	var row: GlobalConfig.BuildingInteraction = _tables.TbInteraction.get_item(facility_id)
-	if row == null:
-		return null
-
-	var slot_info := row.bindings.get(String(slot)) as GlobalConfig.InteractSlot
-	if slot_info == null:
-		return null
-
-	return slot_info.slots.get(cmd) as GlobalConfig.InteractInfo
-
-
-# 查询设施指定等级的采集配置。
-# facility_id：设施配置 ID。
-# level：设施当前等级。
-func get_collection_info(facility_id: int, level: int) -> GlobalConfig.CollectionInfo:
-	var row: GlobalConfig.BuildingCollection = _tables.TbCollection.get_item(facility_id)
-	if row == null:
-		return null
-
-	return row.info.get(level) as GlobalConfig.CollectionInfo
-
-
 # 查询设施指定等级和存储组包含的全部槽位配置。
 # facility_id：设施配置 ID。
 # level：设施当前等级。

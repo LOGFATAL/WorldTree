@@ -1,14 +1,5 @@
-extends Node
+extends InteractionSourceComp
 class_name FacilityComp
-
-# 设施实例 ID 的分配方式。
-enum InstanceIdMode {
-	# 地图中固定摆放的设施，由开发者填写稳定 ID。
-	MANUAL,
-
-	# 游戏运行时建造的设施，由服务自动生成自增 ID。
-	AUTO_ALLOCATE,
-}
 
 # 设施实例身份组件：保存设施配置 ID 和当前等级。
 # 采集、存储、生产等系统通过这个组件定位 Luban 配置。
@@ -24,13 +15,6 @@ signal level_changed(previous_level: int, current_level: int)
 # 当前设施等级，用于查询 collection、storage 等表中的等级配置。
 @export_range(0, 999, 1) var level: int = 1
 
-# 当前设施实例 ID 的分配方式。
-@export var instance_id_mode: InstanceIdMode = InstanceIdMode.MANUAL
-
-# 当前设施在游戏世界中的唯一实例 ID。
-@export var instance_id: StringName = &""
-
-
 # 节点进入场景树后检查设施配置，并准备实例 ID。
 # 形参：无。
 func _ready() -> void:
@@ -42,7 +26,7 @@ func _ready() -> void:
 		})
 		return
 
-	_prepare_instance_id()
+	_prepare_interaction_instance_id(StringName("facility_%d" % facility_id))
 
 	if instance_id.is_empty():
 		GameLog.error(GameLog.FACILITY, "设施没有有效的实例 ID。", {
@@ -55,6 +39,18 @@ func _ready() -> void:
 # 形参：无。
 func is_valid_facility() -> bool:
 	return facility_id > 0 and level >= 0 and not instance_id.is_empty()
+
+
+func get_interaction_object_kind() -> int:
+	return GlobalConfig.InteractObjectKind.FACILITY
+
+
+func get_interaction_object_id() -> int:
+	return facility_id
+
+
+func is_interaction_source_valid() -> bool:
+	return is_valid_facility()
 
 
 # 把设施提升到指定等级，并在状态写入后发送等级变化信号。
@@ -74,6 +70,7 @@ func set_level(new_level: int) -> void:
 	var previous_level := level
 	level = new_level
 	level_changed.emit(previous_level, level)
+	interaction_state_changed.emit()
 
 
 # 静默恢复存档等级，允许从场景默认等级恢复到更低等级。
@@ -82,17 +79,8 @@ func restore_level(saved_level: int) -> bool:
 	if saved_level < 0:
 		return false
 
+	var changed := level != saved_level
 	level = saved_level
+	if changed:
+		interaction_state_changed.emit()
 	return true
-
-
-# 根据分配模式准备设施实例 ID。
-# 形参：无。
-func _prepare_instance_id() -> void:
-	if not instance_id.is_empty():
-		RuntimeInstanceIdService.reserve_instance_id(instance_id)
-		return
-
-	if instance_id_mode == InstanceIdMode.AUTO_ALLOCATE:
-		var type_id := StringName("facility_%d" % facility_id)
-		instance_id = RuntimeInstanceIdService.allocate_instance_id(type_id)

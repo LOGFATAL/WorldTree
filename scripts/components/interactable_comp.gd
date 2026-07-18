@@ -2,7 +2,7 @@ extends Area2D
 class_name InteractableComp
 
 # 场景中的交互区域组件。
-# 它负责收集设施身份和玩家指令，并创建 InteractionCtx。
+# 它负责收集对象身份和交互指令，并创建 InteractionCtx。
 
 # 交互区域接受请求的触发方式。
 enum ActivationMode {
@@ -13,12 +13,11 @@ enum ActivationMode {
 	AUTO_BODY_ENTER,
 }
 
-# 交互区域的可用性或展示所依赖的设施状态变化时发出。
+# 交互区域的可用性或展示所依赖的来源状态变化时发出。
 signal interaction_state_changed()
 
-# 当前交互区域所属的设施身份组件。
-# 在 Inspector 中把同一设施下的 FacilityComp 拖入这里。
-@export var facility_comp: FacilityComp = null
+# 当前交互区域所属的对象身份组件。
+@export var source_comp: InteractionSourceComp = null
 
 # 当前交互区域在设施中的位置，例如 main、input 或 output。
 @export var slot: StringName = &"main"
@@ -44,16 +43,16 @@ var _auto_request_pending: bool = false
 # 本次等待提交自动交互的玩家。
 var _pending_auto_actor: PlayerCtrl = null
 
-# 当前设施身份组件是否仍处于场景树生命周期内。
-var _facility_available: bool = false
+# 当前来源组件是否仍处于场景树生命周期内。
+var _source_available: bool = false
 
 
 # 节点进入场景树后检查必要的场景引用。
 # 形参：无。
 func _ready() -> void:
-	if facility_comp == null:
+	if source_comp == null:
 		enabled = false
-		GameLog.error(GameLog.INTERACTION, "交互区域没有关联设施组件。", {
+		GameLog.error(GameLog.INTERACTION, "交互区域没有关联来源组件。", {
 			"area": name,
 			"owner": get_parent().name,
 		})
@@ -63,34 +62,34 @@ func _ready() -> void:
 		enabled = false
 		GameLog.error(GameLog.INTERACTION, "交互区域没有配置 slot。", {
 			"area": name,
-			"facility_id": facility_comp.facility_id,
+			"object_id": source_comp.get_interaction_object_id(),
 		})
 
-	_facility_available = facility_comp.is_inside_tree()
-	facility_comp.level_changed.connect(_on_facility_level_changed)
-	facility_comp.tree_exiting.connect(_on_facility_tree_exiting)
+	_source_available = source_comp.is_inside_tree()
+	source_comp.interaction_state_changed.connect(_on_source_state_changed)
+	source_comp.tree_exiting.connect(_on_source_tree_exiting)
 
 	if activation_mode == ActivationMode.AUTO_BODY_ENTER:
 		body_entered.connect(_on_body_entered)
 
 
-# 交互区域先于同设施其他组件退出时，断开设施生命周期信号。
+# 交互区域先于来源组件退出时，断开来源生命周期信号。
 # 形参：无。
 func _exit_tree() -> void:
-	if not is_instance_valid(facility_comp):
+	if not is_instance_valid(source_comp):
 		return
-	if facility_comp.level_changed.is_connected(_on_facility_level_changed):
-		facility_comp.level_changed.disconnect(_on_facility_level_changed)
-	if facility_comp.tree_exiting.is_connected(_on_facility_tree_exiting):
-		facility_comp.tree_exiting.disconnect(_on_facility_tree_exiting)
+	if source_comp.interaction_state_changed.is_connected(_on_source_state_changed):
+		source_comp.interaction_state_changed.disconnect(_on_source_state_changed)
+	if source_comp.tree_exiting.is_connected(_on_source_tree_exiting):
+		source_comp.tree_exiting.disconnect(_on_source_tree_exiting)
 
 
 # 判断指定对象当前是否可以使用这个交互区域。
 # actor：准备发起交互的对象，通常是 Player。
 func can_interact(actor: Node) -> bool:
-	if not enabled or not _facility_available:
+	if not enabled or not _source_available:
 		return false
-	return is_instance_valid(actor) and is_instance_valid(facility_comp) and facility_comp.is_valid_facility()
+	return is_instance_valid(source_comp) and source_comp.can_actor_interact(actor)
 
 
 # 判断当前区域是否应该进入玩家的手动交互候选列表。
@@ -103,10 +102,10 @@ func is_manual_activation() -> bool:
 func get_prompt_text() -> String:
 	if not is_manual_activation():
 		return ""
-	if not _facility_available or not is_instance_valid(facility_comp) or not facility_comp.is_valid_facility():
+	if not _source_available or not is_instance_valid(source_comp) or not source_comp.is_interaction_source_valid():
 		return ""
 
-	var info := ConfigDb.facility.get_interact_info(facility_comp.facility_id, slot, GlobalConfig.InteractCmd.PRIMARY)
+	var info := ConfigDb.interaction.get_interact_info(source_comp.get_interaction_object_kind(), source_comp.get_interaction_object_id(), slot, GlobalConfig.InteractCmd.PRIMARY)
 	return info.prompt if info != null else ""
 
 
@@ -152,17 +151,15 @@ func _commit_pending_auto_interaction() -> void:
 	request_interaction(actor, GlobalConfig.InteractCmd.AUTO)
 
 
-# 设施等级变化后通知交互选择与界面重新读取当前路由状态。
-# _previous_level：变化前等级；当前组件只负责转发状态变化。
-# _current_level：变化后等级；当前组件只负责转发状态变化。
-func _on_facility_level_changed(_previous_level: int, _current_level: int) -> void:
+# 来源状态变化后通知交互选择与界面重新读取当前路由状态。
+func _on_source_state_changed() -> void:
 	interaction_state_changed.emit()
 
 
-# 设施身份组件离开场景树时立即使当前交互区域失效。
+# 来源组件离开场景树时立即使当前交互区域失效。
 # 形参：无。
-func _on_facility_tree_exiting() -> void:
-	_facility_available = false
+func _on_source_tree_exiting() -> void:
+	_source_available = false
 	interaction_state_changed.emit()
 
 
@@ -194,9 +191,10 @@ func _create_context(actor: Node, cmd: int) -> InteractionCtx:
 		actor,
 		self,
 		action_target,
-		facility_comp.facility_id,
-		facility_comp.level,
-		facility_comp.instance_id,
+		source_comp,
+		source_comp.get_interaction_object_kind(),
+		source_comp.get_interaction_object_id(),
+		source_comp.get_interaction_instance_id(),
 		slot,
 		cmd
 	)

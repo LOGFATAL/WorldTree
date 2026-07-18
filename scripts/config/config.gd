@@ -91,6 +91,15 @@ enum InteractCmd
 }
 
 
+enum InteractObjectKind
+{
+    ## 设施
+    FACILITY = 1,
+    ## 资源点
+    RESOURCE_POINT = 2,
+}
+
+
 enum ItemType
 {
     ## 资源
@@ -126,16 +135,6 @@ class BuildingCatalog:
         self.desc = _json_["desc"]
 
 
-class BuildingCollection:
-    var id: int
-    var info: Dictionary
-
-    func _init(_json_) -> void:
-        self.id = _json_["id"]
-        self.info = {}
-        for _e in _json_["info"]: var _k: int; _k = _e[0]; var _v: CollectionInfo; _v = CollectionInfo.new(_e[1]); self.info[_k] = _v
-
-
 class BuildingComp:
     var id: int
     var level: int
@@ -147,16 +146,6 @@ class BuildingComp:
         self.level = _json_["level"]
         self.component = []
         for _ele in _json_["component"]: var _e: int; _e = _ele; self.component.append(_e)
-
-
-class BuildingInteraction:
-    var id: int
-    var bindings: Dictionary
-
-    func _init(_json_) -> void:
-        self.id = _json_["id"]
-        self.bindings = {}
-        for _e in _json_["bindings"]: var _k: String; _k = _e[0]; var _v: InteractSlot; _v = InteractSlot.new(_e[1]); self.bindings[_k] = _v
 
 
 class BuildingProcessing:
@@ -192,22 +181,6 @@ class BuildingUpgrade:
         self.info = {}
         for _e in _json_["info"]: var _k: int; _k = _e[0]; var _v: UpgradeInfo; _v = UpgradeInfo.new(_e[1]); self.info[_k] = _v
         self.desc = _json_["desc"]
-
-
-## 采集信息
-class CollectionInfo:
-    ## 时间消耗
-    var time_cost: float
-    ## 体力消耗
-    var stamina_cost: int
-    ## 产出物
-    var outputs: Array[ItemPair]
-
-    func _init(_json_) -> void:
-        self.time_cost = _json_["time_cost"]
-        self.stamina_cost = _json_["stamina_cost"]
-        self.outputs = []
-        for _ele in _json_["outputs"]: var _e: ItemPair; _e = ItemPair.new(_ele); self.outputs.append(_e)
 
 
 class CommonItem:
@@ -275,8 +248,9 @@ class InteractInfo:
         self.prompt = _json_["prompt"]
 
 
-## 交互信息
+## 交互槽
 class InteractSlot:
+    ## 指令到交互信息
     var slots: Dictionary
 
     func _init(_json_) -> void:
@@ -318,6 +292,52 @@ class RecipeInfo:
         self.recipe_id = _json_["recipe_id"]
         self.batch_size = _json_["batch_size"]
         self.speed_multi = _json_["speed_multi"]
+
+
+class ResourcePlacement:
+    ## 稳定规则 ID
+    var id: int
+    ## 区域 ID
+    var region_id: String
+    ## 资源点 ID
+    var resource_point_id: int
+    ## 随机槽位组；固定资源留空
+    var slot_group: String
+    ## 种群上限
+    var population_cap: int
+    ## 最短刷新天数
+    var respawn_min_days: int
+    ## 最长刷新天数
+    var respawn_max_days: int
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.region_id = _json_["region_id"]
+        self.resource_point_id = _json_["resource_point_id"]
+        self.slot_group = _json_["slot_group"]
+        self.population_cap = _json_["population_cap"]
+        self.respawn_min_days = _json_["respawn_min_days"]
+        self.respawn_max_days = _json_["respawn_max_days"]
+
+
+class ResourcePoint:
+    ## 资源点 ID
+    var id: int
+    ## 显示名
+    var display_name: String
+    ## 单轮采集时间
+    var time_cost: float
+    ## 最大采集轮数；0=无限
+    var max_harvests: int
+    var outputs: Array[ItemPair]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.display_name = _json_["display_name"]
+        self.time_cost = _json_["time_cost"]
+        self.max_harvests = _json_["max_harvests"]
+        self.outputs = []
+        for _ele in _json_["outputs"]: var _e: ItemPair; _e = ItemPair.new(_ele); self.outputs.append(_e)
 
 
 ## 命名存储组信息
@@ -368,6 +388,16 @@ class UpgradeInfo:
     func _init(_json_) -> void:
         self.conds = []
         for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+
+
+class WorldInteraction:
+    var id: int
+    var bindings: Dictionary
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.bindings = {}
+        for _e in _json_["bindings"]: var _k: String; _k = _e[0]; var _v: InteractSlot; _v = InteractSlot.new(_e[1]); self.bindings[_k] = _v
 
 
 class WorldUnlock:
@@ -512,45 +542,45 @@ class BuildingTbStorage:
         return self._data_map.get(key)
 
 
-class BuildingTbCollection:
-    var _data_list: Array[BuildingCollection]
+class WorldTbInteraction:
+    var _data_list: Array[WorldInteraction]
     var _data_map: Dictionary
     
     func _init(_json_) -> void:
         for _json2_ in _json_:
-            var _v: BuildingCollection
-            _v = BuildingCollection.new(_json2_)
+            var _v: WorldInteraction
+            _v = WorldInteraction.new(_json2_)
             self._data_list.append(_v)
             self._data_map[_v.id] = _v
 
-    func get_data_list() -> Array[BuildingCollection]:
+    func get_data_list() -> Array[WorldInteraction]:
         return self._data_list
 
     func get_data_map() -> Dictionary:
         return self._data_map
 
-    func get_item(key) -> BuildingCollection:
+    func get_item(key) -> WorldInteraction:
         return self._data_map.get(key)
 
 
-class BuildingTbInteraction:
-    var _data_list: Array[BuildingInteraction]
+class ResourceTbPoint:
+    var _data_list: Array[ResourcePoint]
     var _data_map: Dictionary
     
     func _init(_json_) -> void:
         for _json2_ in _json_:
-            var _v: BuildingInteraction
-            _v = BuildingInteraction.new(_json2_)
+            var _v: ResourcePoint
+            _v = ResourcePoint.new(_json2_)
             self._data_list.append(_v)
             self._data_map[_v.id] = _v
 
-    func get_data_list() -> Array[BuildingInteraction]:
+    func get_data_list() -> Array[ResourcePoint]:
         return self._data_list
 
     func get_data_map() -> Dictionary:
         return self._data_map
 
-    func get_item(key) -> BuildingInteraction:
+    func get_item(key) -> ResourcePoint:
         return self._data_map.get(key)
 
 
@@ -596,6 +626,27 @@ class WorldTbUnlock:
         return self._data_map.get(key)
 
 
+class ResourceTbPlacement:
+    var _data_list: Array[ResourcePlacement]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: ResourcePlacement
+            _v = ResourcePlacement.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[ResourcePlacement]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> ResourcePlacement:
+        return self._data_map.get(key)
+
+
 class ConfigTables:
     var TbItem: CommonTbItem
     var TbRecipe: CommonTbRecipe
@@ -603,10 +654,11 @@ class ConfigTables:
     var TbComp: BuildingTbComp
     var TbUpgrade: BuildingTbUpgrade
     var TbStorage: BuildingTbStorage
-    var TbCollection: BuildingTbCollection
-    var TbInteraction: BuildingTbInteraction
+    var TbInteraction: WorldTbInteraction
+    var TbPoint: ResourceTbPoint
     var TbProcessing: BuildingTbProcessing
     var TbUnlock: WorldTbUnlock
+    var TbPlacement: ResourceTbPlacement
     
     func _init(loader: Callable) -> void:
         self.TbItem = CommonTbItem.new(loader.call('common_tbitem'))
@@ -615,8 +667,9 @@ class ConfigTables:
         self.TbComp = BuildingTbComp.new(loader.call('building_tbcomp'))
         self.TbUpgrade = BuildingTbUpgrade.new(loader.call('building_tbupgrade'))
         self.TbStorage = BuildingTbStorage.new(loader.call('building_tbstorage'))
-        self.TbCollection = BuildingTbCollection.new(loader.call('building_tbcollection'))
-        self.TbInteraction = BuildingTbInteraction.new(loader.call('building_tbinteraction'))
+        self.TbInteraction = WorldTbInteraction.new(loader.call('world_tbinteraction'))
+        self.TbPoint = ResourceTbPoint.new(loader.call('resource_tbpoint'))
         self.TbProcessing = BuildingTbProcessing.new(loader.call('building_tbprocessing'))
         self.TbUnlock = WorldTbUnlock.new(loader.call('world_tbunlock'))
+        self.TbPlacement = ResourceTbPlacement.new(loader.call('resource_tbplacement'))
 

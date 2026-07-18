@@ -1,17 +1,17 @@
 extends ProgressBar
 class_name CollectProgressView
 
-# 玩家头顶的采集进度视图：监听 CollectCtrl 并显示当前轮进度。
+# 玩家头顶的采集进度视图：监听 PlayerCollectCtrl 并显示当前轮进度。
 # 它只负责显示，不判断采集条件，也不修改采集状态。
 
 # 当前视图监听的玩家采集控制器。
-@export var collect_ctrl: CollectCtrl = null
+@export var collect_ctrl: PlayerCollectCtrl = null
 
 
 # 节点就绪后连接采集信号，并保持空闲状态隐藏。
 # 形参：无。
 func _ready() -> void:
-	assert(collect_ctrl != null, "CollectProgressView：缺少 CollectCtrl。")
+	assert(collect_ctrl != null, "CollectProgressView：缺少 PlayerCollectCtrl。")
 
 	collect_ctrl.collection_started.connect(_on_collection_started)
 	collect_ctrl.collection_progress_changed.connect(_on_collection_progress_changed)

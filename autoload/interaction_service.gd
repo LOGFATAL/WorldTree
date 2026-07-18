@@ -37,7 +37,7 @@ func _ready() -> void:
 	register_handler(GlobalConfig.InteractAct.TRAVEL, _travel_handler)
 
 
-# 根据设施身份、交互位置和玩家指令解析最终动作。
+# 根据对象身份、交互位置和玩家指令解析最终动作。
 # ctx：本次交互请求的完整上下文。
 func resolve(ctx: InteractionCtx) -> GlobalConfig.InteractInfo:
 	return _resolve(ctx, true)
@@ -98,10 +98,10 @@ func _resolve(ctx: InteractionCtx, report: bool) -> GlobalConfig.InteractInfo:
 			_reject(ctx, "交互上下文缺少必要数据。")
 		return null
 
-	var info: GlobalConfig.InteractInfo = ConfigDb.facility.get_interact_info(ctx.facility_id, ctx.slot, ctx.cmd)
+	var info: GlobalConfig.InteractInfo = ConfigDb.interaction.get_interact_info(ctx.object_kind, ctx.object_id, ctx.slot, ctx.cmd)
 	if info == null:
 		if report:
-			_reject(ctx, "找不到设施 %d、位置 %s、指令 %d 对应的交互配置。" % [ctx.facility_id, ctx.slot, ctx.cmd])
+			_reject(ctx, "找不到对象 %d、位置 %s、指令 %d 对应的交互配置。" % [ctx.object_id, ctx.slot, ctx.cmd])
 		return null
 
 	if info.action <= GlobalConfig.InteractAct.NONE:

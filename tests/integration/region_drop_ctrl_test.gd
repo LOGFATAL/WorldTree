@@ -328,7 +328,7 @@ func _drop_from_new_source(drop_ctrl: RegionDropCtrl, item_id: int, amount: int,
 
 
 # 提交一批测试旧掉落，并保持拾取关闭直到调用者显式激活。
-# drop_ctrl：目标区域控制器；raw_drops：schema v2 掉落记录；next_drop_index：下一稳定序号。
+# drop_ctrl：目标区域控制器；raw_drops：当前 schema 掉落记录；next_drop_index：下一稳定序号。
 func _commit_saved_drops(drop_ctrl: RegionDropCtrl, raw_drops: Array, next_drop_index: int) -> bool:
 	var plan := drop_ctrl.build_restore_plan(raw_drops, next_drop_index, [])
 	if not _expect(plan.succeeded, "测试旧掉落应该能够建立恢复计划。"):
@@ -336,7 +336,7 @@ func _commit_saved_drops(drop_ctrl: RegionDropCtrl, raw_drops: Array, next_drop_
 	return _expect(drop_ctrl.commit_restore_plan(plan.changes), "测试旧掉落应该能够静默提交。")
 
 
-# 把局部坐标转换为 schema v2 使用的基础 Dictionary。
+# 把局部坐标转换为当前 schema 使用的基础 Dictionary。
 # local_position：准备写入测试旧档的区域局部坐标。
 func _saved_position(local_position: Vector2) -> Dictionary:
 	return {"x": local_position.x, "y": local_position.y}

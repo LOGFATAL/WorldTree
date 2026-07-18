@@ -36,6 +36,9 @@ func _ready() -> void:
 	var visited_ids := expected["session"]["visited_region_ids"] as Array
 	if not _expect(restored_save.region_host_ctrl.prepare_visited_regions(visited_ids).succeeded, "读档应准备全部已访问区域。"):
 		return
+	var world_seed := int(expected["session"]["world_seed"])
+	if not _expect(restored_save.region_host_ctrl.prepare_resource_restore(world_seed).succeeded, "读档应准备区域资源恢复。"):
+		return
 	if not _expect(restored_save.can_restore_snapshot(expected).succeeded, "完整快照预检应该成功。"):
 		return
 	if not _expect(restored_save.restore_snapshot(expected).succeeded, "完整快照静默恢复应该成功。"):
@@ -64,6 +67,9 @@ func _create_main(disabled: bool) -> Node:
 	if disabled:
 		main.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(main)
+	if not disabled:
+		var region_host := main.get_node("WorldRoot/RegionHost") as RegionHostCtrl
+		assert(region_host.initialize_new_session(7319).succeeded, "SaveRestoreTest：新游戏资源初始化失败。")
 	return main
 
 
@@ -114,8 +120,12 @@ func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
 		return false
 
 	main_save.world_unlock_ctrl.acknowledge_unlocks([&"historical_unknown_unlock"])
-	var visited := ["back_mountain", "root_surface", "world_tree_middle"]
-	return _expect(main_save.region_host_ctrl.prepare_visited_regions(visited).succeeded, "测试应准备三个已访问区域。")
+	for region_id: StringName in [&"back_mountain", &"world_tree_middle"]:
+		var spawn_id := main_save.region_host_ctrl.get_default_spawn_id(region_id)
+		var region := main_save.region_host_ctrl._prepare_region(region_id, spawn_id, true)
+		if not _expect(is_instance_valid(region), "新游戏测试应初始化区域 %s。" % region_id):
+			return false
+	return true
 
 
 # 验证恢复后的关键运行语义，而不只比较 JSON。

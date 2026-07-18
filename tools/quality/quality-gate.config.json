@@ -22,7 +22,6 @@
     "config/tables/facility.xlsx",
     "config/tables/item.xlsx",
     "config/tables/recipe.xlsx",
-    "data/json/building_tbcollection.json",
     "scenes/interactables/interaction_area.tscn",
     "scenes/interactables/purification_basin_ruin.tscn",
     "scenes/interactables/world_tree_feed_point.tscn",

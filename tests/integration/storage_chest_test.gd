@@ -59,8 +59,11 @@ func _test_config_contract() -> bool:
 		if not _expect(slot_infos[slot_index].slot_id == slot_index, "储物箱 slot_id 应该从 0 开始连续排列。"):
 			return false
 
-	var interact_info := ConfigDb.facility.get_interact_info(
-		STORAGE_FACILITY_ID, &"main", GlobalConfig.InteractCmd.PRIMARY
+	var interact_info := ConfigDb.interaction.get_interact_info(
+		GlobalConfig.InteractObjectKind.FACILITY,
+		STORAGE_FACILITY_ID,
+		&"main",
+		GlobalConfig.InteractCmd.PRIMARY
 	)
 	var has_open := interact_info != null and interact_info.action == GlobalConfig.InteractAct.OPEN
 	return _expect(has_open and not interact_info.prompt.is_empty(), "正式储物箱应该配置 main/PRIMARY/OPEN 和提示。")
@@ -113,7 +116,7 @@ func _test_facility_components(chest: Node2D) -> bool:
 		return false
 	if not _expect(save_comp.storage_binders == [binder] and save_comp.processing_comp == null, "存档组件应该只登记 storage。"):
 		return false
-	if not _expect(interactable.facility_comp == facility and interactable.action_target == ui_comp, "主交互应该路由到公共设施 UI。"):
+	if not _expect(interactable.source_comp == facility and interactable.action_target == ui_comp, "主交互应该路由到公共设施 UI。"):
 		return false
 	if not _expect(chest.get_node_or_null("ProcessingComp") == null, "普通储物箱不应该包含 ProcessingComp。"):
 		return false
