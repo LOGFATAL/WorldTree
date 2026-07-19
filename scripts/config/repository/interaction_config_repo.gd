@@ -14,7 +14,12 @@ func _init(table_value: GlobalConfig.WorldTbInteraction) -> void:
 # 返回指定对象领域、配置 ID、位置和指令对应的交互信息。
 # object_kind：InteractObjectKind；object_id：对象配置 ID；slot：交互位置；cmd：交互指令。
 func get_interact_info(object_kind: int, object_id: int, slot: StringName, cmd: int) -> GlobalConfig.InteractInfo:
-	if object_kind not in [GlobalConfig.InteractObjectKind.FACILITY, GlobalConfig.InteractObjectKind.RESOURCE_POINT]:
+	var supported_kinds := [
+		GlobalConfig.InteractObjectKind.FACILITY,
+		GlobalConfig.InteractObjectKind.RESOURCE_POINT,
+		GlobalConfig.InteractObjectKind.NPC,
+	]
+	if object_kind not in supported_kinds:
 		return null
 	var row: GlobalConfig.WorldInteraction = _table.get_item(object_id)
 	if row == null:

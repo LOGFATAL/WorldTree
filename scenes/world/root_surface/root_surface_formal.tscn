@@ -23,6 +23,7 @@
 [ext_resource type="Resource" path="res://data/definitions/resources/resource_point_scene_catalog.tres" id="17_resource_catalog"]
 [ext_resource type="Script" path="res://scripts/world/navigation/region_navigation_ctrl.gd" id="18_navigation"]
 [ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="19_navigation_blocker"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/twig_nest.tscn" id="20_twig_nest"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
 size = Vector2(160, 32)
@@ -64,7 +65,7 @@ effects = [NodePath("../UnlockEffects/BackMountainAccessEffect"), NodePath("../U
 [node name="RegionSaveCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "facilities")]
 script = ExtResource("10_save")
 region_ctrl = NodePath("..")
-facilities = [NodePath("../Interactables/RootWaterPurifierRuin01/FacilitySaveComp"), NodePath("../Interactables/SimplePurifier01/FacilitySaveComp"), NodePath("../Interactables/StorageChest01/FacilitySaveComp")]
+facilities = [NodePath("../Interactables/RootWaterPurifierRuin01/FacilitySaveComp"), NodePath("../Interactables/SimplePurifier01/FacilitySaveComp"), NodePath("../Interactables/StorageChest01/FacilitySaveComp"), NodePath("../Interactables/TwigNest01/FacilitySaveComp")]
 
 [node name="MapLayers" parent="." unique_id=1595042395 instance=ExtResource("13_surface_layers")]
 
@@ -133,6 +134,9 @@ position = Vector2(640, 512)
 [node name="StorageChest01" parent="Interactables" instance=ExtResource("14_storage_chest")]
 position = Vector2(640, 640)
 
+[node name="TwigNest01" parent="Interactables" instance=ExtResource("20_twig_nest")]
+position = Vector2(256, 544)
+
 [node name="TreehouseBed" parent="Interactables" unique_id=236279452 instance=ExtResource("5_bed")]
 position = Vector2(512, 640)
 
@@ -194,6 +198,10 @@ rotation = 1.5707964
 [node name="FromBackMountain" type="Marker2D" parent="SpawnPoints" unique_id=921255069]
 position = Vector2(512, 128)
 rotation = 1.5707964
+
+[node name="FromTwiglingNest" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(256, 448)
+rotation = -1.5707964
 
 [node name="DropFallback" type="Marker2D" parent="."]
 position = Vector2(448, 544)

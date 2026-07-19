@@ -40,6 +40,9 @@ var facing_direction := Vector2.DOWN
 # 当前配置中的类型字段缓存。
 var _type_info: GlobalConfig.TwiglingType = null
 
+# 当前正式运行使用的基础 Lv1 字段缓存。
+var _level_info: GlobalConfig.TwiglingInfo = null
+
 # 上层提供的命令移动方向；零向量表示没有命令移动。
 var _move_intent := Vector2.ZERO
 
@@ -96,13 +99,14 @@ func prepare_instance(type_id_value: int, instance_id_value: StringName) -> Syst
 	if not validation.succeeded:
 		return validation
 	var type_info := ConfigDb.twigling.get_type(type_id_value)
-	if type_info == null:
+	var level_info := ConfigDb.twigling.get_base_level_info(type_id_value)
+	if type_info == null or level_info == null:
 		return SystemResult.failure("嫩枝类型配置不存在。")
 	if not is_instance_valid(inventory):
 		return SystemResult.failure("嫩枝缺少携带容器。")
 	if not inventory.get_all_item_amounts().is_empty():
 		return SystemResult.failure("嫩枝携带容器必须为空。")
-	if is_node_ready() and inventory.get_slot_count() != type_info.carry_slot_count:
+	if is_node_ready() and inventory.get_slot_count() != level_info.slot_count:
 		return SystemResult.failure("嫩枝携带容器已经初始化，无法应用类型槽位数。")
 	if not is_instance_valid(space_shape) or not space_shape.shape is CircleShape2D:
 		return SystemResult.failure("嫩枝个人空间必须使用 CircleShape2D。")
@@ -113,8 +117,9 @@ func prepare_instance(type_id_value: int, instance_id_value: StringName) -> Syst
 	type_id = type_id_value
 	actor_instance_id = instance_id_value
 	_type_info = type_info
-	inventory.initial_slot_count = type_info.carry_slot_count
-	next_shape.radius = type_info.personal_space_radius
+	_level_info = level_info
+	inventory.initial_slot_count = level_info.slot_count
+	next_shape.radius = type_info.radius
 	space_shape.shape = next_shape
 	return SystemResult.success("嫩枝实例已经准备。")
 
@@ -147,7 +152,7 @@ func is_moving() -> bool:
 # 返回个人空间半径，供其他嫩枝进行确定性站位整理。
 # 形参：无。
 func get_personal_space_radius() -> float:
-	return _type_info.personal_space_radius if _type_info != null else 0.0
+	return _type_info.radius if _type_info != null else 0.0
 
 
 # 导出当前小人的纯字典存档数据。
@@ -211,10 +216,10 @@ func set_high_fidelity_active(active: bool) -> void:
 # 每个物理帧执行命令移动或确定性待机整理。
 # delta：Godot 传入的物理帧间隔；移动由 CharacterBody2D 处理。
 func _physics_process(_delta: float) -> void:
-	if _type_info == null or not is_high_fidelity_active():
+	if _type_info == null or _level_info == null or not is_high_fidelity_active():
 		return
 	if _move_intent != Vector2.ZERO:
-		_apply_motion(_move_intent * _type_info.move_speed)
+		_apply_motion(_move_intent * _level_info.move_speed)
 		return
 	var settle_direction := _get_settle_direction()
 	if settle_direction == Vector2.ZERO:

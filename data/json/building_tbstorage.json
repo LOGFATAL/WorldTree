@@ -89,5 +89,204 @@
         }
       ]
     ]
+  },
+  {
+    "id": 1007,
+    "info": [
+      [
+        1,
+        {
+          "storages": [
+            [
+              "storage",
+              {
+                "slots": [
+                  {
+                    "slot_id": 0,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 1,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 2,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 3,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 4,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 5,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 6,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 7,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 8,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 9,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 10,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 11,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 12,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 13,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 14,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 15,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 16,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 17,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 18,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 19,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 20,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 21,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 22,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 23,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 24,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 25,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 26,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 27,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 28,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  },
+                  {
+                    "slot_id": 29,
+                    "max_stack": 0,
+                    "item_ids": [],
+                    "item_types": []
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    ]
   }
 ]

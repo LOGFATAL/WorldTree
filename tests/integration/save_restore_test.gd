@@ -149,7 +149,12 @@ func _verify_restored_runtime(main: Node) -> bool:
 	var storage := root_surface.get_node("Interactables/StorageChest01/StorageContainer") as ItemContainerComp
 	if not _expect(storage.get_amount(1000) == 7 and storage.get_amount(1003) == 2, "正式储物箱库存没有恢复。"):
 		return false
-	return _expect(save_ctrl.region_host_ctrl.get_registered_region_ids().size() == 3, "三个已访问区域没有全部恢复。")
+	var registered_ids := save_ctrl.region_host_ctrl.get_registered_region_ids()
+	var regions_ready := registered_ids.size() == 4 and registered_ids.has(&"root_surface")
+	regions_ready = regions_ready and registered_ids.has(&"world_tree_middle")
+	regions_ready = regions_ready and registered_ids.has(&"back_mountain")
+	regions_ready = regions_ready and registered_ids.has(&"twigling_nest")
+	return _expect(regions_ready, "三个已访问区域和预加载巢庭没有全部恢复。")
 
 
 # 清理单局 Autoload，避免前一棵 Main 污染下一棵候选。

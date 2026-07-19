@@ -22,11 +22,17 @@ var _world_unlock: WorldUnlockCtrl = null
 # 世界解锁是否已经绑定正式世界树并完成初始重建。
 var _world_unlock_initialized: bool = false
 
+# 当前正式注册的唯一嫩枝巢庭控制器；测试夹具允许为空。
+var _twig_nest: TwigNestCtrl = null
+
 # 是否曾检测到第二个世界树注册。
 var _duplicate_world_tree_registration_detected: bool = false
 
 # 是否曾检测到第二个世界解锁控制器注册。
 var _duplicate_world_unlock_registration_detected: bool = false
+
+# 是否曾检测到第二个嫩枝巢庭控制器注册。
+var _duplicate_twig_nest_registration_detected: bool = false
 
 
 # 注册正式世界树控制器，并在两个所有者齐备后初始化世界解锁。
@@ -101,6 +107,29 @@ func unregister_world_unlock(ctrl: WorldUnlockCtrl) -> void:
 	_world_unlock_initialized = false
 
 
+# 注册 Main 中唯一的嫩枝巢庭控制器。
+# ctrl：完成运行时绑定的 TwigNestCtrl。
+func register_twig_nest(ctrl: TwigNestCtrl) -> bool:
+	if not is_instance_valid(ctrl):
+		GameLog.error(GameLog.SYSTEM, "不能注册无效的嫩枝巢庭控制器。")
+		return false
+	if _twig_nest == ctrl:
+		return true
+	if is_instance_valid(_twig_nest):
+		_duplicate_twig_nest_registration_detected = true
+		GameLog.error(GameLog.SYSTEM, "场景中存在多个嫩枝巢庭控制器。")
+		return false
+	_twig_nest = ctrl
+	return true
+
+
+# 注销离开场景树的嫩枝巢庭控制器。
+# ctrl：准备离开场景树的 TwigNestCtrl。
+func unregister_twig_nest(ctrl: TwigNestCtrl) -> void:
+	if _twig_nest == ctrl:
+		_twig_nest = null
+
+
 # 判断当前是否拥有一个有效世界树。
 # 形参：无。
 func has_world_tree() -> bool:
@@ -163,25 +192,41 @@ func validate_world_unlock_registration() -> bool:
 	return validation.succeeded
 
 
-# 清理上一局世界树、世界解锁注册及重复注册标记。
+# 验证嫩枝巢庭注册；正式 Main 启动时 required 必须传 true。
+# required：true 要求恰好存在一个有效巢庭，false 允许旧测试夹具没有巢庭。
+func validate_twig_nest_registration(required: bool = false) -> bool:
+	if _duplicate_twig_nest_registration_detected:
+		return false
+	if not is_instance_valid(_twig_nest):
+		return not required
+	if not _twig_nest.is_inside_tree():
+		return false
+	return _twig_nest.can_build_save_data().succeeded
+
+
+# 清理上一局世界树、世界解锁、巢庭注册及重复注册标记。
 # 形参：无。
 func reset_session_state() -> void:
 	if is_instance_valid(_world_unlock) and is_instance_valid(_world_tree):
 		_world_unlock.unbind_world_tree_source(_world_tree)
 	_world_tree = null
 	_world_unlock = null
+	_twig_nest = null
 	_world_unlock_initialized = false
 	_duplicate_world_tree_registration_detected = false
 	_duplicate_world_unlock_registration_detected = false
+	_duplicate_twig_nest_registration_detected = false
 
 
-# 结算当前夜晚，完成 pending 升级与世界解锁，然后推进日期并发布清晨反馈。
+# 结算当前夜晚，完成升级、解锁和可选巢庭出生，再推进日期并发布一次清晨反馈。
 # 形参：无。
 func resolve_night() -> SystemResult:
 	if not validate_world_tree_registration():
 		return SystemResult.failure("世界树运行时装配无效，无法完成夜晚结算。")
 	if not validate_world_unlock_registration():
 		return SystemResult.failure("世界解锁运行时装配无效，无法完成夜晚结算。")
+	if not validate_twig_nest_registration(false):
+		return SystemResult.failure("嫩枝巢庭运行时装配无效，无法完成夜晚结算。")
 
 	var previous_day := GameClockService.get_day()
 	var previous_level := _world_tree.get_current_level()
@@ -189,7 +234,6 @@ func resolve_night() -> SystemResult:
 	var upgrade_validation := _world_tree.can_complete_pending_upgrade()
 	if not upgrade_validation.succeeded:
 		return upgrade_validation
-
 	if has_pending_upgrade:
 		var unlock_validation := _world_unlock.can_apply_condition_change(
 			GlobalConfig.CondType.BUILDING_LEVEL,
@@ -199,12 +243,22 @@ func resolve_night() -> SystemResult:
 		if not unlock_validation.succeeded:
 			return unlock_validation
 
+	var nest_preparation := SystemResult.success("当前测试会话没有嫩枝巢庭。", {
+		"status": TwigNestCtrl.NIGHT_NO_PENDING,
+	})
+	if is_instance_valid(_twig_nest):
+		nest_preparation = _twig_nest.prepare_night_birth()
+		if not nest_preparation.succeeded:
+			return nest_preparation
+	var nest_status: StringName = nest_preparation.changes.get("status", TwigNestCtrl.NIGHT_NO_PENDING)
+
 	night_started.emit(previous_day)
 
 	var unlock_batch := WorldUnlockBatch.new()
 	if has_pending_upgrade:
 		var upgrade_result := _world_tree.complete_pending_upgrade()
 		if not upgrade_result.succeeded:
+			_cancel_prepared_nest_birth(nest_status)
 			GameLog.error(GameLog.WORLD_TREE, "夜晚预检通过后，世界树升级提交失败。", {
 				"previous_day": previous_day,
 				"previous_level": previous_level,
@@ -217,7 +271,20 @@ func resolve_night() -> SystemResult:
 			WorldTreeCtrl.WORLD_TREE_FACILITY_ID
 		)
 		if unlock_batch == null:
+			_cancel_prepared_nest_birth(nest_status)
 			return SystemResult.failure("世界树升级完成，但世界解锁提交失败。")
+
+	var nest_summary := {"status": "none", "kind": "none", "twigling_instance_id": ""}
+	if nest_status == TwigNestCtrl.NIGHT_WAITING_FOR_SPACE:
+		nest_summary["status"] = "waiting_for_space"
+		nest_summary["kind"] = _get_nest_kind_name(int(nest_preparation.changes.get("kind", 0)))
+	elif nest_status == TwigNestCtrl.NIGHT_READY:
+		var birth_result := _twig_nest.commit_night_birth()
+		if not birth_result.succeeded:
+			return birth_result
+		nest_summary["status"] = "completed"
+		nest_summary["kind"] = _get_nest_kind_name(int(birth_result.changes.get("kind", 0)))
+		nest_summary["twigling_instance_id"] = String(birth_result.changes.get("twigling_instance_id", ""))
 
 	var current_day := GameClockService.advance_day()
 	var current_level := _world_tree.get_current_level()
@@ -227,7 +294,8 @@ func resolve_night() -> SystemResult:
 		current_day,
 		current_level,
 		upgrade_completed,
-		displayed_messages
+		displayed_messages,
+		nest_summary
 	)
 
 	FeedbackService.set_message(feedback_message)
@@ -243,6 +311,7 @@ func resolve_night() -> SystemResult:
 		},
 		"newly_unlocked_ids": unlock_batch.newly_unlocked_ids,
 		"displayed_messages": displayed_messages,
+		"twig_nest": nest_summary,
 		"feedback_message": feedback_message,
 	}
 	night_completed.emit(summary)
@@ -295,19 +364,52 @@ func _get_displayed_messages(summary_messages: Array[String]) -> Array[String]:
 # current_level：夜晚提交后的世界树等级。
 # upgrade_completed：本夜是否完成了世界树升级。
 # displayed_messages：本次实际显示的最多三条解锁摘要。
+# nest_summary：本夜巢庭出生阶段的稳定摘要。
 func _build_feedback_message(
 	current_day: int,
 	current_level: int,
 	upgrade_completed: bool,
-	displayed_messages: Array[String]
+	displayed_messages: Array[String],
+	nest_summary: Dictionary
 ) -> String:
-	if not upgrade_completed:
+	var nest_status := String(nest_summary.get("status", "none"))
+	if not upgrade_completed and displayed_messages.is_empty() and nest_status == "none":
 		return "第 %d 天清晨：一夜平静过去。" % current_day
 
-	var lines := PackedStringArray([
-		"第 %d 天清晨：世界树成长至 Lv%d。" % [current_day, current_level],
-	])
+	var headline := "第 %d 天清晨：" % current_day
+	if upgrade_completed:
+		headline += "世界树成长至 Lv%d。" % current_level
+	elif nest_status == "completed":
+		headline += "巢庭迎来了一位新的嫩枝小人。"
+	elif nest_status == "waiting_for_space":
+		headline += "巢庭的培育仍在等待空余位置。"
+	else:
+		headline += "新的变化已经发生。"
+	var lines := PackedStringArray([headline])
 	for message: String in displayed_messages:
 		lines.append("- %s" % message)
+	if upgrade_completed and nest_status == "completed":
+		lines.append("- 巢庭迎来了一位新的嫩枝小人。")
+	elif upgrade_completed and nest_status == "waiting_for_space":
+		lines.append("- 巢庭的培育仍在等待空余位置。")
 
 	return "\n".join(lines)
+
+
+# 在其他夜晚阶段提交失败时释放尚未提交的巢庭出生计划。
+# nest_status：prepare_night_birth() 返回的稳定状态。
+func _cancel_prepared_nest_birth(nest_status: StringName) -> void:
+	if nest_status == TwigNestCtrl.NIGHT_READY and is_instance_valid(_twig_nest):
+		_twig_nest.cancel_night_birth()
+
+
+# 把巢庭 PendingKind 转成清晨摘要使用的稳定文本。
+# kind：TwigNestCtrl.PendingKind 枚举值。
+func _get_nest_kind_name(kind: int) -> String:
+	match kind:
+		TwigNestCtrl.PendingKind.FIRST_FREE:
+			return "first_free"
+		TwigNestCtrl.PendingKind.PAID:
+			return "paid"
+		_:
+			return "none"

@@ -46,6 +46,9 @@ var world: WorldConfigRepo = null
 
 # 嫩枝类型的配置查询仓库。
 var twigling: TwiglingConfigRepo = null
+
+# 嫩枝巢庭等级与培育成本的配置查询仓库。
+var twig_nest: TwigNestConfigRepo = null
 #----------------------------------------------------------------------------#
 
 
@@ -68,6 +71,7 @@ func reload_config() -> bool:
 	resource_point = null
 	world = null
 	twigling = null
+	twig_nest = null
 
 	_tables = GlobalConfig.ConfigTables.new(Callable(self, "_load_json_table"))
 	if _tables == null or not _load_errors.is_empty():
@@ -94,6 +98,24 @@ func reload_config() -> bool:
 		resource_point = null
 		world = null
 		twigling = null
+		twig_nest = null
+		_load_state = LoadState.FAILED
+		return false
+
+	twig_nest = TwigNestConfigRepo.new(_tables.TbNest, _tables.TbBreeding)
+	var nest_validation := twig_nest.validate_catalog(twigling, item)
+	if not nest_validation.succeeded:
+		_load_errors.append(nest_validation.message)
+		GameLog.error(GameLog.CONFIG, nest_validation.message)
+		_tables = null
+		item = null
+		recipe = null
+		facility = null
+		interaction = null
+		resource_point = null
+		world = null
+		twigling = null
+		twig_nest = null
 		_load_state = LoadState.FAILED
 		return false
 

@@ -1,0 +1,98 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/talk/twig_steward_view.gd" id="1_steward_view"]
+
+[node name="TwigStewardView" type="Control"]
+custom_minimum_size = Vector2(380, 260)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_steward_view")
+
+[node name="MenuView" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="Greeting" type="Label" parent="MenuView"]
+layout_mode = 2
+size_flags_vertical = 3
+text = "巢庭会记住每一颗愿意扎根的嫩芽。"
+autowrap_mode = 2
+vertical_alignment = 1
+
+[node name="OpenCultivationButton" type="Button" parent="MenuView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "培育"
+
+[node name="LeaveButton" type="Button" parent="MenuView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "离开"
+
+[node name="CultivationView" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 8
+
+[node name="CapacityLabel" type="Label" parent="CultivationView"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "小人：0 / 0"
+
+[node name="PendingLabel" type="Label" parent="CultivationView"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "当前没有等待中的培育"
+autowrap_mode = 2
+
+[node name="TypeLabel" type="Label" parent="CultivationView"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "培育类型：不可用"
+
+[node name="CostList" type="VBoxContainer" parent="CultivationView"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="FeedbackLabel" type="Label" parent="CultivationView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Actions" type="HBoxContainer" parent="CultivationView"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BackButton" type="Button" parent="CultivationView/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+text = "返回"
+
+[node name="CultivateButton" type="Button" parent="CultivationView/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "提交培育"

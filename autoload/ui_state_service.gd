@@ -1,9 +1,20 @@
 extends Node
 
+# 全局模态 UI 状态服务：独占当前面板类型、玩家和交互上下文，并发布打开请求。
+
+# 同一时刻最多存在一个的正式模态界面类型。
 enum ModalUi {
+	# 当前没有模态界面。
 	NONE,
+
+	# 玩家背包面板。
 	PLAYER_PANEL,
+
+	# 设施操作面板。
 	FACILITY,
+
+	# NPC 交谈面板。
+	TALK,
 }
 
 # 当前模态界面发生变化时发出。
@@ -14,6 +25,9 @@ signal player_panel_open_requested(player: PlayerCtrl, reuse_item_session: bool)
 
 # 请求打开设施面板时发出。
 signal facility_panel_open_requested(ctx: InteractionCtx)
+
+# 请求打开公共交谈面板时发出。
+signal talk_panel_open_requested(ctx: InteractionCtx)
 
 # 当前打开的模态界面。
 var active_modal: ModalUi = ModalUi.NONE
@@ -61,6 +75,23 @@ func open_facility_panel(ctx: InteractionCtx) -> SystemResult:
 	active_modal_changed.emit(previous, active_modal)
 	facility_panel_open_requested.emit(ctx)
 	return SystemResult.success("打开设施界面。")
+
+
+# 请求打开 TALK 模态面板。
+# ctx：包含 Player、TalkComp 和说话者身份的交互上下文。
+func open_talk_panel(ctx: InteractionCtx) -> SystemResult:
+	if ctx == null or not ctx.actor is PlayerCtrl or not ctx.action_target is TalkComp:
+		return SystemResult.failure("交谈界面缺少有效上下文。")
+	if active_modal != ModalUi.NONE:
+		return SystemResult.failure("当前已有模态界面打开。")
+
+	var previous := active_modal
+	active_modal = ModalUi.TALK
+	active_player = ctx.actor as PlayerCtrl
+	active_context = ctx
+	active_modal_changed.emit(previous, active_modal)
+	talk_panel_open_requested.emit(ctx)
+	return SystemResult.success("打开交谈界面。")
 
 
 # 在面板完成安全清理后提交关闭状态。

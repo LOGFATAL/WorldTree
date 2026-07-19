@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/npcs/twig_steward_ctrl.gd" id="1_steward"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/actors/player_placeholder_32x64.png" id="2_visual"]
+[ext_resource type="Script" path="res://scripts/components/npc_interaction_source_comp.gd" id="3_source"]
+[ext_resource type="Script" path="res://scripts/components/talk_comp.gd" id="4_talk"]
+[ext_resource type="Script" path="res://scripts/components/interactable_comp.gd" id="5_interactable"]
+[ext_resource type="PackedScene" path="res://scenes/ui/talk/twig_steward_view.tscn" id="6_view"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_steward"]
+radius = 8.0
+height = 24.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_interaction"]
+radius = 44.0
+
+[node name="TwigSteward" type="CharacterBody2D" node_paths=PackedStringArray("body_collision")]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_steward")
+actor_instance_id = &"npc_3000_0001"
+body_collision = NodePath("BodyCollision")
+
+[node name="VisualSprite" type="Sprite2D" parent="."]
+position = Vector2(0, -24)
+scale = Vector2(0.5, 0.5)
+modulate = Color(0.84, 0.72, 0.34, 1)
+texture = ExtResource("2_visual")
+
+[node name="BodyCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, -10)
+shape = SubResource("CapsuleShape2D_steward")
+
+[node name="NpcInteractionSource" type="Node" parent="." node_paths=PackedStringArray("actor_ctrl")]
+script = ExtResource("3_source")
+npc_id = 3000
+actor_ctrl = NodePath("..")
+
+[node name="TalkComp" type="Node" parent="." node_paths=PackedStringArray("talk_target")]
+script = ExtResource("4_talk")
+speaker_name = "枝管家"
+talk_view_scene = ExtResource("6_view")
+talk_target = NodePath("..")
+
+[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
+collision_mask = 2
+script = ExtResource("5_interactable")
+source_comp = NodePath("../NpcInteractionSource")
+slot = &"main"
+action_target = NodePath("../TalkComp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable"]
+shape = SubResource("CircleShape2D_interaction")

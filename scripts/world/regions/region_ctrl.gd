@@ -160,7 +160,9 @@ func _build_spawn_index() -> void:
 
 	for child: Node in spawn_points.get_children():
 		var marker := child as Marker2D
-		assert(marker != null, "RegionCtrl：SpawnPoints 只能包含 Marker2D。")
+		if marker == null:
+			assert(child is Node2D, "RegionCtrl：SpawnPoints 只能包含 Marker2D 或空间分组节点。")
+			continue
 
 		var spawn_id := StringName(String(marker.name).to_snake_case())
 		assert(not spawn_id.is_empty(), "RegionCtrl：Spawn ID 不能为空。")

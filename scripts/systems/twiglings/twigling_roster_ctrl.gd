@@ -19,6 +19,9 @@ var _twiglings: Dictionary[StringName, TwiglingCtrl] = {}
 # 下一个可分配的稳定编号；删除和异常退出都不回退。
 var _next_twigling_index: int = 1
 
+# 已完成创建但等待上层领域事务发布的实例 ID。
+var _unpublished_creation_ids: Dictionary[StringName, bool] = {}
+
 # 创建事务锁。
 var _creating: bool = false
 
@@ -59,7 +62,8 @@ func can_create_twigling(type_id: int, spawn_point: Marker2D) -> SystemResult:
 # 原子创建并登记一只嫩枝；成功后 changes 带回实例 ID 和节点。
 # type_id：配置中的嫩枝类型 ID。
 # spawn_point：必须属于已注册 RegionCtrl 的专用出生点 Marker2D。
-func try_create_twigling(type_id: int, spawn_point: Marker2D) -> SystemResult:
+# publish_immediately：false 允许上层先提交关联领域状态，再显式发布创建信号。
+func try_create_twigling(type_id: int, spawn_point: Marker2D, publish_immediately: bool = true) -> SystemResult:
 	if _creating or _restoring:
 		return SystemResult.failure("嫩枝名册事务中不能创建。")
 	var initial_validation := _validate_creation(type_id, spawn_point)
@@ -90,11 +94,26 @@ func try_create_twigling(type_id: int, spawn_point: Marker2D) -> SystemResult:
 	_register_twigling(candidate)
 	_next_twigling_index += 1
 	_creating = false
-	twigling_created.emit(candidate)
+	if publish_immediately:
+		twigling_created.emit(candidate)
+	else:
+		_unpublished_creation_ids[instance_id] = true
 	return SystemResult.success("嫩枝已经创建。", {
 		"instance_id": String(instance_id),
 		"twigling": candidate,
 	})
+
+
+# 发布一次由延迟模式完整创建且仍在名册中的嫩枝。
+# twigling：try_create_twigling(..., false) 返回的完整实例。
+func publish_twigling_created(twigling: TwiglingCtrl) -> bool:
+	if not is_instance_valid(twigling) or not _unpublished_creation_ids.has(twigling.actor_instance_id):
+		return false
+	if get_twigling(twigling.actor_instance_id) != twigling:
+		return false
+	_unpublished_creation_ids.erase(twigling.actor_instance_id)
+	twigling_created.emit(twigling)
+	return true
 
 
 # 按稳定实例 ID 查询一只嫩枝。
@@ -316,7 +335,7 @@ func _validate_creation(type_id: int, spawn_point: Marker2D) -> SystemResult:
 	if _twiglings.has(_build_next_instance_id()):
 		return SystemResult.failure("嫩枝实例编号已经被占用。")
 	var type_info := ConfigDb.twigling.get_type(type_id)
-	if _spawn_is_occupied(region, local_position, type_info.personal_space_radius):
+	if _spawn_is_occupied(region, local_position, type_info.radius):
 		return SystemResult.failure("嫩枝出生点当前没有足够空间。")
 	return SystemResult.success("嫩枝创建预检通过。")
 
@@ -393,9 +412,9 @@ func _validate_unit_data(raw_data: Variant, instance_id: StringName) -> SystemRe
 		return SystemResult.failure("嫩枝 %s 位置或朝向无效。" % instance_id)
 	if not data["inventory_slots"] is Array:
 		return SystemResult.failure("嫩枝 %s 携带物存档必须是 Array。" % instance_id)
-	var type_info := ConfigDb.twigling.get_type(int(data["type_id"]))
+	var level_info := ConfigDb.twigling.get_base_level_info(int(data["type_id"]))
 	var inventory_probe := ItemContainerComp.new()
-	inventory_probe.setup_default_slots(type_info.carry_slot_count, false)
+	inventory_probe.setup_default_slots(level_info.slot_count, false)
 	var inventory_valid := inventory_probe.can_restore_slot_save_data(data["inventory_slots"])
 	inventory_probe.free()
 	if not inventory_valid:
@@ -413,6 +432,7 @@ func _register_twigling(twigling: TwiglingCtrl) -> void:
 # 小人离开场景树后移除失效索引。
 # instance_id：正在退出的稳定实例 ID。
 func _on_twigling_exiting(instance_id: StringName) -> void:
+	_unpublished_creation_ids.erase(instance_id)
 	if not _shutting_down:
 		_twiglings.erase(instance_id)
 

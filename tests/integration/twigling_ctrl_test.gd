@@ -10,6 +10,9 @@ const MAIN_SCENE := preload("res://scenes/app/main.tscn")
 func _ready() -> void:
 	if not _expect(ConfigDb.is_loaded(), "TwiglingCtrlTest：ConfigDb 应该已经加载。"):
 		return
+	var base_level_info := ConfigDb.twigling.get_base_level_info(1000)
+	if not _expect(base_level_info != null, "基础嫩枝应该拥有有效的 Lv1 配置。"):
+		return
 	var main := MAIN_SCENE.instantiate()
 	add_child(main)
 	await get_tree().process_frame
@@ -22,7 +25,7 @@ func _ready() -> void:
 	var first := first_result.changes["twigling"] as TwiglingCtrl
 	if not _expect(first.type_id is int and first.type_id == 1000, "嫩枝 type_id 应该是 int 1000。"):
 		return
-	if not _expect(first.inventory.get_slot_count() == 1, "基础嫩枝应该读取 1 个携带槽位。"):
+	if not _expect(first.inventory.get_slot_count() == base_level_info.slot_count, "基础嫩枝应该读取当前配置的 Lv1 携带槽位。"):
 		return
 	if not _expect(first.get_region_ctrl() == region, "嫩枝应该挂在出生点所属区域。"):
 		return

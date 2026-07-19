@@ -24,6 +24,9 @@ signal load_completed()
 # 当前 Main 的唯一嫩枝小人名册。
 @export var twigling_roster_ctrl: TwiglingRosterCtrl = null
 
+# 当前 Main 的唯一嫩枝巢庭领域控制器。
+@export var twig_nest_ctrl: TwigNestCtrl = null
+
 # 可整体隐藏的世界根节点。
 @export var world_root: Node2D = null
 
@@ -43,6 +46,7 @@ func _ready() -> void:
 	assert(is_instance_valid(world_unlock_ctrl), "MainSaveCtrl：缺少 WorldUnlockCtrl。")
 	assert(is_instance_valid(item_ui_session), "MainSaveCtrl：缺少 ItemUiSessionCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "MainSaveCtrl：缺少 TwiglingRosterCtrl。")
+	assert(is_instance_valid(twig_nest_ctrl), "MainSaveCtrl：缺少 TwigNestCtrl。")
 	assert(is_instance_valid(world_root), "MainSaveCtrl：缺少 WorldRoot。")
 	assert(is_instance_valid(ui_root), "MainSaveCtrl：缺少 UiRoot。")
 	NightService.night_completed.connect(_on_night_completed)
@@ -92,6 +96,7 @@ func build_gameplay_snapshot() -> SystemResult:
 		"world_tree": world_tree_data,
 		"world_unlock": world_unlock_ctrl.get_save_data(),
 		"twiglings": twigling_roster_ctrl.get_save_data(),
+		"twig_nest": twig_nest_ctrl.get_save_data(),
 		"regions": region_data,
 	}
 	return SystemResult.success("玩法快照已经构建。", {"snapshot": snapshot})
@@ -129,7 +134,10 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 # 为玩家、世界树、设施容器和全部区域地面建立无副作用组合恢复计划。
 # snapshot：SaveService 已迁移到当前 schema 的完整存档。
 func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
-	for section_name: String in ["clock", "session", "player", "world_tree", "world_unlock", "twiglings", "regions"]:
+	var required_sections: Array[String] = [
+		"clock", "session", "player", "world_tree", "world_unlock", "twiglings", "twig_nest", "regions"
+	]
+	for section_name: String in required_sections:
 		if not snapshot.get(section_name) is Dictionary:
 			return SystemResult.failure("存档缺少领域分区：%s。" % section_name)
 	if not NightService.validate_world_tree_registration() or not NightService.validate_world_unlock_registration():
@@ -201,6 +209,17 @@ func _validate_adjusted_snapshot(snapshot: Dictionary) -> SystemResult:
 	var twigling_validation := twigling_roster_ctrl.can_load_save_data(snapshot["twiglings"])
 	if not twigling_validation.succeeded:
 		return twigling_validation
+	var saved_nest_level := _get_saved_twig_nest_level(snapshot)
+	if saved_nest_level < 0:
+		return SystemResult.failure("存档缺少外部巢庭设施等级。")
+	var saved_twigling_count: int = ((snapshot["twiglings"] as Dictionary)["units"] as Dictionary).size()
+	var nest_validation := twig_nest_ctrl.can_load_save_data(
+		snapshot["twig_nest"],
+		saved_nest_level,
+		saved_twigling_count
+	)
+	if not nest_validation.succeeded:
+		return nest_validation
 
 	var regions := snapshot["regions"] as Dictionary
 	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
@@ -211,6 +230,31 @@ func _validate_adjusted_snapshot(snapshot: Dictionary) -> SystemResult:
 		if not region_validation.succeeded:
 			return SystemResult.failure("区域 %s 无法恢复：%s" % [region_id, region_validation.message])
 	return SystemResult.success("完整玩法快照有效。")
+
+
+# 从地表设施快照读取唯一外部巢庭的保存等级。
+# snapshot：包含 regions 分区的候选完整快照。
+func _get_saved_twig_nest_level(snapshot: Dictionary) -> int:
+	if not snapshot.get("regions") is Dictionary:
+		return -1
+	var regions := snapshot["regions"] as Dictionary
+	if not regions.get("root_surface") is Dictionary:
+		return -1
+	var root_surface := regions["root_surface"] as Dictionary
+	if not root_surface.get("facilities") is Dictionary:
+		return -1
+	var facilities := root_surface["facilities"] as Dictionary
+	var instance_id := String(twig_nest_ctrl.facility_comp.instance_id)
+	if not facilities.get(instance_id) is Dictionary:
+		return -1
+	var nest_facility := facilities[instance_id] as Dictionary
+	var saved_level: Variant = nest_facility.get("level")
+	if not saved_level is int and not saved_level is float:
+		return -1
+	var number := float(saved_level)
+	if is_nan(number) or is_inf(number) or number != floorf(number) or number < 0.0:
+		return -1
+	return int(number)
 
 
 # 为全部正式库存建立当前配置下的确定性重装计划并写入快照副本。
@@ -412,6 +456,9 @@ func _can_build_snapshot() -> SystemResult:
 	var twigling_result := twigling_roster_ctrl.can_build_save_data()
 	if not twigling_result.succeeded:
 		return twigling_result
+	var nest_result := twig_nest_ctrl.can_build_save_data()
+	if not nest_result.succeeded:
+		return nest_result
 	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
 		if not is_instance_valid(region) or not is_instance_valid(region.region_drop_ctrl):
 			return SystemResult.failure("已访问区域缺少掉落存档所有者。")
@@ -483,6 +530,9 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var twigling_result := twigling_roster_ctrl.load_save_data(roster_plan.changes["data"])
 	if not twigling_result.succeeded:
 		return twigling_result
+	var nest_result := twig_nest_ctrl.load_save_data(snapshot["twig_nest"])
+	if not nest_result.succeeded:
+		return nest_result
 	var clock_result := GameClockService.load_save_data(snapshot["clock"])
 	if not clock_result.succeeded:
 		return clock_result

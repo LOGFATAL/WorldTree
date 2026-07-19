@@ -88,7 +88,12 @@ func _test_initial_contract() -> bool:
 	var root_surface := _host.initial_region
 	if not _expect(_host.get_active_region_id() == &"root_surface", "启动活动区域应该是 root_surface。"):
 		return false
-	if not _expect(_host.get_child_count() == 1, "启动时中部和后山不应该提前实例化。"):
+	var twigling_nest := _host.get_registered_region(&"twigling_nest")
+	if not _expect(is_instance_valid(twigling_nest) and not twigling_nest.is_region_active(), "启动时巢庭内部应该已经缓存并保持停用。"):
+		return false
+	if not _expect(_host.get_registered_region(&"world_tree_middle") == null, "启动时世界树中部不应该提前实例化。"):
+		return false
+	if not _expect(_host.get_registered_region(&"back_mountain") == null, "启动时后山不应该提前实例化。"):
 		return false
 	if not _expect(_main.find_children("*", "PlayerCtrl", true, false).size() == 1, "Main 中必须只有一个 PlayerCtrl。"):
 		return false

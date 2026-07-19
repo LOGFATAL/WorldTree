@@ -190,5 +190,57 @@
         }
       ]
     ]
+  },
+  {
+    "id": 1018,
+    "bindings": [
+      [
+        "repair",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 4,
+                "prompt": "修复"
+              }
+            ]
+          ]
+        }
+      ],
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 5,
+                "prompt": "进入"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 3000,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 6,
+                "prompt": "交谈"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
   }
 ]

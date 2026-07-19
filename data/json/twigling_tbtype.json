@@ -1,10 +1,42 @@
 [
   {
     "id": 1000,
-    "display_name": "基础嫩枝",
-    "move_speed": 80,
-    "carry_slot_count": 1,
-    "personal_space_radius": 20,
-    "idle_settle_speed": 24
+    "name": "搬运小人",
+    "radius": 20,
+    "idle_settle_speed": 24,
+    "level_infos": [
+      [
+        1,
+        {
+          "move_speed": 80,
+          "slot_count": 1,
+          "upgrade_exp": 100
+        }
+      ],
+      [
+        2,
+        {
+          "move_speed": 100,
+          "slot_count": 2,
+          "upgrade_exp": 100
+        }
+      ]
+    ]
+  },
+  {
+    "id": 1001,
+    "name": "配方小人",
+    "radius": 20,
+    "idle_settle_speed": 24,
+    "level_infos": [
+      [
+        1,
+        {
+          "move_speed": 80,
+          "slot_count": 4,
+          "upgrade_exp": 100
+        }
+      ]
+    ]
   }
 ]

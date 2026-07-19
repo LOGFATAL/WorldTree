@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/regions/region_map_layers.gd" id="1_map_layers"]
+[ext_resource type="TileSet" path="res://assets/tilesets/navigation_blockers_16.tres" id="2_navigation"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_horizontal"]
+size = Vector2(1024, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_vertical"]
+size = Vector2(32, 576)
+
+[node name="TwiglingNestMapLayers" type="Node2D"]
+script = ExtResource("1_map_layers")
+
+[node name="Ground" type="ColorRect" parent="."]
+z_index = -100
+offset_right = 1024.0
+offset_bottom = 576.0
+mouse_filter = 2
+color = Color(0.22, 0.31, 0.2, 1)
+
+[node name="InnerFloor" type="Polygon2D" parent="."]
+z_index = -90
+polygon = PackedVector2Array(96, 80, 928, 80, 928, 528, 96, 528)
+color = Color(0.35, 0.27, 0.2, 1)
+
+[node name="NavigationBlockers" type="TileMapLayer" parent="."]
+visible = false
+tile_set = ExtResource("2_navigation")
+
+[node name="MapBounds" type="StaticBody2D" parent="."]
+
+[node name="TopBoundary" type="CollisionShape2D" parent="MapBounds"]
+position = Vector2(512, -16)
+shape = SubResource("RectangleShape2D_horizontal")
+
+[node name="BottomBoundary" type="CollisionShape2D" parent="MapBounds"]
+position = Vector2(512, 592)
+shape = SubResource("RectangleShape2D_horizontal")
+
+[node name="LeftBoundary" type="CollisionShape2D" parent="MapBounds"]
+position = Vector2(-16, 288)
+shape = SubResource("RectangleShape2D_vertical")
+
+[node name="RightBoundary" type="CollisionShape2D" parent="MapBounds"]
+position = Vector2(1040, 288)
+shape = SubResource("RectangleShape2D_vertical")

@@ -36,6 +36,9 @@ const REPAIR_TARGET_LEVEL: int = 1
 # 修复提交前需要一起预检并应用的设施存储装配器。
 @export var storage_binders: Array[FacilityStorageBinder] = []
 
+# 可选的设施专属修复领域参与者；普通设施保持为空。
+@export var repair_participant: Node = null
+
 # 当前是否正在提交一次设施修复事务。
 var _transaction_locked: bool = false
 
@@ -57,6 +60,12 @@ func _ready() -> void:
 	for binder: FacilityStorageBinder in storage_binders:
 		assert(binder != null, "FacilityRepairComp：storage_binders 包含空引用。")
 		assert(binder.facility_comp == facility_comp, "FacilityRepairComp：Binder 必须属于同一设施。")
+	if repair_participant != null:
+		assert(repair_participant.has_method("can_prepare_facility_repair"), "FacilityRepairComp：参与者缺少修复预检接口。")
+		assert(repair_participant.has_method("begin_facility_repair"), "FacilityRepairComp：参与者缺少修复开始接口。")
+		assert(repair_participant.has_method("commit_facility_repair"), "FacilityRepairComp：参与者缺少修复提交接口。")
+		assert(repair_participant.has_method("rollback_facility_repair"), "FacilityRepairComp：参与者缺少修复回滚接口。")
+		assert(repair_participant.has_method("publish_facility_repair"), "FacilityRepairComp：参与者缺少修复发布接口。")
 
 	sync_from_level()
 
@@ -120,6 +129,13 @@ func can_repair(player_items: ItemContainerComp) -> SystemResult:
 	for binder: FacilityStorageBinder in storage_binders:
 		if not binder.can_apply_level(REPAIR_TARGET_LEVEL):
 			return SystemResult.failure("当前设施的启用配置不可用。")
+	if is_instance_valid(repair_participant):
+		var participant_validation := repair_participant.call(
+			"can_prepare_facility_repair",
+			REPAIR_TARGET_LEVEL
+		) as SystemResult
+		if participant_validation == null or not participant_validation.succeeded:
+			return participant_validation if participant_validation != null else SystemResult.failure("设施修复参与者预检失败。")
 
 	return SystemResult.success("可以修复当前设施。")
 
@@ -151,16 +167,39 @@ func try_repair(player_items: ItemContainerComp) -> SystemResult:
 			return storage_plan_result
 		plans.append({"container": binder.container, "plan": storage_plan_result.changes})
 
+	var participant_plan: Dictionary = {}
+	if is_instance_valid(repair_participant):
+		var participant_result := repair_participant.call("begin_facility_repair", REPAIR_TARGET_LEVEL) as SystemResult
+		if participant_result == null or not participant_result.succeeded:
+			_transaction_locked = false
+			return participant_result if participant_result != null else SystemResult.failure("设施修复参与者准备失败。")
+		participant_plan = participant_result.changes
+
 	if not _commit_slot_plans(plans):
+		_rollback_repair_participant(participant_plan)
 		_transaction_locked = false
 		return SystemResult.failure("设施修复状态提交失败。")
+	if not participant_plan.is_empty() and not repair_participant.call("commit_facility_repair", participant_plan):
+		var storage_rolled_back := _rollback_slot_plans(plans, plans.size())
+		var participant_rolled_back := _rollback_repair_participant(participant_plan)
+		if not storage_rolled_back or not participant_rolled_back:
+			_transaction_faulted = true
+		GameLog.error(GameLog.FACILITY, "设施修复参与者提交违反预检不变量。")
+		assert(false, "FacilityRepairComp：修复参与者提交失败。")
+		_transaction_locked = false
+		return SystemResult.failure("设施修复参与者提交失败。")
 
 	var previous_level := facility_comp.level
 	_apply_active_state()
 	facility_comp.set_level(REPAIR_TARGET_LEVEL)
 	if not _publish_slot_plans(plans):
+		_publish_repair_participant(participant_plan)
 		_transaction_locked = false
 		return SystemResult.failure("设施修复状态通知失败。")
+	if not _publish_repair_participant(participant_plan):
+		_transaction_faulted = true
+		_transaction_locked = false
+		return SystemResult.failure("设施修复参与者通知失败。")
 	repair_completed.emit(previous_level, facility_comp.level)
 	_transaction_locked = false
 
@@ -232,6 +271,26 @@ func _publish_slot_plans(plans: Array[Dictionary]) -> bool:
 		assert(false, "FacilityRepairComp：槽位计划发布违反预检不变量。")
 		return false
 	return true
+
+
+# 回滚并解锁可选的设施专属修复参与者。
+# participant_plan：参与者 begin_facility_repair() 返回的计划；空计划表示没有参与者。
+func _rollback_repair_participant(participant_plan: Dictionary) -> bool:
+	if participant_plan.is_empty():
+		return true
+	if not is_instance_valid(repair_participant):
+		return false
+	return bool(repair_participant.call("rollback_facility_repair", participant_plan))
+
+
+# 发布可选设施专属修复参与者的最终领域信号。
+# participant_plan：参与者已经静默提交的修复计划；空计划表示没有参与者。
+func _publish_repair_participant(participant_plan: Dictionary) -> bool:
+	if participant_plan.is_empty():
+		return true
+	if not is_instance_valid(repair_participant):
+		return false
+	return bool(repair_participant.call("publish_facility_repair", participant_plan))
 
 
 # 把视觉和交互切换到正式启用状态；调用方负责最后提交等级。

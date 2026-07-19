@@ -25,6 +25,9 @@ const CANCEL_ACTION := &"ui_cancel"
 # 当前场景中的设施面板控制器。
 @export var facility_panel: FacilityPanelCtrl = null
 
+# 当前场景中的公共交谈面板控制器。
+@export var talk_panel: TalkPanelCtrl = null
+
 # 当前是否需要等待物理交互键真正松开后才恢复 held 查询。
 var _interact_suppressed_until_release := false
 
@@ -39,6 +42,7 @@ func _ready() -> void:
 	assert(player_interactor != null, "GameInputCtrl：缺少 PlayerInteractor。")
 	assert(player_panel != null, "GameInputCtrl：缺少 PlayerPanel。")
 	assert(facility_panel != null, "GameInputCtrl：缺少 FacilityPanel。")
+	assert(talk_panel != null, "GameInputCtrl：缺少 TalkPanel。")
 
 	player.bind_input_ctrl(self)
 	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
@@ -93,6 +97,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if modal == UiStateService.ModalUi.PLAYER_PANEL:
 			player_panel.try_close_panel()
+		elif modal == UiStateService.ModalUi.TALK:
+			talk_panel.try_close_panel()
 		else:
 			facility_panel.try_close_panel()
 

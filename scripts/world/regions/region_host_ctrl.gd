@@ -23,6 +23,10 @@ signal region_registered(region: RegionCtrl)
 const ROOT_SURFACE_REGION_ID: StringName = &"root_surface"
 const INITIAL_SPAWN_ID: StringName = &"initial"
 
+# Main 启动时必须预加载的嫩枝巢庭内部区域和玩家落点。
+const TWIG_NEST_REGION_ID: StringName = &"twigling_nest"
+const TWIG_NEST_ENTRY_SPAWN_ID: StringName = &"player_entry"
+
 # 淡出和淡入各自使用的秒数。
 const FADE_DURATION_SECONDS := 0.15
 
@@ -30,6 +34,7 @@ const FADE_DURATION_SECONDS := 0.15
 const REGION_SCENES: Dictionary[StringName, PackedScene] = {
 	&"world_tree_middle": preload("res://scenes/world/world_tree_middle/world_tree_middle.tscn"),
 	&"back_mountain": preload("res://scenes/world/back_mountain/back_mountain.tscn"),
+	&"twigling_nest": preload("res://scenes/world/twigling_nest/twigling_nest.tscn"),
 }
 
 # 读档准备区域时使用的已冻结默认出生点。
@@ -37,6 +42,7 @@ const REGION_DEFAULT_SPAWNS: Dictionary[StringName, StringName] = {
 	&"root_surface": &"initial",
 	&"world_tree_middle": &"from_root_surface",
 	&"back_mountain": &"from_root_surface",
+	&"twigling_nest": &"player_entry",
 }
 
 # Main 启动时已经存在的地表区域。
@@ -59,6 +65,15 @@ const REGION_DEFAULT_SPAWNS: Dictionary[StringName, StringName] = {
 
 # Main 永久持有的世界解锁规则控制器。
 @export var world_unlock_ctrl: WorldUnlockCtrl = null
+
+# Main 中唯一的世界树控制器，供巢庭组合淡水和夜晚装配使用。
+@export var world_tree_ctrl: WorldTreeCtrl = null
+
+# Main 中唯一的嫩枝名册。
+@export var twigling_roster_ctrl: TwiglingRosterCtrl = null
+
+# 地表唯一外部巢庭的领域控制器。
+@export var twig_nest_ctrl: TwigNestCtrl = null
 
 # 已访问区域的稳定缓存。
 var _regions: Dictionary[StringName, RegionCtrl] = {}
@@ -87,6 +102,9 @@ func _ready() -> void:
 	assert(is_instance_valid(camera_follow), "RegionHostCtrl：缺少 PixelCameraFollow。")
 	assert(is_instance_valid(travel_fade), "RegionHostCtrl：缺少 TravelFade。")
 	assert(is_instance_valid(world_unlock_ctrl), "RegionHostCtrl：缺少 WorldUnlockCtrl。")
+	assert(is_instance_valid(world_tree_ctrl), "RegionHostCtrl：缺少 WorldTreeCtrl。")
+	assert(is_instance_valid(twigling_roster_ctrl), "RegionHostCtrl：缺少 TwiglingRosterCtrl。")
+	assert(is_instance_valid(twig_nest_ctrl), "RegionHostCtrl：缺少 TwigNestCtrl。")
 	assert(initial_region.get_parent() == self, "RegionHostCtrl：初始区域必须是 RegionHost 的直接子节点。")
 
 	var contract_error := _get_region_contract_error(initial_region, ROOT_SURFACE_REGION_ID)
@@ -116,6 +134,16 @@ func _ready() -> void:
 	_set_fade_alpha(0.0)
 	travel_fade.hide()
 	region_registered.emit(initial_region)
+
+	var nest_region := _prepare_region(TWIG_NEST_REGION_ID, TWIG_NEST_ENTRY_SPAWN_ID, false)
+	assert(is_instance_valid(nest_region), "RegionHostCtrl：嫩枝巢庭内部区域预加载失败。")
+	var nest_contract := _validate_twig_nest_region(nest_region)
+	assert(nest_contract.succeeded, nest_contract.message)
+	var nest_binding := twig_nest_ctrl.bind_runtime(world_tree_ctrl, twigling_roster_ctrl, nest_region)
+	assert(nest_binding.succeeded, nest_binding.message)
+	var steward := nest_contract.changes["steward"] as TwigStewardCtrl
+	var steward_binding := steward.bind_twig_nest(twig_nest_ctrl)
+	assert(steward_binding.succeeded, steward_binding.message)
 
 
 # 无副作用检查一次区域旅行请求。
@@ -380,7 +408,7 @@ func _rollback_region_actor_travel(
 # 形参：无。
 func get_active_region_id() -> StringName:
 	return _active_region.region_id if is_instance_valid(_active_region) else &""
-# 为新游戏生成或接受世界种子，并初始化首个已访问区域。
+# 为新游戏生成或接受世界种子，并初始化全部启动时已缓存区域。
 # world_seed_override：测试可传入稳定非零种子；正式新游戏传 0 自动生成。
 func initialize_new_session(world_seed_override: int = 0) -> SystemResult:
 	if _world_seed != 0:
@@ -389,18 +417,19 @@ func initialize_new_session(world_seed_override: int = 0) -> SystemResult:
 	if seed_value <= 0:
 		return SystemResult.failure("无法生成有效 world_seed。")
 	_world_seed = seed_value
-	var navigation_result := initial_region.region_navigation_ctrl.initialize(initial_region)
-	if not navigation_result.succeeded:
-		_world_seed = 0
-		return navigation_result
-	var initialization := initial_region.region_resource_ctrl.initialize_new_region(_world_seed)
-	if not initialization.succeeded:
-		_world_seed = 0
-		return initialization
-	var target_validation := initial_region.region_navigation_ctrl.validate_region_targets()
-	if not target_validation.succeeded:
-		_world_seed = 0
-		return target_validation
+	for region: RegionCtrl in get_registered_regions():
+		var navigation_result := region.region_navigation_ctrl.initialize(region)
+		if not navigation_result.succeeded:
+			_world_seed = 0
+			return navigation_result
+		var initialization := region.region_resource_ctrl.initialize_new_region(_world_seed)
+		if not initialization.succeeded:
+			_world_seed = 0
+			return initialization
+		var target_validation := region.region_navigation_ctrl.validate_region_targets()
+		if not target_validation.succeeded:
+			_world_seed = 0
+			return target_validation
 	return SystemResult.success("新区域会话已经初始化。")
 
 
@@ -930,6 +959,37 @@ func _get_region_contract_error(region: RegionCtrl, expected_region_id: StringNa
 	if region.region_navigation_ctrl.get_parent() != region:
 		return "RegionNavigationCtrl 必须是区域根节点的直接子节点。"
 	return ""
+
+
+# 验证嫩枝巢庭内部区域的专属 Marker、唯一枝管家和返回通道合同。
+# region：已经通过通用 RegionCtrl 合同并加入缓存的内部区域。
+func _validate_twig_nest_region(region: RegionCtrl) -> SystemResult:
+	if not is_instance_valid(region) or region.region_id != TWIG_NEST_REGION_ID:
+		return SystemResult.failure("嫩枝巢庭内部区域身份无效。")
+	if not is_instance_valid(region.get_spawn(TWIG_NEST_ENTRY_SPAWN_ID)):
+		return SystemResult.failure("嫩枝巢庭缺少 PlayerEntry。")
+	if not is_instance_valid(region.spawn_points.get_node_or_null("BirthSpawnPoint")):
+		return SystemResult.failure("嫩枝巢庭缺少 BirthSpawnPoint。")
+	var release_points := region.spawn_points.get_node_or_null("ReleasePoints") as Node2D
+	if not is_instance_valid(release_points):
+		return SystemResult.failure("嫩枝巢庭缺少 ReleasePoints。")
+	var release_count := 0
+	for child: Node in release_points.get_children():
+		if child is Marker2D:
+			release_count += 1
+	if release_count == 0:
+		return SystemResult.failure("嫩枝巢庭至少需要一个 ReleasePoint。")
+
+	var stewards: Array[TwigStewardCtrl] = []
+	for child: Node in region.actors.get_children():
+		if child is TwigStewardCtrl:
+			stewards.append(child as TwigStewardCtrl)
+	if stewards.size() != 1:
+		return SystemResult.failure("嫩枝巢庭必须包含唯一枝管家。")
+	var return_passage := region.get_node_or_null("Interactables/RootSurfaceReturn")
+	if not is_instance_valid(return_passage):
+		return SystemResult.failure("嫩枝巢庭缺少地表返回通道。")
+	return SystemResult.success("嫩枝巢庭内部区域合同有效。", {"steward": stewards[0]})
 
 
 # 递归绑定一个区域内的全部旅行组件。

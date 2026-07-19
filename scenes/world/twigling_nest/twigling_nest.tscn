@@ -1,0 +1,120 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/regions/region_ctrl.gd" id="1_region"]
+[ext_resource type="PackedScene" path="res://scenes/world/twigling_nest/twigling_nest_map_layers.tscn" id="2_map"]
+[ext_resource type="Script" path="res://scripts/world/regions/region_unlock_ctrl.gd" id="3_unlock"]
+[ext_resource type="Script" path="res://scripts/systems/save/region_save_ctrl.gd" id="4_save"]
+[ext_resource type="Script" path="res://scripts/world/drops/region_drop_ctrl.gd" id="5_drop"]
+[ext_resource type="PackedScene" path="res://scenes/world/drops/world_item_drop.tscn" id="6_drop_scene"]
+[ext_resource type="Script" path="res://scripts/world/resources/region_resource_ctrl.gd" id="7_resource"]
+[ext_resource type="Resource" path="res://data/definitions/resources/resource_point_scene_catalog.tres" id="8_catalog"]
+[ext_resource type="Script" path="res://scripts/world/navigation/region_navigation_ctrl.gd" id="9_navigation"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/travel_passage.tscn" id="10_passage"]
+[ext_resource type="PackedScene" path="res://scenes/actors/npcs/twig_steward.tscn" id="11_steward"]
+[ext_resource type="Texture2D" path="res://assets/ForgottenMemories/Trees.png" id="12_trees"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_canopy"]
+atlas = ExtResource("12_trees")
+region = Rect2(304, 0, 256, 272)
+
+[node name="TwiglingNest" type="Node2D" node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl", "region_resource_ctrl", "region_navigation_ctrl")]
+script = ExtResource("1_region")
+region_id = &"twigling_nest"
+map_layers = NodePath("MapLayers")
+actors = NodePath("Actors")
+spawn_points = NodePath("SpawnPoints")
+region_unlock_ctrl = NodePath("RegionUnlockCtrl")
+region_save_ctrl = NodePath("RegionSaveCtrl")
+region_drop_ctrl = NodePath("RegionDropCtrl")
+region_resource_ctrl = NodePath("RegionResourceCtrl")
+region_navigation_ctrl = NodePath("RegionNavigationCtrl")
+
+[node name="RegionNavigationCtrl" type="Node" parent="." node_paths=PackedStringArray("navigation_blockers")]
+script = ExtResource("9_navigation")
+navigation_blockers = NodePath("../MapLayers/NavigationBlockers")
+
+[node name="RegionDropCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "drops_root", "drop_fallback")]
+script = ExtResource("5_drop")
+region_ctrl = NodePath("..")
+drops_root = NodePath("../DropsRoot")
+drop_fallback = NodePath("../DropFallback")
+world_item_drop_scene = ExtResource("6_drop_scene")
+
+[node name="RegionResourceCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "spawn_slots_root", "resource_points_root")]
+script = ExtResource("7_resource")
+region_ctrl = NodePath("..")
+spawn_slots_root = NodePath("../ResourceSpawnSlots")
+resource_points_root = NodePath("../ResourcePoints")
+scene_catalog = ExtResource("8_catalog")
+
+[node name="RegionUnlockCtrl" type="Node" parent="."]
+script = ExtResource("3_unlock")
+
+[node name="RegionSaveCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl")]
+script = ExtResource("4_save")
+region_ctrl = NodePath("..")
+
+[node name="MapLayers" parent="." instance=ExtResource("2_map")]
+
+[node name="SetPieces" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="RootCanopy" type="Sprite2D" parent="SetPieces"]
+position = Vector2(512, 176)
+scale = Vector2(1.2, 0.7)
+modulate = Color(0.54, 0.72, 0.43, 1)
+texture = SubResource("AtlasTexture_canopy")
+
+[node name="Interactables" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="RootSurfaceReturn" parent="Interactables" instance=ExtResource("10_passage")]
+position = Vector2(512, 520)
+
+[node name="FacilityComp" parent="Interactables/RootSurfaceReturn" index="1"]
+instance_id = &"facility_2000_0005"
+
+[node name="TravelComp" parent="Interactables/RootSurfaceReturn" index="2"]
+destination_region = &"root_surface"
+destination_spawn = &"from_twigling_nest"
+
+[node name="Actors" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="TwigSteward" parent="Actors" instance=ExtResource("11_steward")]
+position = Vector2(512, 152)
+
+[node name="ResourceSpawnSlots" type="Node2D" parent="."]
+
+[node name="ResourcePoints" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="DropsRoot" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="SpawnPoints" type="Node2D" parent="."]
+
+[node name="PlayerEntry" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(512, 440)
+rotation = -1.5707964
+
+[node name="BirthSpawnPoint" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(512, 224)
+
+[node name="ReleasePoints" type="Node2D" parent="SpawnPoints"]
+
+[node name="Release01" type="Marker2D" parent="SpawnPoints/ReleasePoints"]
+position = Vector2(400, 320)
+
+[node name="Release02" type="Marker2D" parent="SpawnPoints/ReleasePoints"]
+position = Vector2(512, 336)
+
+[node name="Release03" type="Marker2D" parent="SpawnPoints/ReleasePoints"]
+position = Vector2(624, 320)
+
+[node name="DropFallback" type="Marker2D" parent="."]
+position = Vector2(448, 432)
+
+[node name="Debug" type="Node2D" parent="."]
+
+[editable path="Interactables/RootSurfaceReturn"]

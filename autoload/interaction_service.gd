@@ -26,6 +26,9 @@ var _repair_handler: RepairHandler = RepairHandler.new()
 # 处理 TRAVEL 动作的区域旅行处理器。
 var _travel_handler: TravelHandler = TravelHandler.new()
 
+# 处理 TALK 动作的公共交谈处理器。
+var _talk_handler: TalkHandler = TalkHandler.new()
+
 
 # 服务启动时注册正式交互处理器。
 # 形参：无。
@@ -35,6 +38,7 @@ func _ready() -> void:
 	register_handler(GlobalConfig.InteractAct.COLLECT, _collect_handler)
 	register_handler(GlobalConfig.InteractAct.REPAIR, _repair_handler)
 	register_handler(GlobalConfig.InteractAct.TRAVEL, _travel_handler)
+	register_handler(GlobalConfig.InteractAct.TALK, _talk_handler)
 
 
 # 根据对象身份、交互位置和玩家指令解析最终动作。

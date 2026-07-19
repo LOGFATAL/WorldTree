@@ -79,6 +79,8 @@ enum InteractAct
     REPAIR = 4,
     ## 传送
     TRAVEL = 5,
+    ## 对话
+    TALK = 6,
 }
 
 
@@ -97,6 +99,8 @@ enum InteractObjectKind
     FACILITY = 1,
     ## 资源点
     RESOURCE_POINT = 2,
+    ## NPC
+    NPC = 3,
 }
 
 
@@ -295,19 +299,12 @@ class RecipeInfo:
 
 
 class ResourcePlacement:
-    ## 稳定规则 ID
     var id: int
-    ## 区域 ID
     var region_id: String
-    ## 资源点 ID
     var resource_point_id: int
-    ## 随机槽位组；固定资源留空
     var slot_group: String
-    ## 种群上限
     var population_cap: int
-    ## 最短刷新天数
     var respawn_min_days: int
-    ## 最长刷新天数
     var respawn_max_days: int
 
     func _init(_json_) -> void:
@@ -321,13 +318,9 @@ class ResourcePlacement:
 
 
 class ResourcePoint:
-    ## 资源点 ID
     var id: int
-    ## 显示名
     var display_name: String
-    ## 单轮采集时间
     var time_cost: float
-    ## 最大采集轮数；0=无限
     var max_harvests: int
     var outputs: Array[ItemPair]
 
@@ -380,21 +373,57 @@ class StorageSlotInfo:
         for _ele in _json_["item_types"]: var _e: int; _e = _ele; self.item_types.append(_e)
 
 
-class TwiglingType:
+class TwiglingBreeding:
     var id: int
-    var display_name: String
-    var move_speed: float
-    var carry_slot_count: int
-    var personal_space_radius: float
-    var idle_settle_speed: float
+    var costs: Array[ItemPair]
 
     func _init(_json_) -> void:
         self.id = _json_["id"]
-        self.display_name = _json_["display_name"]
-        self.move_speed = _json_["move_speed"]
-        self.carry_slot_count = _json_["carry_slot_count"]
-        self.personal_space_radius = _json_["personal_space_radius"]
+        self.costs = []
+        for _ele in _json_["costs"]: var _e: ItemPair; _e = ItemPair.new(_ele); self.costs.append(_e)
+
+
+class TwiglingNest:
+    var level: int
+    var capacity: int
+    var twigling_ids: Array[int]
+
+    func _init(_json_) -> void:
+        self.level = _json_["level"]
+        self.capacity = _json_["capacity"]
+        self.twigling_ids = []
+        for _ele in _json_["twigling_ids"]: var _e: int; _e = _ele; self.twigling_ids.append(_e)
+
+
+class TwiglingType:
+    var id: int
+    var name: String
+    var radius: float
+    var idle_settle_speed: float
+    var level_infos: Dictionary
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.name = _json_["name"]
+        self.radius = _json_["radius"]
         self.idle_settle_speed = _json_["idle_settle_speed"]
+        self.level_infos = {}
+        for _e in _json_["level_infos"]: var _k: int; _k = _e[0]; var _v: TwiglingInfo; _v = TwiglingInfo.new(_e[1]); self.level_infos[_k] = _v
+
+
+## 小人信息
+class TwiglingInfo:
+    ## 移动速度
+    var move_speed: float
+    ## 槽位栏
+    var slot_count: int
+    ## 升级所需经验
+    var upgrade_exp: int
+
+    func _init(_json_) -> void:
+        self.move_speed = _json_["move_speed"]
+        self.slot_count = _json_["slot_count"]
+        self.upgrade_exp = _json_["upgrade_exp"]
 
 
 ## 升级信息
@@ -685,6 +714,48 @@ class TwiglingTbType:
         return self._data_map.get(key)
 
 
+class TwiglingTbNest:
+    var _data_list: Array[TwiglingNest]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: TwiglingNest
+            _v = TwiglingNest.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.level] = _v
+
+    func get_data_list() -> Array[TwiglingNest]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> TwiglingNest:
+        return self._data_map.get(key)
+
+
+class TwiglingTbBreeding:
+    var _data_list: Array[TwiglingBreeding]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: TwiglingBreeding
+            _v = TwiglingBreeding.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[TwiglingBreeding]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> TwiglingBreeding:
+        return self._data_map.get(key)
+
+
 class ConfigTables:
     var TbItem: CommonTbItem
     var TbRecipe: CommonTbRecipe
@@ -698,6 +769,8 @@ class ConfigTables:
     var TbUnlock: WorldTbUnlock
     var TbPlacement: ResourceTbPlacement
     var TbType: TwiglingTbType
+    var TbNest: TwiglingTbNest
+    var TbBreeding: TwiglingTbBreeding
     
     func _init(loader: Callable) -> void:
         self.TbItem = CommonTbItem.new(loader.call('common_tbitem'))
@@ -712,4 +785,6 @@ class ConfigTables:
         self.TbUnlock = WorldTbUnlock.new(loader.call('world_tbunlock'))
         self.TbPlacement = ResourceTbPlacement.new(loader.call('resource_tbplacement'))
         self.TbType = TwiglingTbType.new(loader.call('twigling_tbtype'))
+        self.TbNest = TwiglingTbNest.new(loader.call('twigling_tbnest'))
+        self.TbBreeding = TwiglingTbBreeding.new(loader.call('twigling_tbbreeding'))
 

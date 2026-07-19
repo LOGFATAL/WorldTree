@@ -1,0 +1,87 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/ForgottenMemories/Trees.png" id="1_trees"]
+[ext_resource type="Script" path="res://scripts/components/facility_comp.gd" id="2_facility"]
+[ext_resource type="Script" path="res://scripts/systems/twiglings/twig_nest_ctrl.gd" id="3_nest"]
+[ext_resource type="Script" path="res://scripts/components/facility_repair_comp.gd" id="4_repair"]
+[ext_resource type="Script" path="res://scripts/components/facility_save_comp.gd" id="5_save"]
+[ext_resource type="Script" path="res://scripts/components/travel_comp.gd" id="6_travel"]
+[ext_resource type="Script" path="res://scripts/components/interactable_comp.gd" id="7_interactable"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_broken"]
+atlas = ExtResource("1_trees")
+region = Rect2(560, 176, 128, 112)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_active"]
+atlas = ExtResource("1_trees")
+region = Rect2(304, 0, 256, 272)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_interaction"]
+radius = 48.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_world"]
+size = Vector2(56, 28)
+
+[node name="TwigNest" type="Node2D"]
+
+[node name="Visuals" type="Node2D" parent="."]
+
+[node name="BrokenVisual" type="Sprite2D" parent="Visuals"]
+position = Vector2(0, -42)
+texture = SubResource("AtlasTexture_broken")
+
+[node name="ActiveVisual" type="Sprite2D" parent="Visuals"]
+visible = false
+position = Vector2(0, -76)
+scale = Vector2(0.58, 0.58)
+texture = SubResource("AtlasTexture_active")
+
+[node name="FacilityComp" type="Node" parent="."]
+script = ExtResource("2_facility")
+facility_id = 1018
+level = 0
+instance_id = &"facility_1018_0001"
+
+[node name="TwigNestCtrl" type="Node" parent="." node_paths=PackedStringArray("facility_comp")]
+script = ExtResource("3_nest")
+facility_comp = NodePath("../FacilityComp")
+
+[node name="FacilityRepairComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "interactable_comp", "broken_visual", "active_visual", "repair_ui_anchor", "main_action_target", "repair_participant")]
+script = ExtResource("4_repair")
+facility_comp = NodePath("../FacilityComp")
+interactable_comp = NodePath("../MainInteractable")
+broken_visual = NodePath("../Visuals/BrokenVisual")
+active_visual = NodePath("../Visuals/ActiveVisual")
+repair_ui_anchor = NodePath("../RepairUiAnchor")
+main_slot = &"main"
+main_action_target = NodePath("../TravelComp")
+repair_participant = NodePath("../TwigNestCtrl")
+
+[node name="FacilitySaveComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "facility_repair_comp")]
+script = ExtResource("5_save")
+facility_comp = NodePath("../FacilityComp")
+facility_repair_comp = NodePath("../FacilityRepairComp")
+
+[node name="TravelComp" type="Node" parent="."]
+script = ExtResource("6_travel")
+destination_region = &"twigling_nest"
+destination_spawn = &"player_entry"
+
+[node name="RepairUiAnchor" type="Marker2D" parent="."]
+position = Vector2(0, -112)
+
+[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
+collision_mask = 2
+script = ExtResource("7_interactable")
+source_comp = NodePath("../FacilityComp")
+slot = &"repair"
+action_target = NodePath("../FacilityRepairComp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable"]
+shape = SubResource("CircleShape2D_interaction")
+
+[node name="WorldCollision" type="StaticBody2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="WorldCollision"]
+position = Vector2(0, -12)
+shape = SubResource("RectangleShape2D_world")

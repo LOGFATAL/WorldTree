@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 4
+const CURRENT_SCHEMA_VERSION: int = 5
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -370,6 +370,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		"world_tree",
 		"world_unlock",
 		"twiglings",
+		"twig_nest",
 		"regions",
 	]
 	if not _has_exact_keys(snapshot, top_keys):
@@ -384,7 +385,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		return SystemResult.failure("存档包含无法写入 JSON 的值。")
 
 	for section_name: String in [
-		"summary", "clock", "session", "player", "world_tree", "world_unlock", "twiglings", "regions"
+		"summary", "clock", "session", "player", "world_tree", "world_unlock", "twiglings", "twig_nest", "regions"
 	]:
 		if not snapshot[section_name] is Dictionary:
 			return SystemResult.failure("存档分区 %s 必须是 Dictionary。" % section_name)
@@ -410,6 +411,9 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	var twigling_result := _validate_twiglings(snapshot["twiglings"] as Dictionary)
 	if not twigling_result.succeeded:
 		return twigling_result
+	var nest_result := _validate_twig_nest(snapshot["twig_nest"] as Dictionary)
+	if not nest_result.succeeded:
+		return nest_result
 	var regions_result := _validate_regions(snapshot["regions"] as Dictionary)
 	if not regions_result.succeeded:
 		return regions_result
@@ -438,6 +442,31 @@ func _validate_twiglings(data: Dictionary) -> SystemResult:
 			return SystemResult.failure("存档嫩枝实例 ID 无效。")
 		if not (data["units"] as Dictionary)[raw_instance_id] is Dictionary:
 			return SystemResult.failure("存档嫩枝单体必须是 Dictionary。")
+	return SystemResult.success()
+
+
+# 验证巢庭首次出生和唯一 pending 的 JSON 结构与基础组合。
+# data：twig_nest 分区的 JSON 字典。
+func _validate_twig_nest(data: Dictionary) -> SystemResult:
+	if not _has_exact_keys(data, ["first_birth_completed", "pending_kind", "pending_type_id"]):
+		return SystemResult.failure("存档 twig_nest 字段无效。")
+	if not data["first_birth_completed"] is bool or not data["pending_kind"] is String:
+		return SystemResult.failure("存档 twig_nest 状态类型无效。")
+	if not _is_integer_value(data["pending_type_id"]) or int(data["pending_type_id"]) < 0:
+		return SystemResult.failure("存档 pending_type_id 无效。")
+	var first_completed := bool(data["first_birth_completed"])
+	var pending_kind := String(data["pending_kind"])
+	var type_id := int(data["pending_type_id"])
+	if not ["none", "first_free", "paid"].has(pending_kind):
+		return SystemResult.failure("存档 pending_kind 无效。")
+	if pending_kind == "none" and type_id != 0:
+		return SystemResult.failure("无 pending 时 pending_type_id 必须为零。")
+	if pending_kind != "none" and type_id <= 0:
+		return SystemResult.failure("存在 pending 时 pending_type_id 必须为正数。")
+	if pending_kind == "first_free" and first_completed:
+		return SystemResult.failure("首次免费出生与完成标记冲突。")
+	if pending_kind == "paid" and not first_completed:
+		return SystemResult.failure("付费培育只能发生在首次出生完成后。")
 	return SystemResult.success()
 
 

@@ -17,6 +17,7 @@
 [ext_resource type="Script" path="res://scripts/systems/save/main_save_ctrl.gd" id="9_save"]
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_roster_ctrl.gd" id="10_twigling_roster"]
 [ext_resource type="PackedScene" path="res://scenes/actors/twiglings/twigling.tscn" id="11_twigling_scene"]
+[ext_resource type="PackedScene" path="res://scenes/ui/talk/talk_panel.tscn" id="12_talk_panel"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -31,7 +32,7 @@ script = ExtResource("10_twigling_roster")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 twigling_scene = ExtResource("11_twigling_scene")
 
-[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "world_unlock_ctrl", "item_ui_session", "twigling_roster_ctrl", "world_root", "ui_root")]
+[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "world_unlock_ctrl", "item_ui_session", "twigling_roster_ctrl", "twig_nest_ctrl", "world_root", "ui_root")]
 script = ExtResource("9_save")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 player = NodePath("../../WorldRoot/ActorsRoot/Player")
@@ -39,12 +40,13 @@ world_tree_ctrl = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/SetPiec
 world_unlock_ctrl = NodePath("../WorldUnlockCtrl")
 item_ui_session = NodePath("../../UiRoot/ItemUiSession")
 twigling_roster_ctrl = NodePath("../TwiglingRosterCtrl")
+twig_nest_ctrl = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/Interactables/TwigNest01/TwigNestCtrl")
 world_root = NodePath("../../WorldRoot")
 ui_root = NodePath("../../UiRoot")
 
 [node name="WorldRoot" type="Node2D" parent="." unique_id=210889546]
 
-[node name="RegionHost" type="Node2D" parent="WorldRoot" unique_id=1841927721 node_paths=PackedStringArray("initial_region", "player", "game_input_ctrl", "player_interactor", "camera_follow", "travel_fade", "world_unlock_ctrl")]
+[node name="RegionHost" type="Node2D" parent="WorldRoot" unique_id=1841927721 node_paths=PackedStringArray("initial_region", "player", "game_input_ctrl", "player_interactor", "camera_follow", "travel_fade", "world_unlock_ctrl", "world_tree_ctrl", "twigling_roster_ctrl", "twig_nest_ctrl")]
 script = ExtResource("1_r5qur")
 initial_region = NodePath("RootSurfaceFormal")
 player = NodePath("../ActorsRoot/Player")
@@ -53,6 +55,9 @@ player_interactor = NodePath("../ActorsRoot/Player/InteractionDetector")
 camera_follow = NodePath("../CameraRig")
 travel_fade = NodePath("../../UiRoot/TravelFade")
 world_unlock_ctrl = NodePath("../../ServicesRoot/WorldUnlockCtrl")
+world_tree_ctrl = NodePath("RootSurfaceFormal/SetPieces/WorldTreeRoot/WorldTreeCtrl")
+twigling_roster_ctrl = NodePath("../../ServicesRoot/TwiglingRosterCtrl")
+twig_nest_ctrl = NodePath("RootSurfaceFormal/Interactables/TwigNest01/TwigNestCtrl")
 
 [node name="RootSurfaceFormal" parent="WorldRoot/RegionHost" unique_id=1350342029 instance=ExtResource("1_root_surface")]
 
@@ -77,6 +82,8 @@ zoom = Vector2(2, 2)
 [node name="InteractionPrompt" parent="UiRoot" unique_id=692975270 instance=ExtResource("2_interaction_prompt")]
 
 [node name="RepairOverlay" parent="UiRoot" unique_id=973793090 instance=ExtResource("5_repair")]
+
+[node name="TalkPanel" parent="UiRoot" instance=ExtResource("12_talk_panel")]
 
 [node name="FacilityPanel" parent="UiRoot" unique_id=2143169831 node_paths=PackedStringArray("item_ui_session") instance=ExtResource("4_r51t7")]
 item_ui_session = NodePath("../ItemUiSession")
@@ -107,12 +114,13 @@ player = NodePath("../../WorldRoot/ActorsRoot/Player")
 region_host = NodePath("../../WorldRoot/RegionHost")
 game_input_ctrl = NodePath("../../GameInputCtrl")
 
-[node name="GameInputCtrl" type="Node" parent="." unique_id=648172959 node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel")]
+[node name="GameInputCtrl" type="Node" parent="." unique_id=648172959 node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel", "talk_panel")]
 script = ExtResource("8_hbcfe")
 player = NodePath("../WorldRoot/ActorsRoot/Player")
 player_interactor = NodePath("../WorldRoot/ActorsRoot/Player/InteractionDetector")
 player_panel = NodePath("../UiRoot/PlayerPanel")
 facility_panel = NodePath("../UiRoot/FacilityPanel")
+talk_panel = NodePath("../UiRoot/TalkPanel")
 metadata/_custom_type_script = "uid://csl75s8n46ayf"
 
 [editable path="WorldRoot/ActorsRoot/Player"]

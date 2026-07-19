@@ -3,6 +3,9 @@ class_name TwiglingConfigRepo
 
 # 嫩枝类型配置仓库：隔离 Luban 生成表，并集中验证运行时需要的静态字段。
 
+# 当前没有小人升级状态，所有正式小人从配置 Lv1 开始。
+const BASE_LEVEL: int = 1
+
 # Luban 生成的嫩枝类型表。
 var _table: GlobalConfig.TwiglingTbType
 
@@ -18,6 +21,22 @@ func _init(table_value: GlobalConfig.TwiglingTbType) -> void:
 # type_id：稳定嫩枝类型 ID。
 func get_type(type_id: int) -> GlobalConfig.TwiglingType:
 	return _table.get_item(type_id)
+
+
+# 根据类型 ID 和等级查询对应的等级配置。
+# type_id：稳定嫩枝类型 ID。
+# level：准备查询的正整数等级。
+func get_level_info(type_id: int, level: int) -> GlobalConfig.TwiglingInfo:
+	var type_info := get_type(type_id)
+	if type_info == null or level <= 0:
+		return null
+	return type_info.level_infos.get(level) as GlobalConfig.TwiglingInfo
+
+
+# 查询当前正式小人使用的基础 Lv1 配置。
+# type_id：稳定嫩枝类型 ID。
+func get_base_level_info(type_id: int) -> GlobalConfig.TwiglingInfo:
+	return get_level_info(type_id, BASE_LEVEL)
 
 
 # 验证全部嫩枝类型配置，并在任一字段非法时阻止启动。
@@ -39,18 +58,27 @@ func validate_type(type_id: int) -> SystemResult:
 	var type_info := get_type(type_id)
 	if type_info == null:
 		return SystemResult.failure("嫩枝类型配置不存在：%d。" % type_id)
-	if type_info.id <= 0 or type_info.display_name.is_empty():
+	if type_info.id <= 0 or type_info.name.is_empty():
 		return SystemResult.failure("嫩枝类型身份字段无效：%d。" % type_id)
-	if not _is_finite_positive(type_info.move_speed):
-		return SystemResult.failure("嫩枝类型移动速度必须是正数：%d。" % type_id)
-	if type_info.carry_slot_count <= 0:
-		return SystemResult.failure("嫩枝类型携带槽位数必须为正数：%d。" % type_id)
-	if not _is_finite_positive(type_info.personal_space_radius):
+	if not _is_finite_positive(type_info.radius):
 		return SystemResult.failure("嫩枝类型个人空间半径必须是正数：%d。" % type_id)
 	if not _is_finite_positive(type_info.idle_settle_speed):
 		return SystemResult.failure("嫩枝类型待机整理速度必须是正数：%d。" % type_id)
-	if type_info.idle_settle_speed >= type_info.move_speed:
-		return SystemResult.failure("嫩枝类型待机整理速度必须低于移动速度：%d。" % type_id)
+	if type_info.level_infos.is_empty() or get_base_level_info(type_id) == null:
+		return SystemResult.failure("嫩枝类型必须配置基础 Lv1：%d。" % type_id)
+	for level_value: Variant in type_info.level_infos:
+		var level := int(level_value)
+		var level_info := get_level_info(type_id, level)
+		if level <= 0 or level_info == null:
+			return SystemResult.failure("嫩枝类型等级配置无效：%d / Lv%d。" % [type_id, level])
+		if not _is_finite_positive(level_info.move_speed):
+			return SystemResult.failure("嫩枝类型移动速度必须是正数：%d / Lv%d。" % [type_id, level])
+		if level_info.slot_count <= 0:
+			return SystemResult.failure("嫩枝类型携带槽位数必须为正数：%d / Lv%d。" % [type_id, level])
+		if level_info.upgrade_exp < 0:
+			return SystemResult.failure("嫩枝类型升级经验不能为负数：%d / Lv%d。" % [type_id, level])
+		if type_info.idle_settle_speed >= level_info.move_speed:
+			return SystemResult.failure("嫩枝类型待机整理速度必须低于移动速度：%d / Lv%d。" % [type_id, level])
 	return SystemResult.success()
 
 
