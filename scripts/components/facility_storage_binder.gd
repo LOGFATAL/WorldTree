@@ -30,6 +30,15 @@ func can_apply_level(level_value: int) -> bool:
 	return build_apply_level_plan(level_value).succeeded
 
 
+# 返回当前设施等级是否正式启用了该存储组，且容器结构与配置一致。
+# 形参：无。
+func is_storage_available() -> bool:
+	if not is_instance_valid(facility_comp) or not is_instance_valid(container) or facility_comp.level <= 0:
+		return false
+	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, facility_comp.level, storage_key)
+	return not slot_infos.is_empty() and container.get_slot_count() == slot_infos.size()
+
+
 # 无副作用地建立目标容器应用指定等级配置的槽位计划。
 # level_value：准备应用的设施等级。
 func build_apply_level_plan(level_value: int) -> SystemResult:

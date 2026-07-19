@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 5
+const CURRENT_SCHEMA_VERSION: int = 6
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -370,6 +370,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		"world_tree",
 		"world_unlock",
 		"twiglings",
+		"twigling_tasks",
 		"twig_nest",
 		"regions",
 	]
@@ -385,7 +386,8 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		return SystemResult.failure("存档包含无法写入 JSON 的值。")
 
 	for section_name: String in [
-		"summary", "clock", "session", "player", "world_tree", "world_unlock", "twiglings", "twig_nest", "regions"
+		"summary", "clock", "session", "player", "world_tree", "world_unlock", "twiglings", "twigling_tasks",
+		"twig_nest", "regions"
 	]:
 		if not snapshot[section_name] is Dictionary:
 			return SystemResult.failure("存档分区 %s 必须是 Dictionary。" % section_name)
@@ -411,6 +413,9 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	var twigling_result := _validate_twiglings(snapshot["twiglings"] as Dictionary)
 	if not twigling_result.succeeded:
 		return twigling_result
+	var task_result := _validate_twigling_tasks(snapshot["twigling_tasks"] as Dictionary)
+	if not task_result.succeeded:
+		return task_result
 	var nest_result := _validate_twig_nest(snapshot["twig_nest"] as Dictionary)
 	if not nest_result.succeeded:
 		return nest_result
@@ -442,6 +447,21 @@ func _validate_twiglings(data: Dictionary) -> SystemResult:
 			return SystemResult.failure("存档嫩枝实例 ID 无效。")
 		if not (data["units"] as Dictionary)[raw_instance_id] is Dictionary:
 			return SystemResult.failure("存档嫩枝单体必须是 Dictionary。")
+	return SystemResult.success()
+
+
+# 验证嫩枝任务分区的 JSON 基础结构；领域不变量由 TwiglingTaskCtrl 负责。
+# data：twigling_tasks 分区的 JSON 字典。
+func _validate_twigling_tasks(data: Dictionary) -> SystemResult:
+	if not _has_exact_keys(data, ["next_task_index", "active_work_orders"]):
+		return SystemResult.failure("存档 twigling_tasks 字段无效。")
+	if not _is_positive_integer(data["next_task_index"]):
+		return SystemResult.failure("存档 twigling_tasks.next_task_index 无效。")
+	if not data["active_work_orders"] is Array:
+		return SystemResult.failure("存档 twigling_tasks.active_work_orders 必须是 Array。")
+	for raw_order: Variant in data["active_work_orders"] as Array:
+		if not raw_order is Dictionary:
+			return SystemResult.failure("存档 twigling_tasks 订单必须是 Dictionary。")
 	return SystemResult.success()
 
 

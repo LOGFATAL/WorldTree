@@ -18,6 +18,7 @@
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_roster_ctrl.gd" id="10_twigling_roster"]
 [ext_resource type="PackedScene" path="res://scenes/actors/twiglings/twigling.tscn" id="11_twigling_scene"]
 [ext_resource type="PackedScene" path="res://scenes/ui/talk/talk_panel.tscn" id="12_talk_panel"]
+[ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_task_ctrl.gd" id="13_twigling_task"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -32,7 +33,12 @@ script = ExtResource("10_twigling_roster")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 twigling_scene = ExtResource("11_twigling_scene")
 
-[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "world_unlock_ctrl", "item_ui_session", "twigling_roster_ctrl", "twig_nest_ctrl", "world_root", "ui_root")]
+[node name="TwiglingTaskCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "twigling_roster_ctrl")]
+script = ExtResource("13_twigling_task")
+region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
+twigling_roster_ctrl = NodePath("../TwiglingRosterCtrl")
+
+[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "world_unlock_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "world_root", "ui_root")]
 script = ExtResource("9_save")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 player = NodePath("../../WorldRoot/ActorsRoot/Player")
@@ -40,6 +46,7 @@ world_tree_ctrl = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/SetPiec
 world_unlock_ctrl = NodePath("../WorldUnlockCtrl")
 item_ui_session = NodePath("../../UiRoot/ItemUiSession")
 twigling_roster_ctrl = NodePath("../TwiglingRosterCtrl")
+twigling_task_ctrl = NodePath("../TwiglingTaskCtrl")
 twig_nest_ctrl = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/Interactables/TwigNest01/TwigNestCtrl")
 world_root = NodePath("../../WorldRoot")
 ui_root = NodePath("../../UiRoot")

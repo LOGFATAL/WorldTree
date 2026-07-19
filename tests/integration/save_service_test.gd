@@ -135,6 +135,7 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 		"world_tree": {"level": 1, "pending_upgrade_level": 0, "water_slots": []},
 		"world_unlock": {"acknowledged_unlock_ids": []},
 		"twiglings": {"next_twigling_index": 1, "units": {}},
+		"twigling_tasks": {"next_task_index": 1, "active_work_orders": []},
 		"twig_nest": {"first_birth_completed": false, "pending_kind": "none", "pending_type_id": 0},
 		"regions": {"root_surface": {
 			"facilities": {},

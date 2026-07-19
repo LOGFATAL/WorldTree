@@ -246,6 +246,38 @@ func build_remove_plan(items: Array[ItemStack]) -> SystemResult:
 	return _build_slot_plan_result(expected_slots, next_slots, normalized, [], [], {})
 
 
+# 无副作用地建立两个容器之间完整转移一批物品的双方槽位计划。
+# target：接收物品的有效目标容器，不能与当前源容器相同。
+# items：准备按 item_id 汇总并完整转移的物品堆。
+func build_transfer_plan(target: ItemContainerComp, items: Array[ItemStack]) -> SystemResult:
+	if not is_instance_valid(target) or target == self:
+		return SystemResult.failure("跨容器转移目标无效。")
+	var normalized := _normalize_item_stacks(items)
+	if normalized.is_empty():
+		return SystemResult.failure("待转移物品为空或无效。")
+
+	var source_expected_slots := _copy_slots()
+	var source_next_slots := _build_removed_slots(normalized)
+	if source_next_slots.is_empty():
+		return SystemResult.failure("源容器物品不足。")
+	var target_expected_slots := target._copy_slots()
+	var target_next_slots := target._build_added_slots(normalized)
+	if target_next_slots.is_empty():
+		return SystemResult.failure("目标容器空间不足或不接受物品。")
+
+	var source_result := _build_slot_plan_result(
+		source_expected_slots, source_next_slots, normalized, [], [], {}
+	)
+	var target_result := target._build_slot_plan_result(
+		target_expected_slots, target_next_slots, normalized, normalized, [], {}
+	)
+	return SystemResult.success("跨容器转移计划已经建立。", {
+		"source_plan": source_result.changes,
+		"target_plan": target_result.changes,
+		"items": _copy_item_stacks(normalized),
+	})
+
+
 # 无副作用地建立保留物品并应用新槽位配置的计划。
 # slot_infos：准备应用的完整槽位配置。
 func build_reconfigure_plan(slot_infos: Array[GlobalConfig.StorageSlotInfo]) -> SystemResult:

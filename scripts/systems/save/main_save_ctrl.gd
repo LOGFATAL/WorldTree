@@ -24,6 +24,9 @@ signal load_completed()
 # 当前 Main 的唯一嫩枝小人名册。
 @export var twigling_roster_ctrl: TwiglingRosterCtrl = null
 
+# 当前 Main 的唯一嫩枝任务控制器。
+@export var twigling_task_ctrl: TwiglingTaskCtrl = null
+
 # 当前 Main 的唯一嫩枝巢庭领域控制器。
 @export var twig_nest_ctrl: TwigNestCtrl = null
 
@@ -46,6 +49,7 @@ func _ready() -> void:
 	assert(is_instance_valid(world_unlock_ctrl), "MainSaveCtrl：缺少 WorldUnlockCtrl。")
 	assert(is_instance_valid(item_ui_session), "MainSaveCtrl：缺少 ItemUiSessionCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "MainSaveCtrl：缺少 TwiglingRosterCtrl。")
+	assert(is_instance_valid(twigling_task_ctrl), "MainSaveCtrl：缺少 TwiglingTaskCtrl。")
 	assert(is_instance_valid(twig_nest_ctrl), "MainSaveCtrl：缺少 TwigNestCtrl。")
 	assert(is_instance_valid(world_root), "MainSaveCtrl：缺少 WorldRoot。")
 	assert(is_instance_valid(ui_root), "MainSaveCtrl：缺少 UiRoot。")
@@ -96,6 +100,7 @@ func build_gameplay_snapshot() -> SystemResult:
 		"world_tree": world_tree_data,
 		"world_unlock": world_unlock_ctrl.get_save_data(),
 		"twiglings": twigling_roster_ctrl.get_save_data(),
+		"twigling_tasks": twigling_task_ctrl.get_save_data(),
 		"twig_nest": twig_nest_ctrl.get_save_data(),
 		"regions": region_data,
 	}
@@ -128,6 +133,7 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 	if not restore_result.succeeded:
 		return restore_result
 	load_completed.emit()
+	twigling_task_ctrl.finish_restore()
 	return SystemResult.success("存档已经完整恢复。")
 
 
@@ -135,7 +141,8 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 # snapshot：SaveService 已迁移到当前 schema 的完整存档。
 func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	var required_sections: Array[String] = [
-		"clock", "session", "player", "world_tree", "world_unlock", "twiglings", "twig_nest", "regions"
+		"clock", "session", "player", "world_tree", "world_unlock", "twiglings", "twigling_tasks", "twig_nest",
+		"regions"
 	]
 	for section_name: String in required_sections:
 		if not snapshot.get(section_name) is Dictionary:
@@ -209,6 +216,9 @@ func _validate_adjusted_snapshot(snapshot: Dictionary) -> SystemResult:
 	var twigling_validation := twigling_roster_ctrl.can_load_save_data(snapshot["twiglings"])
 	if not twigling_validation.succeeded:
 		return twigling_validation
+	var task_validation := twigling_task_ctrl.can_load_save_data(snapshot["twigling_tasks"], snapshot["twiglings"])
+	if not task_validation.succeeded:
+		return task_validation
 	var saved_nest_level := _get_saved_twig_nest_level(snapshot)
 	if saved_nest_level < 0:
 		return SystemResult.failure("存档缺少外部巢庭设施等级。")
@@ -456,6 +466,9 @@ func _can_build_snapshot() -> SystemResult:
 	var twigling_result := twigling_roster_ctrl.can_build_save_data()
 	if not twigling_result.succeeded:
 		return twigling_result
+	var task_result := twigling_task_ctrl.can_build_save_data()
+	if not task_result.succeeded:
+		return task_result
 	var nest_result := twig_nest_ctrl.can_build_save_data()
 	if not nest_result.succeeded:
 		return nest_result
@@ -530,6 +543,9 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var twigling_result := twigling_roster_ctrl.load_save_data(roster_plan.changes["data"])
 	if not twigling_result.succeeded:
 		return twigling_result
+	var task_result := twigling_task_ctrl.load_save_data(snapshot["twigling_tasks"])
+	if not task_result.succeeded:
+		return task_result
 	var nest_result := twig_nest_ctrl.load_save_data(snapshot["twig_nest"])
 	if not nest_result.succeeded:
 		return nest_result

@@ -29,6 +29,15 @@ const SEARCH_DIRECTIONS: Array[Vector2] = [
 	Vector2(-1.0, -1.0),
 ]
 
+# 外部容器掉落计划刚建立、尚未写入真实状态。
+const CONTAINER_DROP_PLAN_PREPARED: StringName = &"prepared"
+
+# 外部容器掉落计划已经静默提交、尚未发布普通信号。
+const CONTAINER_DROP_PLAN_COMMITTED: StringName = &"committed"
+
+# 外部容器掉落计划已经完成信号发布。
+const CONTAINER_DROP_PLAN_PUBLISHED: StringName = &"published"
+
 # 当前掉落控制器所属区域。
 @export var region_ctrl: RegionCtrl = null
 
@@ -247,6 +256,79 @@ func try_drop_from_container(
 	_enable_new_drops(new_drops)
 	_transaction_locked = false
 	return SystemResult.success("剩余鼠标物品已经放到地面。", {"item_id": item_id, "amount": amount})
+
+
+# 无副作用地建立从任意容器扣除指定物品并投放到区域地面的组合计划。
+# source：保存待掉地物品的源容器。
+# origin：运行时货物来源的全局坐标。
+# items：必须从源容器完整扣除并落地的物品堆。
+func build_container_drop_plan(
+	source: ItemContainerComp,
+	origin: Vector2,
+	items: Array[ItemStack]
+) -> SystemResult:
+	if _transaction_locked or not is_runtime_ready() or not is_instance_valid(source):
+		return SystemResult.failure("当前不能建立容器掉落计划。")
+	if not _is_finite_vector(origin):
+		return SystemResult.failure("容器掉落来源坐标无效。")
+	var source_result := source.build_remove_plan(items)
+	if not source_result.succeeded:
+		return source_result
+	var ground_result := _build_runtime_ground_plan(region_ctrl.to_local(origin), items)
+	if not ground_result.succeeded:
+		return ground_result
+	return SystemResult.success("容器掉落计划已经建立。", {
+		"owner": self,
+		"state": CONTAINER_DROP_PLAN_PREPARED,
+		"source": source,
+		"source_plan": source_result.changes,
+		"ground_plan": ground_result.changes,
+		"new_drops": [],
+	})
+
+
+# 静默提交仍然有效的容器掉落计划，并保持区域事务锁直到发布。
+# plan：build_container_drop_plan() 返回的 changes。
+func commit_container_drop_plan(plan: Dictionary) -> bool:
+	if _transaction_locked or not _is_owned_container_drop_plan(plan, CONTAINER_DROP_PLAN_PREPARED):
+		return false
+	var source := plan.get("source") as ItemContainerComp
+	var source_plan := plan.get("source_plan", {}) as Dictionary
+	var ground_plan := plan.get("ground_plan", {}) as Dictionary
+	if not is_instance_valid(source) or get_save_data() != ground_plan.get("expected_save_data"):
+		return false
+
+	_transaction_locked = true
+	if not source.commit_slot_plan(source_plan, false):
+		_transaction_locked = false
+		return false
+	plan["new_drops"] = _commit_ground_plan(ground_plan, false, false)
+	plan["state"] = CONTAINER_DROP_PLAN_COMMITTED
+	return true
+
+
+# 发布已经静默提交的源容器和新掉落信号，并释放区域事务锁。
+# plan：当前控制器处于 committed 状态的容器掉落计划。
+func publish_container_drop_plan(plan: Dictionary) -> bool:
+	if not _transaction_locked or not _is_owned_container_drop_plan(plan, CONTAINER_DROP_PLAN_COMMITTED):
+		return false
+	var source := plan.get("source") as ItemContainerComp
+	var source_plan := plan.get("source_plan", {}) as Dictionary
+	var new_drops: Array[WorldItemDrop] = []
+	for raw_drop: Variant in plan.get("new_drops", []):
+		if raw_drop is WorldItemDrop and is_instance_valid(raw_drop):
+			new_drops.append(raw_drop as WorldItemDrop)
+	if not is_instance_valid(source) or not source.publish_slot_plan(source_plan):
+		GameLog.error(GameLog.INVENTORY, "容器掉落静默提交后发布源容器信号失败。")
+		assert(false, "RegionDropCtrl：已提交的容器掉落计划必须能够发布。")
+		_transaction_locked = false
+		return false
+	for drop: WorldItemDrop in new_drops:
+		drop_created.emit(drop)
+	_enable_new_drops(new_drops)
+	plan["state"] = CONTAINER_DROP_PLAN_PUBLISHED
+	_transaction_locked = false
+	return true
 
 
 # 导出稳定排序后的区域掉落和下一序号。
@@ -511,7 +593,11 @@ func _find_merge_spec_index(specs: Array[Dictionary], item_id: int, local_positi
 # 把完整地面计划写入节点索引，并返回本次新建且尚未开放检测的节点。
 # plan：运行时或恢复阶段生成的地面计划。
 # enable_new：true 立即开放新节点；组合事务中必须传 false。
-func _commit_ground_plan(plan: Dictionary, enable_new: bool) -> Array[WorldItemDrop]:
+func _commit_ground_plan(
+	plan: Dictionary,
+	enable_new: bool,
+	emit_creation_signals: bool = true
+) -> Array[WorldItemDrop]:
 	assert(get_save_data() == plan.get("expected_save_data"), "RegionDropCtrl：地面计划已经过期。")
 	var specs := plan.get("specs", []) as Array[Dictionary]
 	var desired_ids: Dictionary[StringName, bool] = {}
@@ -531,7 +617,8 @@ func _commit_ground_plan(plan: Dictionary, enable_new: bool) -> Array[WorldItemD
 			drop.set_pickup_enabled(false)
 			_drops[drop_id] = drop
 			new_drops.append(drop)
-			drop_created.emit(drop)
+			if emit_creation_signals:
+				drop_created.emit(drop)
 		else:
 			drop.set_amount(int(spec["amount"]))
 		drop.position = spec["position"] as Vector2
@@ -551,6 +638,12 @@ func _commit_ground_plan(plan: Dictionary, enable_new: bool) -> Array[WorldItemD
 	if enable_new:
 		_enable_new_drops(new_drops)
 	return new_drops
+
+
+# 判断外部容器掉落计划是否属于当前控制器并处于指定状态。
+# plan：候选计划；expected_state：当前 API 接受的唯一生命周期状态。
+func _is_owned_container_drop_plan(plan: Dictionary, expected_state: StringName) -> bool:
+	return plan.get("owner") == self and plan.get("state", &"") == expected_state
 
 
 # 在组合事务完成容器提交后开放新建掉落检测。
