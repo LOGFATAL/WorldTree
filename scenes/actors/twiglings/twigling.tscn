@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/twiglings/twigling_ctrl.gd" id="1_ctrl"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/actors/player_placeholder_32x64.png" id="2_visual"]
+[ext_resource type="Script" path="res://scripts/components/item_container_comp.gd" id="3_inventory"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_twigling"]
+radius = 7.0
+height = 22.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_space"]
+radius = 20.0
+
+[node name="Twigling" type="CharacterBody2D" node_paths=PackedStringArray("body_collision", "visual_sprite", "personal_space_area", "space_shape", "foot_anchor", "inventory")]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_ctrl")
+body_collision = NodePath("BodyCollision")
+visual_sprite = NodePath("VisualSprite")
+personal_space_area = NodePath("PersonalSpaceArea")
+space_shape = NodePath("PersonalSpaceArea/SpaceShape")
+foot_anchor = NodePath("FootAnchor")
+inventory = NodePath("Inventory")
+
+[node name="VisualSprite" type="Sprite2D" parent="."]
+position = Vector2(0, -24)
+scale = Vector2(0.5, 0.5)
+modulate = Color(0.46, 0.8, 0.48, 1)
+texture = ExtResource("2_visual")
+
+[node name="BodyCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, -10)
+shape = SubResource("CapsuleShape2D_twigling")
+
+[node name="PersonalSpaceArea" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 8
+monitoring = true
+monitorable = true
+
+[node name="SpaceShape" type="CollisionShape2D" parent="PersonalSpaceArea"]
+shape = SubResource("CircleShape2D_space")
+
+[node name="FootAnchor" type="Marker2D" parent="."]
+
+[node name="Inventory" type="Node" parent="."]
+script = ExtResource("3_inventory")
+initial_slot_count = 1

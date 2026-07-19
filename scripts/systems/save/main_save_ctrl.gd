@@ -21,6 +21,9 @@ signal load_completed()
 # 当前 Main 的公共物品 UI 会话。
 @export var item_ui_session: ItemUiSessionCtrl = null
 
+# 当前 Main 的唯一嫩枝小人名册。
+@export var twigling_roster_ctrl: TwiglingRosterCtrl = null
+
 # 可整体隐藏的世界根节点。
 @export var world_root: Node2D = null
 
@@ -39,6 +42,7 @@ func _ready() -> void:
 	assert(is_instance_valid(world_tree_ctrl), "MainSaveCtrl：缺少 WorldTreeCtrl。")
 	assert(is_instance_valid(world_unlock_ctrl), "MainSaveCtrl：缺少 WorldUnlockCtrl。")
 	assert(is_instance_valid(item_ui_session), "MainSaveCtrl：缺少 ItemUiSessionCtrl。")
+	assert(is_instance_valid(twigling_roster_ctrl), "MainSaveCtrl：缺少 TwiglingRosterCtrl。")
 	assert(is_instance_valid(world_root), "MainSaveCtrl：缺少 WorldRoot。")
 	assert(is_instance_valid(ui_root), "MainSaveCtrl：缺少 UiRoot。")
 	NightService.night_completed.connect(_on_night_completed)
@@ -87,6 +91,7 @@ func build_gameplay_snapshot() -> SystemResult:
 		"player": player.get_save_data(),
 		"world_tree": world_tree_data,
 		"world_unlock": world_unlock_ctrl.get_save_data(),
+		"twiglings": twigling_roster_ctrl.get_save_data(),
 		"regions": region_data,
 	}
 	return SystemResult.success("玩法快照已经构建。", {"snapshot": snapshot})
@@ -124,7 +129,7 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 # 为玩家、世界树、设施容器和全部区域地面建立无副作用组合恢复计划。
 # snapshot：SaveService 已迁移到当前 schema 的完整存档。
 func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
-	for section_name: String in ["clock", "session", "player", "world_tree", "world_unlock", "regions"]:
+	for section_name: String in ["clock", "session", "player", "world_tree", "world_unlock", "twiglings", "regions"]:
 		if not snapshot.get(section_name) is Dictionary:
 			return SystemResult.failure("存档缺少领域分区：%s。" % section_name)
 	if not NightService.validate_world_tree_registration() or not NightService.validate_world_unlock_registration():
@@ -193,6 +198,9 @@ func _validate_adjusted_snapshot(snapshot: Dictionary) -> SystemResult:
 	var unlock_validation := world_unlock_ctrl.can_load_save_data(snapshot["world_unlock"])
 	if not unlock_validation.succeeded:
 		return unlock_validation
+	var twigling_validation := twigling_roster_ctrl.can_load_save_data(snapshot["twiglings"])
+	if not twigling_validation.succeeded:
+		return twigling_validation
 
 	var regions := snapshot["regions"] as Dictionary
 	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
@@ -401,6 +409,9 @@ func _can_build_snapshot() -> SystemResult:
 		return SystemResult.failure("采集中不能保存。")
 	if item_ui_session.is_active() or not item_ui_session.is_cursor_empty() or UiStateService.is_modal_open():
 		return SystemResult.failure("物品界面活动时不能保存。")
+	var twigling_result := twigling_roster_ctrl.can_build_save_data()
+	if not twigling_result.succeeded:
+		return twigling_result
 	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
 		if not is_instance_valid(region) or not is_instance_valid(region.region_drop_ctrl):
 			return SystemResult.failure("已访问区域缺少掉落存档所有者。")
@@ -441,6 +452,9 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var unlock_result := world_unlock_ctrl.load_save_data(snapshot["world_unlock"])
 	if not unlock_result.succeeded:
 		return unlock_result
+	var twigling_result := twigling_roster_ctrl.load_save_data(snapshot["twiglings"])
+	if not twigling_result.succeeded:
+		return twigling_result
 
 	world_unlock_ctrl.rebuild_from_sources(true)
 	var session_result := region_host_ctrl.load_save_data(snapshot["session"])

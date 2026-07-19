@@ -43,6 +43,9 @@ var resource_point: ResourcePointConfigRepo = null
 
 # 世界领域的配置查询仓库。
 var world: WorldConfigRepo = null
+
+# 嫩枝类型的配置查询仓库。
+var twigling: TwiglingConfigRepo = null
 #----------------------------------------------------------------------------#
 
 
@@ -64,6 +67,7 @@ func reload_config() -> bool:
 	interaction = null
 	resource_point = null
 	world = null
+	twigling = null
 
 	_tables = GlobalConfig.ConfigTables.new(Callable(self, "_load_json_table"))
 	if _tables == null or not _load_errors.is_empty():
@@ -77,6 +81,21 @@ func reload_config() -> bool:
 	interaction = InteractionConfigRepo.new(_tables.TbInteraction)
 	resource_point = ResourcePointConfigRepo.new(_tables)
 	world = WorldConfigRepo.new(_tables)
+	twigling = TwiglingConfigRepo.new(_tables.TbType)
+	var twigling_validation := twigling.validate_catalog()
+	if not twigling_validation.succeeded:
+		_load_errors.append(twigling_validation.message)
+		GameLog.error(GameLog.CONFIG, twigling_validation.message)
+		_tables = null
+		item = null
+		recipe = null
+		facility = null
+		interaction = null
+		resource_point = null
+		world = null
+		twigling = null
+		_load_state = LoadState.FAILED
+		return false
 
 	_load_state = LoadState.READY
 	return true

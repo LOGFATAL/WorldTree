@@ -3,6 +3,10 @@ class_name RegionCtrl
 
 # 单个区域的运行时合同：保存区域身份、出生点及画面和物理激活状态。
 
+# 区域高精度状态实际改变后发出。
+# active：true 表示区域恢复显示、物理碰撞和 Area2D 检测；false 表示全部停用。
+signal region_active_changed(active: bool)
+
 # 当前区域的稳定字符串 ID。
 @export var region_id: StringName = &""
 
@@ -135,6 +139,7 @@ func set_region_active(active: bool) -> void:
 
 	region_drop_ctrl.set_region_active(active)
 	region_resource_ctrl.set_region_active(active)
+	region_active_changed.emit(active)
 
 
 # 返回当前区域是否参与画面、物理和交互。

@@ -27,6 +27,7 @@ destination_spawn = &"destination_spawn"
 metadata/_custom_type_script = "uid://btbqexqwjck13"
 
 [node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
+collision_mask = 2
 script = ExtResource("4_interactable")
 source_comp = NodePath("../FacilityComp")
 action_target = NodePath("../TravelComp")

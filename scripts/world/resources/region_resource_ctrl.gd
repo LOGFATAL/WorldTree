@@ -226,7 +226,7 @@ func set_region_active(active: bool) -> void:
 			resource_point.set_runtime_active(active)
 
 
-# 按稳定 ID 顺序构建当前区域资源的 schema v3 快照。
+# 按稳定 ID 顺序构建当前区域资源快照。
 # 形参：无。
 func build_save_data() -> SystemResult:
 	if not _initialized:

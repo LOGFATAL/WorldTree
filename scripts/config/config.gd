@@ -380,6 +380,23 @@ class StorageSlotInfo:
         for _ele in _json_["item_types"]: var _e: int; _e = _ele; self.item_types.append(_e)
 
 
+class TwiglingType:
+    var id: int
+    var display_name: String
+    var move_speed: float
+    var carry_slot_count: int
+    var personal_space_radius: float
+    var idle_settle_speed: float
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.display_name = _json_["display_name"]
+        self.move_speed = _json_["move_speed"]
+        self.carry_slot_count = _json_["carry_slot_count"]
+        self.personal_space_radius = _json_["personal_space_radius"]
+        self.idle_settle_speed = _json_["idle_settle_speed"]
+
+
 ## 升级信息
 class UpgradeInfo:
     ## 升级条件
@@ -647,6 +664,27 @@ class ResourceTbPlacement:
         return self._data_map.get(key)
 
 
+class TwiglingTbType:
+    var _data_list: Array[TwiglingType]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: TwiglingType
+            _v = TwiglingType.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[TwiglingType]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> TwiglingType:
+        return self._data_map.get(key)
+
+
 class ConfigTables:
     var TbItem: CommonTbItem
     var TbRecipe: CommonTbRecipe
@@ -659,6 +697,7 @@ class ConfigTables:
     var TbProcessing: BuildingTbProcessing
     var TbUnlock: WorldTbUnlock
     var TbPlacement: ResourceTbPlacement
+    var TbType: TwiglingTbType
     
     func _init(loader: Callable) -> void:
         self.TbItem = CommonTbItem.new(loader.call('common_tbitem'))
@@ -672,4 +711,5 @@ class ConfigTables:
         self.TbProcessing = BuildingTbProcessing.new(loader.call('building_tbprocessing'))
         self.TbUnlock = WorldTbUnlock.new(loader.call('world_tbunlock'))
         self.TbPlacement = ResourceTbPlacement.new(loader.call('resource_tbplacement'))
+        self.TbType = TwiglingTbType.new(loader.call('twigling_tbtype'))
 

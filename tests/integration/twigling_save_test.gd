@@ -1,0 +1,112 @@
+extends Node
+
+# WT-037 schema v4 嫩枝名册快照、携带物和隐藏 Main 恢复专项测试。
+
+const MAIN_SCENE := preload("res://scenes/app/main.tscn")
+const TEST_SLOT := 1
+
+
+# 场景就绪后验证 schema v4 的完整 Main 快照往返。
+# 形参：无。
+func _ready() -> void:
+	SaveService._save_root_path = "user://tests/wt037_twigling_save"
+	SaveService.clear_slot(TEST_SLOT)
+	SaveService.activate_slot(TEST_SLOT, false)
+	var source := MAIN_SCENE.instantiate()
+	add_child(source)
+	await get_tree().process_frame
+	var source_region_host := source.get_node("WorldRoot/RegionHost") as RegionHostCtrl
+	if not _expect(source_region_host.initialize_new_session(7319).succeeded, "存档测试应该初始化新区域会话。"):
+		return
+	var source_region := source.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
+	var source_roster := source.get_node("ServicesRoot/TwiglingRosterCtrl") as TwiglingRosterCtrl
+	var marker := _add_marker(source_region, "SaveSpawn", Vector2(220, 220))
+	var created := source_roster.try_create_twigling(1000, marker)
+	if not _expect(created.succeeded, "存档测试应该能够创建嫩枝。"):
+		return
+	var source_twigling := created.changes["twigling"] as TwiglingCtrl
+	if not _expect(source_twigling.inventory.try_add_items([ItemStack.new(1000, 1)]), "嫩枝应该能够携带物品。"):
+		return
+	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	var snapshot_result := source_save.build_gameplay_snapshot()
+	if not _expect(snapshot_result.succeeded, "schema v4 快照应该能够构建：%s" % snapshot_result.message):
+		return
+	var snapshot: Dictionary = snapshot_result.changes["snapshot"]
+	if not _expect(snapshot.has("twiglings"), "完整快照必须包含 twiglings 分区。"):
+		return
+	var envelope := snapshot.duplicate(true)
+	envelope["schema_version"] = SaveService.CURRENT_SCHEMA_VERSION
+	envelope["game_version"] = SaveService.GAME_VERSION
+	envelope["saved_at_utc"] = "2026-07-19T00:00:00Z"
+	var prepared := SaveService._prepare_snapshot(envelope)
+	if not _expect(prepared.succeeded, "schema v4 完整快照应该通过 SaveService 验证。"):
+		return
+	var twigling_save: Dictionary = snapshot["twiglings"]
+	source.free()
+
+	var restored := MAIN_SCENE.instantiate()
+	add_child(restored)
+	await get_tree().process_frame
+	var restored_save := restored.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	var session: Dictionary = snapshot["session"]
+	var regions_ready := restored_save.region_host_ctrl.prepare_visited_regions(session["visited_region_ids"])
+	if not _expect(regions_ready.succeeded, "恢复测试应该准备已访问区域。"):
+		return
+	var resources_ready := restored_save.region_host_ctrl.prepare_resource_restore(int(session["world_seed"]))
+	if not _expect(resources_ready.succeeded, "恢复测试应该准备资源种子。"):
+		return
+	var restored_roster := restored.get_node("ServicesRoot/TwiglingRosterCtrl") as TwiglingRosterCtrl
+	var invalid_next := twigling_save.duplicate(true)
+	invalid_next["next_twigling_index"] = 1
+	if not _expect(not restored_roster.can_load_save_data(invalid_next).succeeded, "名册不能回退历史实例编号。"):
+		return
+	var invalid_type := twigling_save.duplicate(true)
+	(invalid_type["units"]["twigling_0001"] as Dictionary)["type_id"] = 9999
+	if not _expect(not restored_roster.can_load_save_data(invalid_type).succeeded, "未知嫩枝类型必须拒绝读档。"):
+		return
+	var invalid_inventory := twigling_save.duplicate(true)
+	var invalid_unit := invalid_inventory["units"]["twigling_0001"] as Dictionary
+	invalid_unit["inventory_slots"] = [{"slot_id": 0, "item_id": 1000, "amount": 999999}]
+	if not _expect(not restored_roster.can_load_save_data(invalid_inventory).succeeded, "不兼容携带物必须拒绝读档。"):
+		return
+	if not _expect(restored_save.can_restore_snapshot(snapshot).succeeded, "嫩枝快照应该通过 Main 恢复预检。"):
+		return
+	if not _expect(restored_save.restore_snapshot(snapshot).succeeded, "嫩枝快照应该完成隐藏恢复。"):
+		return
+	if not _expect(restored_roster.get_save_data() == twigling_save, "嫩枝名册恢复后快照应该保持等价。"):
+		return
+	var restored_twigling := restored_roster.get_twigling(&"twigling_0001")
+	if not _expect(is_instance_valid(restored_twigling), "恢复后应该找回 twigling_0001。"):
+		return
+	if not _expect(restored_twigling.inventory.get_amount(1000) == 1, "恢复后嫩枝携带物数量应该保持不变。"):
+		return
+
+	restored.free()
+	SaveService.clear_active_slot()
+	SaveService.clear_slot(TEST_SLOT)
+	SaveService._save_root_path = SaveService.DEFAULT_SAVE_ROOT_PATH
+	print("[WorldTreeTest] WT-037 twigling save passed")
+	get_tree().quit(0)
+
+
+# 在区域 Actors 下添加测试出生点。
+# region：测试用的正式区域。
+# point_name：Marker2D 名称。
+# point_position：区域局部坐标。
+func _add_marker(region: RegionCtrl, point_name: String, point_position: Vector2) -> Marker2D:
+	var marker := Marker2D.new()
+	marker.name = point_name
+	marker.position = point_position
+	region.actors.add_child(marker)
+	return marker
+
+
+# 验证测试条件，失败时结束当前 Godot 测试进程。
+# condition：必须满足的条件。
+# message：失败时显示的说明。
+func _expect(condition: bool, message: String) -> bool:
+	if condition:
+		return true
+	push_error("[WorldTreeTest] %s" % message)
+	get_tree().quit(1)
+	return false

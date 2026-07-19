@@ -1,0 +1,295 @@
+extends RegionActorCtrl
+class_name TwiglingCtrl
+
+# 嫩枝小人控制器：负责类型、方向意图、地图碰撞、待机站位整理和携带容器。
+
+# 小人的运行时移动状态；任务和工作状态由后续领域系统持有。
+enum State {
+	IDLE,
+	MOVING,
+}
+
+# 小人当前运行时状态发生变化时发出。
+# current_state：新的 IDLE 或 MOVING 状态。
+signal state_changed(current_state: State)
+
+# 类型配置中的稳定 ID；首版基础嫩枝使用 int 1000。
+var type_id: int = 0
+
+# 小人最近一次非零移动方向，供动画和存档使用。
+var facing_direction := Vector2.DOWN
+
+# 小人的占位视觉节点。
+@export var visual_sprite: Sprite2D = null
+
+# 只检测其他嫩枝小人的个人空间范围。
+@export var personal_space_area: Area2D = null
+
+# 个人空间范围的碰撞形状。
+@export var space_shape: CollisionShape2D = null
+
+# 小人的脚底定位点。
+@export var foot_anchor: Marker2D = null
+
+# 小人自己的携带物品容器。
+@export var inventory: ItemContainerComp = null
+
+# 当前配置中的类型字段缓存。
+var _type_info: GlobalConfig.TwiglingType = null
+
+# 上层提供的命令移动方向；零向量表示没有命令移动。
+var _move_intent := Vector2.ZERO
+
+# 当前状态。
+var _state: State = State.IDLE
+
+# PersonalSpaceArea 在场景中启用前的原始 monitoring 状态。
+var _personal_space_monitoring: bool = true
+
+# PersonalSpaceArea 在场景中启用前的原始 monitorable 状态。
+var _personal_space_monitorable: bool = true
+
+# 待机整理抵达个人空间后的容差。
+const SETTLE_TOLERANCE := 1.0
+
+
+# 节点进入场景树后验证小人专属节点，并保存个人空间原始状态。
+# 形参：无。
+func _ready() -> void:
+	super._ready()
+	assert(is_instance_valid(visual_sprite), "TwiglingCtrl：缺少 VisualSprite。")
+	assert(is_instance_valid(personal_space_area), "TwiglingCtrl：缺少 PersonalSpaceArea。")
+	assert(is_instance_valid(space_shape), "TwiglingCtrl：缺少 SpaceShape。")
+	assert(is_instance_valid(foot_anchor), "TwiglingCtrl：缺少 FootAnchor。")
+	assert(is_instance_valid(inventory), "TwiglingCtrl：缺少 Inventory。")
+	_personal_space_monitoring = personal_space_area.monitoring
+	_personal_space_monitorable = personal_space_area.monitorable
+	_sync_personal_space()
+
+
+# 在候选节点加入区域前准备类型、稳定 ID、个人空间形状和容器容量。
+# type_id_value：配置中的嫩枝类型 ID。
+# instance_id_value：名册分配或存档恢复的稳定实例 ID。
+func prepare_instance(type_id_value: int, instance_id_value: StringName) -> SystemResult:
+	if type_id_value <= 0 or instance_id_value.is_empty():
+		return SystemResult.failure("嫩枝类型或实例 ID 无效。")
+	if ConfigDb.twigling == null:
+		return SystemResult.failure("嫩枝类型配置尚未准备。")
+	var validation := ConfigDb.twigling.validate_type(type_id_value)
+	if not validation.succeeded:
+		return validation
+	var type_info := ConfigDb.twigling.get_type(type_id_value)
+	if type_info == null:
+		return SystemResult.failure("嫩枝类型配置不存在。")
+	if not is_instance_valid(inventory):
+		return SystemResult.failure("嫩枝缺少携带容器。")
+	if not inventory.get_all_item_amounts().is_empty():
+		return SystemResult.failure("嫩枝携带容器必须为空。")
+	if is_node_ready() and inventory.get_slot_count() != type_info.carry_slot_count:
+		return SystemResult.failure("嫩枝携带容器已经初始化，无法应用类型槽位数。")
+	if not is_instance_valid(space_shape) or not space_shape.shape is CircleShape2D:
+		return SystemResult.failure("嫩枝个人空间必须使用 CircleShape2D。")
+	var next_shape := (space_shape.shape as CircleShape2D).duplicate() as CircleShape2D
+	if next_shape == null:
+		return SystemResult.failure("嫩枝个人空间形状无法复制。")
+
+	type_id = type_id_value
+	actor_instance_id = instance_id_value
+	_type_info = type_info
+	inventory.initial_slot_count = type_info.carry_slot_count
+	next_shape.radius = type_info.personal_space_radius
+	space_shape.shape = next_shape
+	return SystemResult.success("嫩枝实例已经准备。")
+
+
+# 提交一份有限的方向移动意图；实际速度和碰撞移动在物理帧执行。
+# direction：上层系统提供的方向向量，不接受路径或最终目标。
+func set_move_intent(direction: Vector2) -> SystemResult:
+	if not _is_finite_vector(direction) or direction.is_zero_approx():
+		return SystemResult.failure("嫩枝移动方向无效。")
+	if not is_high_fidelity_active():
+		return SystemResult.failure("非当前区域的嫩枝不能移动。")
+	_move_intent = direction.normalized()
+	return SystemResult.success("嫩枝移动意图已经设置。")
+
+
+# 清除上层命令移动意图，使小人回到 IDLE 或待机整理。
+# 形参：无。
+func clear_move_intent() -> void:
+	_move_intent = Vector2.ZERO
+	velocity = Vector2.ZERO
+	_set_state(State.IDLE)
+
+
+# 返回小人当前是否处于 MOVING 状态。
+# 形参：无。
+func is_moving() -> bool:
+	return _state == State.MOVING
+
+
+# 返回个人空间半径，供其他嫩枝进行确定性站位整理。
+# 形参：无。
+func get_personal_space_radius() -> float:
+	return _type_info.personal_space_radius if _type_info != null else 0.0
+
+
+# 导出当前小人的纯字典存档数据。
+# 形参：无。
+func get_save_data() -> Dictionary:
+	assert(_type_info != null, "TwiglingCtrl：导出前必须准备类型。")
+	return {
+		"type_id": type_id,
+		"position": {"x": position.x, "y": position.y},
+		"facing": {"x": facing_direction.x, "y": facing_direction.y},
+		"inventory_slots": inventory.get_slot_save_data(),
+	}
+
+
+# 无副作用验证小人存档是否匹配当前类型和携带容器配置。
+# data：准备恢复的单个嫩枝存档字典。
+func can_load_save_data(data: Dictionary) -> SystemResult:
+	if not data.has_all(["type_id", "position", "facing", "inventory_slots"]):
+		return SystemResult.failure("嫩枝存档字段不完整。")
+	if data.size() != 4 or not _is_saved_positive_integer(data["type_id"]) or int(data["type_id"]) != type_id:
+		return SystemResult.failure("嫩枝类型存档与当前实例不一致。")
+	if not _is_saved_vector_valid(data["position"], true):
+		return SystemResult.failure("嫩枝存档位置无效。")
+	if not _is_saved_vector_valid(data["facing"], false):
+		return SystemResult.failure("嫩枝存档朝向无效。")
+	if not data["inventory_slots"] is Array or not inventory.can_restore_slot_save_data(data["inventory_slots"]):
+		return SystemResult.failure("嫩枝携带物与当前槽位配置不兼容。")
+	return SystemResult.success("嫩枝存档有效。")
+
+
+# 静默恢复位置、朝向和携带容器，不恢复速度、状态或整理方向。
+# data：已经通过 can_load_save_data() 的单个嫩枝存档字典。
+func load_save_data(data: Dictionary) -> SystemResult:
+	var validation := can_load_save_data(data)
+	if not validation.succeeded:
+		return validation
+	if not inventory.restore_slot_save_data(data["inventory_slots"], false):
+		return SystemResult.failure("嫩枝携带物恢复失败。")
+	var saved_position: Dictionary = data["position"]
+	var saved_facing: Dictionary = data["facing"]
+	position = Vector2(float(saved_position["x"]), float(saved_position["y"]))
+	facing_direction = Vector2(float(saved_facing["x"]), float(saved_facing["y"]))
+	clear_move_intent()
+	velocity = Vector2.ZERO
+	_set_state(State.IDLE)
+	return SystemResult.success("嫩枝状态已经恢复。")
+
+
+# 按区域高精度状态同步小人的显示、实体碰撞和个人空间检测。
+# active：true 恢复高精度运行；false 停止移动和检测。
+func set_high_fidelity_active(active: bool) -> void:
+	super.set_high_fidelity_active(active)
+	if not active:
+		clear_move_intent()
+	if not is_instance_valid(personal_space_area):
+		return
+	personal_space_area.monitoring = _personal_space_monitoring if active else false
+	personal_space_area.monitorable = _personal_space_monitorable if active else false
+
+
+# 每个物理帧执行命令移动或确定性待机整理。
+# delta：Godot 传入的物理帧间隔；移动由 CharacterBody2D 处理。
+func _physics_process(_delta: float) -> void:
+	if _type_info == null or not is_high_fidelity_active():
+		return
+	if _move_intent != Vector2.ZERO:
+		_apply_motion(_move_intent * _type_info.move_speed)
+		return
+	var settle_direction := _get_settle_direction()
+	if settle_direction == Vector2.ZERO:
+		_apply_motion(Vector2.ZERO)
+		return
+	_apply_motion(settle_direction * _type_info.idle_settle_speed)
+
+
+# 根据待机个人空间重叠计算只有较大实例 ID 才执行的远离方向。
+# 形参：无。
+func _get_settle_direction() -> Vector2:
+	if not is_instance_valid(personal_space_area) or _type_info == null:
+		return Vector2.ZERO
+	var combined := Vector2.ZERO
+	for area: Area2D in personal_space_area.get_overlapping_areas():
+		var other := area.get_parent() as TwiglingCtrl
+		if not is_instance_valid(other) or other == self or not other.is_high_fidelity_active():
+			continue
+		if String(actor_instance_id) <= String(other.actor_instance_id):
+			continue
+		var offset := global_position - other.global_position
+		var distance := offset.length()
+		var target_distance := maxf(get_personal_space_radius(), other.get_personal_space_radius())
+		if distance >= target_distance - SETTLE_TOLERANCE:
+			continue
+		combined += offset.normalized() if distance > 0.001 else _stable_pair_direction(other)
+	return combined.normalized() if combined.length_squared() > 0.001 else Vector2.ZERO
+
+
+# 用两只稳定实例 ID 生成重叠时的确定性方向，不读取全局随机数。
+# other：与当前小人位置完全重叠的另一只嫩枝。
+func _stable_pair_direction(other: TwiglingCtrl) -> Vector2:
+	var pair_text := String(actor_instance_id) + "|" + String(other.actor_instance_id)
+	var seed_value := 0
+	for byte_value: int in pair_text.to_utf8_buffer():
+		seed_value = (seed_value * 31 + byte_value) % 360
+	var angle := deg_to_rad(float(seed_value))
+	return Vector2(cos(angle), sin(angle))
+
+
+# 应用实际物理速度、朝向和 IDLE/MOVING 状态。
+# next_velocity：本物理帧准备交给 CharacterBody2D 的速度。
+func _apply_motion(next_velocity: Vector2) -> void:
+	velocity = next_velocity
+	if next_velocity.length_squared() > 0.001:
+		facing_direction = next_velocity.normalized()
+	move_and_slide()
+	_set_state(State.MOVING if velocity.length_squared() > 0.001 else State.IDLE)
+
+
+# 在状态改变时发送一次观察信号。
+# next_state：新的小人运行时状态。
+func _set_state(next_state: State) -> void:
+	if _state == next_state:
+		return
+	_state = next_state
+	state_changed.emit(_state)
+
+
+# 同步个人空间节点当前的检测状态。
+# 形参：无。
+func _sync_personal_space() -> void:
+	if is_instance_valid(personal_space_area):
+		personal_space_area.monitoring = _personal_space_monitoring if is_high_fidelity_active() else false
+		personal_space_area.monitorable = _personal_space_monitorable if is_high_fidelity_active() else false
+
+
+# 验证向量两个分量均为有限数。
+# value：准备检查的二维向量。
+func _is_finite_vector(value: Vector2) -> bool:
+	return not is_nan(value.x) and not is_inf(value.x) and not is_nan(value.y) and not is_inf(value.y)
+
+
+# 验证存档向量并按需允许零向量。
+# raw_data：position 或 facing 的存档字典。
+# allow_zero：true 允许零向量；false 要求非零朝向。
+func _is_saved_vector_valid(raw_data: Variant, allow_zero: bool) -> bool:
+	if not raw_data is Dictionary:
+		return false
+	var data := raw_data as Dictionary
+	if data.size() != 2 or not data.has_all(["x", "y"]):
+		return false
+	if (not data["x"] is int and not data["x"] is float) or (not data["y"] is int and not data["y"] is float):
+		return false
+	var value := Vector2(float(data["x"]), float(data["y"]))
+	return _is_finite_vector(value) and (allow_zero or value != Vector2.ZERO)
+
+
+# 判断 JSON 数字能否无损转换为正整数。
+# value：准备检查的存档数值。
+func _is_saved_positive_integer(value: Variant) -> bool:
+	if not value is int and not value is float:
+		return false
+	var number := float(value)
+	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number > 0.0

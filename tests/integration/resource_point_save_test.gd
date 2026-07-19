@@ -1,6 +1,6 @@
 extends Node
 
-# WT-079 区域资源 schema v3 往返、槽位归属、种群守恒和计数器校验专项测试。
+# WT-079 区域资源快照往返、槽位归属、种群守恒和计数器校验专项测试。
 
 const RESOURCE_POINT_TEST_FIXTURE = preload("res://tests/fixtures/resource_points/resource_point_test_fixture.gd")
 

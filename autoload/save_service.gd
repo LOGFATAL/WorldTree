@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 3
+const CURRENT_SCHEMA_VERSION: int = 4
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -369,6 +369,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		"player",
 		"world_tree",
 		"world_unlock",
+		"twiglings",
 		"regions",
 	]
 	if not _has_exact_keys(snapshot, top_keys):
@@ -382,7 +383,9 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	if not _is_json_safe_value(snapshot):
 		return SystemResult.failure("存档包含无法写入 JSON 的值。")
 
-	for section_name: String in ["summary", "clock", "session", "player", "world_tree", "world_unlock", "regions"]:
+	for section_name: String in [
+		"summary", "clock", "session", "player", "world_tree", "world_unlock", "twiglings", "regions"
+	]:
 		if not snapshot[section_name] is Dictionary:
 			return SystemResult.failure("存档分区 %s 必须是 Dictionary。" % section_name)
 
@@ -404,6 +407,9 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	var unlock_result := _validate_world_unlock(snapshot["world_unlock"] as Dictionary)
 	if not unlock_result.succeeded:
 		return unlock_result
+	var twigling_result := _validate_twiglings(snapshot["twiglings"] as Dictionary)
+	if not twigling_result.succeeded:
+		return twigling_result
 	var regions_result := _validate_regions(snapshot["regions"] as Dictionary)
 	if not regions_result.succeeded:
 		return regions_result
@@ -416,6 +422,23 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	if int(summary["world_tree_level"]) != int(world_tree["level"]):
 		return SystemResult.failure("存档摘要世界树等级与正式状态不一致。")
 	return SystemResult.success("当前存档 schema 有效。")
+
+
+# 验证嫩枝名册的 JSON 结构；类型、区域和容器兼容性由 TwiglingRosterCtrl 负责。
+# data：twiglings 分区的 JSON 字典。
+func _validate_twiglings(data: Dictionary) -> SystemResult:
+	if not _has_exact_keys(data, ["next_twigling_index", "units"]):
+		return SystemResult.failure("存档 twiglings 字段无效。")
+	if not _is_positive_integer(data["next_twigling_index"]):
+		return SystemResult.failure("存档 next_twigling_index 无效。")
+	if not data["units"] is Dictionary:
+		return SystemResult.failure("存档 twiglings.units 必须是 Dictionary。")
+	for raw_instance_id: Variant in (data["units"] as Dictionary).keys():
+		if not raw_instance_id is String or String(raw_instance_id).is_empty():
+			return SystemResult.failure("存档嫩枝实例 ID 无效。")
+		if not (data["units"] as Dictionary)[raw_instance_id] is Dictionary:
+			return SystemResult.failure("存档嫩枝单体必须是 Dictionary。")
+	return SystemResult.success()
 
 
 # 验证标题界面使用的存档摘要。
