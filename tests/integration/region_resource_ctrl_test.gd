@@ -29,6 +29,15 @@ func _test_region_resource_lifecycle() -> bool:
 		return false
 	if not _expect(first_ctrl.get_active_resource_count() == 2, "population_cap=2 应该生成两个资源实例。"):
 		return false
+	var malformed_root := Node2D.new()
+	var nested_owner := Node2D.new()
+	var nested_blocker := NavigationBlockerComp.new()
+	malformed_root.add_child(nested_owner)
+	nested_owner.add_child(nested_blocker)
+	var malformed_result := first_ctrl._can_place_resource_candidate(malformed_root, Vector2(160, 160))
+	malformed_root.free()
+	if not _expect(not malformed_result.succeeded, "资源点导航阻挡组件不是根节点直属子节点时必须拒绝生成。"):
+		return false
 	var initial_save := first_ctrl.build_save_data()
 	if not _expect(initial_save.succeeded, "初始化后应该能够构建资源快照。"):
 		return false

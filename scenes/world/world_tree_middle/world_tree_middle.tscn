@@ -9,8 +9,9 @@
 [ext_resource type="PackedScene" path="res://scenes/world/drops/world_item_drop.tscn" id="7_drop_scene"]
 [ext_resource type="Script" path="res://scripts/world/resources/region_resource_ctrl.gd" id="8_resource_ctrl"]
 [ext_resource type="Resource" path="res://data/definitions/resources/resource_point_scene_catalog.tres" id="9_resource_catalog"]
+[ext_resource type="Script" path="res://scripts/world/navigation/region_navigation_ctrl.gd" id="10_navigation"]
 
-[node name="WorldTreeMiddle" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl", "region_resource_ctrl")]
+[node name="WorldTreeMiddle" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl", "region_resource_ctrl", "region_navigation_ctrl")]
 script = ExtResource("1_4rpnr")
 region_id = &"world_tree_middle"
 map_layers = NodePath("MapLayers")
@@ -20,6 +21,11 @@ region_unlock_ctrl = NodePath("RegionUnlockCtrl")
 region_save_ctrl = NodePath("RegionSaveCtrl")
 region_drop_ctrl = NodePath("RegionDropCtrl")
 region_resource_ctrl = NodePath("RegionResourceCtrl")
+region_navigation_ctrl = NodePath("RegionNavigationCtrl")
+
+[node name="RegionNavigationCtrl" type="Node" parent="." node_paths=PackedStringArray("navigation_blockers")]
+script = ExtResource("10_navigation")
+navigation_blockers = NodePath("../MapLayers/NavigationBlockers")
 
 [node name="RegionDropCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "drops_root", "drop_fallback")]
 script = ExtResource("6_drop_ctrl")
@@ -52,6 +58,10 @@ instance_id = &"facility_2000_0002"
 [node name="TravelComp" parent="Interactables/RootSurfaceReturn" index="2"]
 destination_region = &"root_surface"
 destination_spawn = &"from_world_tree_middle"
+allow_region_actors = true
+
+[node name="TravelPoint" parent="Interactables/RootSurfaceReturn" index="3"]
+position = Vector2(0, -64)
 
 [node name="Actors" type="Node2D" parent="." unique_id=541885314]
 y_sort_enabled = true

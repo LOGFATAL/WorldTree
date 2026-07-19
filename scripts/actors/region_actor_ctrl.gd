@@ -65,3 +65,16 @@ func set_high_fidelity_active(active: bool) -> void:
 	body_collision.disabled = _body_collision_disabled if active else true
 	set_process(active)
 	set_physics_process(active)
+
+
+# 返回区域旅行事务需要保存的当前朝向。
+# 形参：无。
+func get_region_actor_facing() -> Vector2:
+	return Vector2.RIGHT.rotated(global_rotation).normalized()
+
+
+# 应用区域 Spawn 提供的旅行后朝向。
+# facing：已经归一化的非零方向。
+func set_region_actor_facing(facing: Vector2) -> void:
+	if facing != Vector2.ZERO:
+		global_rotation = facing.angle()

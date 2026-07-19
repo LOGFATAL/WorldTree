@@ -453,6 +453,15 @@ func _spawn_resource(
 	if resource_point.resource_point_id != rule.resource_point_id:
 		resource_root.free()
 		return SystemResult.failure("资源点场景身份与目录配置不一致。")
+	var navigation := region_ctrl.region_navigation_ctrl
+	var world_position := slot.global_position
+	var navigation_validation := _can_place_resource_candidate(resource_root, world_position)
+	if not navigation_validation.succeeded:
+		resource_root.free()
+		return navigation_validation
+	var navigation_blockers := _find_navigation_blockers(resource_root)
+	for blocker: NavigationBlockerComp in navigation_blockers:
+		blocker.blocking_enabled = false
 
 	resource_point.instance_id_mode = InteractionSourceComp.InstanceIdMode.MANUAL
 	resource_point.instance_id = instance_id
@@ -462,6 +471,12 @@ func _spawn_resource(
 	resource_point.bind_region_runtime(self, rule.id, slot.get_slot_id())
 	resource_root.position = resource_points_root.to_local(slot.global_position)
 	resource_points_root.add_child(resource_root)
+	for blocker: NavigationBlockerComp in navigation_blockers:
+		var registration := blocker.set_blocking(true)
+		if not registration.succeeded:
+			resource_root.free()
+			return registration
+	assert(navigation.is_initialized(), "RegionResourceCtrl：资源提交时区域导航必须保持有效。")
 	_active_resources[instance_id] = resource_point
 	_slot_occupants[slot.get_slot_id()] = instance_id
 	resource_point.set_runtime_active(_region_active)
@@ -477,6 +492,35 @@ func _find_resource_components(root: Node) -> Array[ResourcePointComp]:
 	for child: Node in root.get_children():
 		result.append_array(_find_resource_components(child))
 	return result
+
+
+# 递归查找候选资源中的全部导航阻挡组件。
+# root：当前递归检查的候选资源节点。
+func _find_navigation_blockers(root: Node) -> Array[NavigationBlockerComp]:
+	var result: Array[NavigationBlockerComp] = []
+	if root is NavigationBlockerComp:
+		result.append(root as NavigationBlockerComp)
+	for child: Node in root.get_children():
+		result.append_array(_find_navigation_blockers(child))
+	return result
+
+
+# 在候选节点进入场景树前检查槽位、RegionActor 和全部导航占地。
+# resource_root：已经实例化但尚未加入树的资源根节点。
+# world_position：目标 ResourceSpawnSlot 的世界坐标。
+func _can_place_resource_candidate(resource_root: Node2D, world_position: Vector2) -> SystemResult:
+	var navigation := region_ctrl.region_navigation_ctrl
+	if not is_instance_valid(navigation) or not navigation.is_initialized():
+		return SystemResult.failure("区域资源生成前导航尚未初始化。")
+	if not navigation.can_use_spawn_position(world_position):
+		return SystemResult.failure("资源槽位被地形或区域角色占用。")
+	for blocker: NavigationBlockerComp in _find_navigation_blockers(resource_root):
+		if blocker.get_parent() != resource_root:
+			return SystemResult.failure("资源点 NavigationBlockerComp 必须直属资源根节点。")
+		var validation := navigation.can_register_blocker_at(blocker, world_position)
+		if not validation.succeeded:
+			return validation
+	return SystemResult.success("资源候选导航占地有效。")
 
 
 # 使用规则和 world_seed 确定性选择首次生成槽位。
@@ -506,7 +550,24 @@ func _get_candidate_slots(rule: GlobalConfig.ResourcePlacement) -> Array[Resourc
 		result = _get_fixed_slots(rule.id)
 	else:
 		result = _get_random_slots(StringName(rule.slot_group))
-	return result.filter(func(slot: ResourceSpawnSlot) -> bool: return not _slot_occupants.has(slot.get_slot_id()))
+	return result.filter(func(slot: ResourceSpawnSlot) -> bool:
+		return not _slot_occupants.has(slot.get_slot_id()) and _can_place_rule_at_slot(rule, slot)
+	)
+
+
+# 树外实例化规则资源并检查指定槽位，不保留任何候选运行时状态。
+# rule：准备生成的投放规则。
+# slot：准备检查的区域槽位。
+func _can_place_rule_at_slot(rule: GlobalConfig.ResourcePlacement, slot: ResourceSpawnSlot) -> bool:
+	var packed_scene := scene_catalog.get_scene(rule.resource_point_id)
+	if packed_scene == null:
+		return false
+	var candidate := packed_scene.instantiate() as Node2D
+	if candidate == null:
+		return false
+	var validation := _can_place_resource_candidate(candidate, slot.global_position)
+	candidate.free()
+	return validation.succeeded
 
 
 # 按槽位 ID 稳定排序返回只属于指定固定规则的槽位。

@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://ci6vm0t08mq86"]
 
 [ext_resource type="Script" uid="uid://cecccqudrkgv3" path="res://scripts/world/regions/region_map_layers.gd" id="1_fp5co"]
+[ext_resource type="TileSet" path="res://assets/tilesets/navigation_blockers_16.tres" id="2_navigation"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
 size = Vector2(1024, 32)
@@ -23,6 +24,10 @@ offset_right = 1024.0
 offset_bottom = 576.0
 mouse_filter = 2
 color = Color(0.20392157, 0.2509804, 0.17254902, 1)
+
+[node name="NavigationBlockers" type="TileMapLayer" parent="."]
+visible = false
+tile_set = ExtResource("2_navigation")
 
 [node name="MapBounds" type="StaticBody2D" parent="." unique_id=1987770548]
 

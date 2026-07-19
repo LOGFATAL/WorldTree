@@ -82,6 +82,53 @@ func _ready() -> void:
 		return
 
 	restored.free()
+	await get_tree().process_frame
+	var fallback_snapshot := snapshot.duplicate(true)
+	(fallback_snapshot["world_tree"] as Dictionary)["level"] = 2
+	var fallback_units := (fallback_snapshot["twiglings"] as Dictionary)["units"] as Dictionary
+	var fallback_unit := fallback_units["twigling_0001"] as Dictionary
+	fallback_unit["region_id"] = "removed_region"
+	fallback_unit["position"] = {"x": 99999.0, "y": 99999.0}
+	FeedbackService.clear_message()
+
+	var fallback_main := MAIN_SCENE.instantiate()
+	add_child(fallback_main)
+	await get_tree().process_frame
+	var fallback_save := fallback_main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	var fallback_session := fallback_snapshot["session"] as Dictionary
+	var fallback_regions := fallback_save.region_host_ctrl.prepare_visited_regions(fallback_session["visited_region_ids"])
+	if not _expect(fallback_regions.succeeded, "回退测试应该准备全部已访问区域。"):
+		return
+	var fallback_resources := fallback_save.region_host_ctrl.prepare_resource_restore(int(fallback_session["world_seed"]))
+	if not _expect(fallback_resources.succeeded, "回退测试应该准备资源恢复环境。"):
+		return
+	if not _expect(fallback_save.can_restore_snapshot(fallback_snapshot).succeeded, "非法嫩枝坐标应该进入回退计划而非拒绝整档。"):
+		return
+	if not _expect(fallback_save.restore_snapshot(fallback_snapshot).succeeded, "非法嫩枝坐标应该完成安全回退。"):
+		return
+	var fallback_region := fallback_save.region_host_ctrl.initial_region
+	var fallback_roster := fallback_main.get_node("ServicesRoot/TwiglingRosterCtrl") as TwiglingRosterCtrl
+	var fallback_twigling := fallback_roster.get_twigling(&"twigling_0001")
+	if not _expect(fallback_twigling.get_region_ctrl() == fallback_region, "非法位置嫩枝应该回到玩家区域。"):
+		return
+	var navigation := fallback_region.region_navigation_ctrl
+	if not _expect(navigation.is_world_position_walkable(fallback_twigling.global_position), "嫩枝回退位置必须可走。"):
+		return
+	var fallback_player := fallback_main.get_node("WorldRoot/ActorsRoot/Player") as PlayerCtrl
+	var twigling_cell := navigation.world_to_cell(fallback_twigling.global_position)
+	var player_cell := navigation.world_to_cell(fallback_player.global_position)
+	if not _expect(twigling_cell != player_cell, "嫩枝回退不能与玩家占用同一导航格。"):
+		return
+	if not _expect(fallback_twigling.inventory.get_amount(1000) == 1, "位置回退不能清空嫩枝携带物。"):
+		return
+	if not _expect(fallback_region.get_node_or_null("SetPieces/BackMountainRoots") == null, "恢复等级 2 前必须同步移除枯根。"):
+		return
+	if not _expect(navigation.is_initialized(), "永久解锁应用后必须建立最终导航网格。"):
+		return
+	if not _expect(FeedbackService.get_latest_message().contains("嫩枝小人"), "多个恢复调整应该只包含一条嫩枝回退摘要。"):
+		return
+
+	fallback_main.free()
 	SaveService.clear_active_slot()
 	SaveService.clear_slot(TEST_SLOT)
 	SaveService._save_root_path = SaveService.DEFAULT_SAVE_ROOT_PATH

@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/world/root_surface_formal_map_layers.gd" id="1_fspds"]
 [ext_resource type="TileSet" path="res://assets/tilesets/root_surface_formal_terrain.tres" id="2_4ff4y"]
+[ext_resource type="TileSet" path="res://assets/tilesets/navigation_blockers_16.tres" id="3_navigation"]
 
 [node name="RootSurfaceFormalMapLayers" type="Node2D" unique_id=116329707]
 script = ExtResource("1_fspds")
@@ -38,3 +39,7 @@ tile_set = ExtResource("2_4ff4y")
 
 [node name="MapBoundsGuide" type="Node2D" parent="." unique_id=1711407312]
 z_index = -10
+
+[node name="NavigationBlockers" type="TileMapLayer" parent="."]
+visible = false
+tile_set = ExtResource("3_navigation")

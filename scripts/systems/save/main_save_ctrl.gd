@@ -436,48 +436,94 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var regions := snapshot["regions"] as Dictionary
 	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
 		var region := region_host_ctrl.get_registered_region(region_id)
-		var region_result := region.region_save_ctrl.load_save_data(regions[String(region_id)])
+		var region_result := region.region_save_ctrl.load_facility_save_data(regions[String(region_id)])
 		if not region_result.succeeded:
 			return region_result
 
 	var world_tree_result := world_tree_ctrl.load_save_data(snapshot["world_tree"])
 	if not world_tree_result.succeeded:
 		return world_tree_result
-	var clock_result := GameClockService.load_save_data(snapshot["clock"])
-	if not clock_result.succeeded:
-		return clock_result
-	var player_result := player.load_save_data(snapshot["player"])
-	if not player_result.succeeded:
-		return player_result
 	var unlock_result := world_unlock_ctrl.load_save_data(snapshot["world_unlock"])
 	if not unlock_result.succeeded:
 		return unlock_result
-	var twigling_result := twigling_roster_ctrl.load_save_data(snapshot["twiglings"])
+	var unlock_rebuild := world_unlock_ctrl.rebuild_from_sources_for_restore()
+	if not unlock_rebuild.succeeded:
+		return unlock_rebuild
+	var navigation_result := region_host_ctrl.initialize_navigation_for_restore()
+	if not navigation_result.succeeded:
+		return navigation_result
+
+	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
+		var region := region_host_ctrl.get_registered_region(region_id)
+		var resource_result := region.region_save_ctrl.load_resource_save_data(regions[String(region_id)])
+		if not resource_result.succeeded:
+			return resource_result
+	var navigation_validation := region_host_ctrl.validate_navigation_contracts()
+	if not navigation_validation.succeeded:
+		return navigation_validation
+
+	var player_data := snapshot["player"] as Dictionary
+	var saved_player_position := _vector_from_save_data(player_data["position"])
+	var player_plan := region_host_ctrl.build_player_restore_position(snapshot["session"], saved_player_position)
+	if not player_plan.succeeded:
+		return player_plan
+	var final_player_position := player_plan.changes["position"] as Vector2
+	player_data["position"] = {"x": final_player_position.x, "y": final_player_position.y}
+	var player_result := player.load_save_data(player_data)
+	if not player_result.succeeded:
+		return player_result
+
+	var roster_plan := twigling_roster_ctrl.build_restore_plan(
+		snapshot["twiglings"],
+		player_plan.changes["region"] as RegionCtrl,
+		final_player_position
+	)
+	if not roster_plan.succeeded:
+		return roster_plan
+	var twigling_result := twigling_roster_ctrl.load_save_data(roster_plan.changes["data"])
 	if not twigling_result.succeeded:
 		return twigling_result
-
-	world_unlock_ctrl.rebuild_from_sources(true)
+	var clock_result := GameClockService.load_save_data(snapshot["clock"])
+	if not clock_result.succeeded:
+		return clock_result
 	var session_result := region_host_ctrl.load_save_data(snapshot["session"])
 	if not session_result.succeeded:
 		return session_result
 
 	for entry: Dictionary in plan.get("removed_audit", []):
 		GameLog.warn(GameLog.INVENTORY, "存档容器中的物品配置已失效并按规则移除。", entry)
-	_set_content_adjustment_feedback((plan.get("removed_audit", []) as Array).size(), int(plan.get("overflow_total", 0)))
+	_set_content_adjustment_feedback(
+		(plan.get("removed_audit", []) as Array).size(),
+		int(plan.get("overflow_total", 0)),
+		int(roster_plan.changes["fallback_count"])
+	)
 	return SystemResult.success("全部领域状态已经静默提交。")
 
 
 # 按删除和 overflow 汇总生成至多一条读档内容调整反馈。
 # removed_entry_count：发生失效物品删除的容器审计条目数。
 # overflow_total：因当前储物配置变化转移到 DropFallback 的总数量。
-func _set_content_adjustment_feedback(removed_entry_count: int, overflow_total: int) -> void:
+# twigling_fallback_count：因地形变化回退到玩家附近的嫩枝数量。
+func _set_content_adjustment_feedback(
+	removed_entry_count: int,
+	overflow_total: int,
+	twigling_fallback_count: int
+) -> void:
 	var messages: Array[String] = []
 	if removed_entry_count > 0:
 		messages.append("部分物品因内容更新已移除")
 	if overflow_total > 0:
 		messages.append("部分物品因储物配置变化已移至区域保底位置")
+	if twigling_fallback_count > 0:
+		messages.append("部分嫩枝小人因地形变化回到了你身边")
 	if not messages.is_empty():
 		FeedbackService.set_message("；".join(messages))
+
+
+# 从存档 x/y 字典读取已经通过格式预检的二维坐标。
+# data：包含有限 x 和 y 的存档字典。
+func _vector_from_save_data(data: Dictionary) -> Vector2:
+	return Vector2(float(data["x"]), float(data["y"]))
 
 
 # 夜晚领域事务完成后同步构建并写入当前活动槽位。

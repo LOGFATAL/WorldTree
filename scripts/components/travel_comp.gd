@@ -9,6 +9,15 @@ class_name TravelComp
 # 通道到达的稳定出生点 ID。
 @export var destination_spawn: StringName = &""
 
+# 当前通道是否允许 RegionActor 使用。
+@export var allow_region_actors: bool = false
+
+# RegionActor 发起旅行前必须到达的同区域固定点。
+@export var region_actor_travel_point: Marker2D = null
+
+# RegionActor 在目标 Spawn 周围寻找空闲到达格的半径。
+@export var region_actor_arrival_radius_cells: int = 2
+
 # 当前区域所属的永久区域控制器。
 var _region_host: RegionHostCtrl = null
 
@@ -18,6 +27,8 @@ var _region_host: RegionHostCtrl = null
 func _ready() -> void:
 	assert(not destination_region.is_empty(), "TravelComp：destination_region 不能为空。")
 	assert(not destination_spawn.is_empty(), "TravelComp：destination_spawn 不能为空。")
+	assert(not allow_region_actors or is_instance_valid(region_actor_travel_point), "TravelComp：区域角色通道缺少 TravelPoint。")
+	assert(not allow_region_actors or region_actor_arrival_radius_cells > 0, "TravelComp：区域角色到达半径必须大于零。")
 
 
 # 由 RegionHostCtrl 在区域注册时绑定唯一控制器。
@@ -29,16 +40,30 @@ func bind_region_host(region_host: RegionHostCtrl) -> void:
 
 
 # 无副作用检查指定对象能否使用当前通道。
-# actor：准备旅行的世界对象；WT-019 当前只接受永久玩家。
+# actor：准备旅行的永久玩家或 RegionActor。
 func can_travel(actor: Node2D) -> SystemResult:
 	if not is_instance_valid(_region_host):
 		return SystemResult.failure("当前传送点尚未绑定区域控制器。")
-	return _region_host.can_travel(actor, destination_region, destination_spawn)
+	return _region_host.can_travel(actor, destination_region, destination_spawn, self)
 
 
 # 请求区域控制器开始当前通道对应的旅行事务。
-# actor：准备旅行的世界对象；WT-019 当前只接受永久玩家。
+# actor：准备旅行的永久玩家或 RegionActor。
 func request_travel(actor: Node2D) -> SystemResult:
 	if not is_instance_valid(_region_host):
 		return SystemResult.failure("当前传送点尚未绑定区域控制器。")
-	return _region_host.request_travel(actor, destination_region, destination_spawn)
+	return _region_host.request_travel(actor, destination_region, destination_spawn, self)
+
+
+# 返回当前通道所属的唯一正式区域。
+# 形参：无。
+func get_region_ctrl() -> RegionCtrl:
+	var cursor := get_parent()
+	var found: RegionCtrl = null
+	while cursor != null:
+		if cursor is RegionCtrl:
+			if found != null:
+				return null
+			found = cursor as RegionCtrl
+		cursor = cursor.get_parent()
+	return found

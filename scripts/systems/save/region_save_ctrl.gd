@@ -83,6 +83,18 @@ func load_save_data(data: Dictionary) -> SystemResult:
 	var validation := can_load_save_data(data)
 	if not validation.succeeded:
 		return validation
+	var facility_result := load_facility_save_data(data)
+	if not facility_result.succeeded:
+		return facility_result
+	return load_resource_save_data(data)
+
+
+# 静默恢复设施状态，不提前生成动态资源。
+# data：已经通过 can_load_save_data() 预检的区域快照。
+func load_facility_save_data(data: Dictionary) -> SystemResult:
+	var validation := can_load_save_data(data)
+	if not validation.succeeded:
+		return validation
 
 	var saved_facilities := data["facilities"] as Dictionary
 	var current_facilities := _get_facility_by_instance_id()
@@ -96,11 +108,16 @@ func load_save_data(data: Dictionary) -> SystemResult:
 		var restore_result := facility.load_save_data(saved_facilities[instance_id])
 		if not restore_result.succeeded:
 			return SystemResult.failure("设施 %s 恢复失败：%s" % [instance_id, restore_result.message])
+	return SystemResult.success("区域设施状态已经恢复。")
 
+
+# 在最终导航建立后恢复动态资源及其导航阻挡。
+# data：已经通过 can_load_save_data() 预检的区域快照。
+func load_resource_save_data(data: Dictionary) -> SystemResult:
 	var resource_result := region_ctrl.region_resource_ctrl.load_save_data(data["resources"])
 	if not resource_result.succeeded:
 		return resource_result
-	return SystemResult.success("区域状态已经恢复。")
+	return SystemResult.success("区域动态资源已经恢复。")
 
 
 # 按设施 instance_id 文本升序返回稳定列表。

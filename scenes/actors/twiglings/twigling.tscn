@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/actors/twiglings/twigling_ctrl.gd" id="1_ctrl"]
 [ext_resource type="Texture2D" path="res://assets/art/placeholder/actors/player_placeholder_32x64.png" id="2_visual"]
 [ext_resource type="Script" path="res://scripts/components/item_container_comp.gd" id="3_inventory"]
+[ext_resource type="Script" path="res://scripts/actors/twiglings/twigling_nav_ctrl.gd" id="4_navigation"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_twigling"]
 radius = 7.0
@@ -11,7 +12,7 @@ height = 22.0
 [sub_resource type="CircleShape2D" id="CircleShape2D_space"]
 radius = 20.0
 
-[node name="Twigling" type="CharacterBody2D" node_paths=PackedStringArray("body_collision", "visual_sprite", "personal_space_area", "space_shape", "foot_anchor", "inventory")]
+[node name="Twigling" type="CharacterBody2D" node_paths=PackedStringArray("body_collision", "visual_sprite", "personal_space_area", "space_shape", "foot_anchor", "inventory", "nav_ctrl")]
 collision_layer = 4
 collision_mask = 1
 script = ExtResource("1_ctrl")
@@ -21,6 +22,10 @@ personal_space_area = NodePath("PersonalSpaceArea")
 space_shape = NodePath("PersonalSpaceArea/SpaceShape")
 foot_anchor = NodePath("FootAnchor")
 inventory = NodePath("Inventory")
+nav_ctrl = NodePath("TwiglingNavCtrl")
+
+[node name="TwiglingNavCtrl" type="Node" parent="."]
+script = ExtResource("4_navigation")
 
 [node name="VisualSprite" type="Sprite2D" parent="."]
 position = Vector2(0, -24)

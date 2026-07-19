@@ -178,6 +178,62 @@ func can_load_save_data(data: Dictionary) -> SystemResult:
 	return SystemResult.success("嫩枝名册存档有效。")
 
 
+# 在最终导航和资源恢复后，为全部嫩枝建立稳定且无重叠的位置计划。
+# data：已经通过 can_load_save_data() 的嫩枝名册快照。
+# player_region：玩家最终所属区域。
+# player_position：玩家最终世界坐标。
+func build_restore_plan(data: Dictionary, player_region: RegionCtrl, player_position: Vector2) -> SystemResult:
+	var validation := can_load_save_data(data)
+	if not validation.succeeded:
+		return validation
+	if not is_instance_valid(player_region) or not player_region.region_navigation_ctrl.is_initialized():
+		return SystemResult.failure("嫩枝回退缺少玩家最终区域导航。")
+	var adjusted := data.duplicate(true)
+	var adjusted_units := adjusted["units"] as Dictionary
+	var excluded_by_region: Dictionary[StringName, Dictionary] = {}
+	var player_excluded: Dictionary[Vector2i, bool] = {}
+	player_excluded[player_region.region_navigation_ctrl.world_to_cell(player_position)] = true
+	excluded_by_region[player_region.region_id] = player_excluded
+	var fallback_count := 0
+	var ids: Array[String] = []
+	for raw_instance_id: String in adjusted_units:
+		ids.append(raw_instance_id)
+	ids.sort()
+	for instance_id: String in ids:
+		var unit_data := adjusted_units[instance_id] as Dictionary
+		var saved_region := region_host_ctrl.get_registered_region(StringName(unit_data["region_id"]))
+		var saved_position := _vector_from_data(unit_data["position"])
+		var saved_world_position := Vector2.INF
+		var saved_valid := is_instance_valid(saved_region) and saved_region.region_navigation_ctrl.is_initialized()
+		if saved_valid:
+			saved_world_position = saved_region.actors.to_global(saved_position)
+			var saved_cell := saved_region.region_navigation_ctrl.world_to_cell(saved_world_position)
+			var excluded := excluded_by_region.get(saved_region.region_id, {}) as Dictionary
+			saved_valid = saved_region.region_navigation_ctrl.can_use_spawn_position(saved_world_position)
+			saved_valid = saved_valid and not excluded.has(saved_cell)
+			if saved_valid:
+				excluded[saved_cell] = true
+				excluded_by_region[saved_region.region_id] = excluded
+				continue
+		var fallback_excluded := excluded_by_region[player_region.region_id] as Dictionary
+		var fallback := player_region.region_navigation_ctrl.find_available_position(player_position, fallback_excluded)
+		if not fallback.succeeded:
+			return SystemResult.failure("玩家区域没有足够的嫩枝回退格。")
+		var fallback_cell := fallback.changes["cell"] as Vector2i
+		var fallback_world := fallback.changes["position"] as Vector2
+		fallback_excluded[fallback_cell] = true
+		excluded_by_region[player_region.region_id] = fallback_excluded
+		unit_data["region_id"] = String(player_region.region_id)
+		var fallback_local := player_region.actors.to_local(fallback_world)
+		unit_data["position"] = {"x": fallback_local.x, "y": fallback_local.y}
+		fallback_count += 1
+		GameLog.warn(GameLog.SAVE, "嫩枝保存位置不可走，已规划到玩家附近。", {"instance_id": instance_id})
+	return SystemResult.success("嫩枝恢复位置计划已经建立。", {
+		"data": adjusted,
+		"fallback_count": fallback_count,
+	})
+
+
 # 恢复存档中的全部嫩枝，使用存档 ID 而不是正常编号分配器。
 # data：已经通过 can_load_save_data() 的 twiglings 分区。
 func load_save_data(data: Dictionary) -> SystemResult:
@@ -331,14 +387,10 @@ func _validate_unit_data(raw_data: Variant, instance_id: StringName) -> SystemRe
 		return type_validation
 	if not data["region_id"] is String:
 		return SystemResult.failure("嫩枝 %s region_id 必须是 String。" % instance_id)
-	var region := region_host_ctrl.get_registered_region(StringName(data["region_id"]))
-	if not is_instance_valid(region):
-		return SystemResult.failure("嫩枝 %s 所属区域尚未准备。" % instance_id)
+	if String(data["region_id"]).is_empty():
+		return SystemResult.failure("嫩枝 %s region_id 不能为空。" % instance_id)
 	if not _is_saved_vector_valid(data["position"], true) or not _is_saved_vector_valid(data["facing"], false):
 		return SystemResult.failure("嫩枝 %s 位置或朝向无效。" % instance_id)
-	var local_position := _vector_from_data(data["position"])
-	if not region.contains_local_position(local_position):
-		return SystemResult.failure("嫩枝 %s 位置超出区域边界。" % instance_id)
 	if not data["inventory_slots"] is Array:
 		return SystemResult.failure("嫩枝 %s 携带物存档必须是 Array。" % instance_id)
 	var type_info := ConfigDb.twigling.get_type(int(data["type_id"]))

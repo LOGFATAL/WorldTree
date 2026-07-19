@@ -60,6 +60,28 @@ func create_runtime() -> Dictionary:
 	var region := RegionCtrl.new()
 	region.name = "TestResourceRegion"
 	region.region_id = REGION_ID
+	var map_layers := RegionMapLayers.new()
+	map_layers.map_size_pixels = Vector2(256, 256)
+	map_layers.name = "MapLayers"
+	region.add_child(map_layers)
+	region.map_layers = map_layers
+	var navigation_blockers := TileMapLayer.new()
+	navigation_blockers.name = "NavigationBlockers"
+	navigation_blockers.tile_set = load("res://assets/tilesets/navigation_blockers_16.tres")
+	map_layers.add_child(navigation_blockers)
+	var actors := Node2D.new()
+	actors.name = "Actors"
+	region.add_child(actors)
+	region.actors = actors
+	var spawn_points := Node2D.new()
+	spawn_points.name = "SpawnPoints"
+	region.add_child(spawn_points)
+	region.spawn_points = spawn_points
+	var navigation := RegionNavigationCtrl.new()
+	navigation.name = "RegionNavigationCtrl"
+	navigation.navigation_blockers = navigation_blockers
+	region.add_child(navigation)
+	region.region_navigation_ctrl = navigation
 
 	var spawn_slots_root := Node2D.new()
 	spawn_slots_root.name = "ResourceSpawnSlots"
@@ -87,6 +109,7 @@ func create_runtime() -> Dictionary:
 	ctrl.scene_catalog = catalog
 	region.add_child(ctrl)
 	ctrl._build_indexes()
+	navigation.initialize(region)
 	return {
 		"region": region,
 		"ctrl": ctrl,

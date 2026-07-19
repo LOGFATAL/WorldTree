@@ -103,6 +103,25 @@ func apply_unlocks(unlock_ids: Array[StringName]) -> SystemResult:
 	return SystemResult.success("区域世界解锁效果已经应用。")
 
 
+# 在隐藏读档候选中按稳定顺序同步应用全部永久效果。
+# unlock_ids：需要在当前区域恢复的稳定解锁 ID。
+func apply_restore_unlocks(unlock_ids: Array[StringName]) -> SystemResult:
+	var validation := can_apply_unlocks(unlock_ids)
+	if not validation.succeeded:
+		return validation
+	var sorted_ids: Array[StringName] = []
+	sorted_ids.assign(unlock_ids)
+	sorted_ids.sort_custom(Callable(self, "_string_name_precedes"))
+	for unlock_id: StringName in sorted_ids:
+		var indexed_effects: Array[WorldUnlockEffectComp] = []
+		indexed_effects.assign(_effects_by_unlock_id[unlock_id])
+		for effect: WorldUnlockEffectComp in indexed_effects:
+			effect.apply_restore_effect()
+			if not effect.is_effect_applied():
+				return SystemResult.failure("解锁效果 %s 在恢复预检通过后应用失败。" % unlock_id)
+	return SystemResult.success("区域世界解锁恢复效果已经同步应用。")
+
+
 # 在需要查询前确保效果索引已经建立。
 # 形参：无。
 func _ensure_effect_index() -> void:

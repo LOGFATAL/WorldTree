@@ -198,6 +198,36 @@ func rebuild_from_sources(suppress_feedback: bool) -> void:
 		unlocks_applied.emit(notification_ids)
 
 
+# 从已恢复条件源重建活动解锁，并同步应用隐藏候选专用效果。
+# 形参：无。
+func rebuild_from_sources_for_restore() -> SystemResult:
+	var runtime_error := _get_runtime_error()
+	if not runtime_error.is_empty():
+		return SystemResult.failure(runtime_error)
+	var rebuilt_ids: Array[StringName] = []
+	var collect_result := _collect_matching_unlock_ids(
+		ConfigDb.world.get_all_ids(),
+		false,
+		0,
+		0,
+		0,
+		false,
+		rebuilt_ids
+	)
+	if not collect_result.succeeded:
+		return collect_result
+	var preflight := _can_apply_unlock_ids_to_registered_regions(rebuilt_ids)
+	if not preflight.succeeded:
+		return preflight
+	var apply_result := _apply_restore_unlock_ids_to_registered_regions(rebuilt_ids)
+	if not apply_result.succeeded:
+		return apply_result
+	_active_unlock_ids.clear()
+	for unlock_id: StringName in rebuilt_ids:
+		_active_unlock_ids[unlock_id] = true
+	return SystemResult.success("世界解锁已经按恢复语义重建。")
+
+
 # 返回指定稳定 ID 当前是否已经永久解锁。
 # unlock_id：需要查询的世界解锁 ID。
 func is_unlocked(unlock_id: StringName) -> bool:
@@ -476,6 +506,19 @@ func _apply_unlock_ids_to_registered_regions(unlock_ids: Array[StringName]) -> S
 			return apply_result
 
 	return SystemResult.success("全部已注册区域已经应用世界解锁。")
+
+
+# 按区域稳定顺序同步应用隐藏读档候选的永久解锁效果。
+# unlock_ids：从已恢复条件源重建出的全部活动解锁 ID。
+func _apply_restore_unlock_ids_to_registered_regions(unlock_ids: Array[StringName]) -> SystemResult:
+	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
+		if not is_instance_valid(region):
+			return SystemResult.failure("恢复世界解锁时发现失效区域缓存。")
+		var region_unlock_ids := _filter_ids_by_region(unlock_ids, region.region_id)
+		var apply_result := region.region_unlock_ctrl.apply_restore_unlocks(region_unlock_ids)
+		if not apply_result.succeeded:
+			return apply_result
+	return SystemResult.success("全部已注册区域已经同步恢复世界解锁。")
 
 
 # 从一批 ID 中筛选属于指定区域的规则，并按稳定 ID 升序返回。

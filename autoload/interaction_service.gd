@@ -63,7 +63,7 @@ func execute(ctx: InteractionCtx) -> SystemResult:
 		result = _dispatcher.dispatch(ctx)
 		_log_result(ctx, result)
 
-	if not result.succeeded and not result.message.is_empty():
+	if not result.succeeded and not result.message.is_empty() and ctx.actor is PlayerCtrl:
 		FeedbackService.set_message(result.message)
 
 	interaction_request_finished.emit(ctx, result)
@@ -98,7 +98,7 @@ func _resolve(ctx: InteractionCtx, report: bool) -> GlobalConfig.InteractInfo:
 			_reject(ctx, "交互上下文缺少必要数据。")
 		return null
 
-	var info: GlobalConfig.InteractInfo = ConfigDb.interaction.get_interact_info(ctx.object_kind, ctx.object_id, ctx.slot, ctx.cmd)
+	var info := ConfigDb.interaction.get_interact_info(ctx.object_kind, ctx.object_id, ctx.slot, ctx.cmd)
 	if info == null:
 		if report:
 			_reject(ctx, "找不到对象 %d、位置 %s、指令 %d 对应的交互配置。" % [ctx.object_id, ctx.slot, ctx.cmd])

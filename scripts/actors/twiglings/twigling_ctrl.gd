@@ -34,6 +34,9 @@ var facing_direction := Vector2.DOWN
 # 小人自己的携带物品容器。
 @export var inventory: ItemContainerComp = null
 
+# 小人消费区域共享网格的导航控制器。
+@export var nav_ctrl: TwiglingNavCtrl = null
+
 # 当前配置中的类型字段缓存。
 var _type_info: GlobalConfig.TwiglingType = null
 
@@ -62,9 +65,23 @@ func _ready() -> void:
 	assert(is_instance_valid(space_shape), "TwiglingCtrl：缺少 SpaceShape。")
 	assert(is_instance_valid(foot_anchor), "TwiglingCtrl：缺少 FootAnchor。")
 	assert(is_instance_valid(inventory), "TwiglingCtrl：缺少 Inventory。")
+	assert(is_instance_valid(nav_ctrl), "TwiglingCtrl：缺少 TwiglingNavCtrl。")
 	_personal_space_monitoring = personal_space_area.monitoring
 	_personal_space_monitorable = personal_space_area.monitorable
 	_sync_personal_space()
+
+
+# 返回嫩枝由领域状态保存的当前朝向，不使用节点旋转。
+# 形参：无。
+func get_region_actor_facing() -> Vector2:
+	return facing_direction
+
+
+# 写入嫩枝旅行后的领域朝向，不旋转像素视觉根节点。
+# facing：目标 Spawn 提供的非零方向。
+func set_region_actor_facing(facing: Vector2) -> void:
+	if facing != Vector2.ZERO:
+		facing_direction = facing.normalized()
 
 
 # 在候选节点加入区域前准备类型、稳定 ID、个人空间形状和容器容量。

@@ -9,6 +9,12 @@ signal travel_completed(source_region: StringName, destination_region: StringNam
 # 区域旅行异步失败并完成回滚后发出。
 signal travel_failed(destination_region: StringName, destination_spawn: StringName, reason: String)
 
+# 一个区域角色同步完成重挂和到达定位后发出。
+# actor：已经处于目标区域最终状态的角色。
+# source_region：旅行前区域 ID。
+# destination_region：旅行后区域 ID。
+signal region_actor_travel_completed(actor: RegionActorCtrl, source_region: StringName, destination_region: StringName)
+
 # 新区域完成解锁同步并正式进入缓存后发出。
 # region：已经成功注册的区域。
 signal region_registered(region: RegionCtrl)
@@ -62,6 +68,9 @@ var _active_region: RegionCtrl = null
 
 # 当前是否存在尚未完成的旅行事务。
 var _traveling := false
+
+# 正在同步提交区域旅行的 RegionActor runtime instance ID 集合。
+var _actor_travel_locks: Dictionary[int, bool] = {}
 # 当前会话资源布局与刷新使用的唯一世界种子；0 表示尚未准备会话。
 var _world_seed: int = 0
 
@@ -110,16 +119,20 @@ func _ready() -> void:
 
 
 # 无副作用检查一次区域旅行请求。
-# actor：准备旅行的世界对象，WT-019 当前只接受永久玩家。
+# actor：准备旅行的永久玩家或 RegionActor。
 # destination_region：目标区域稳定 ID。
 # destination_spawn：目标区域出生点稳定 ID。
+# travel_comp：发起请求的正式通道；RegionActor 请求必须提供。
 func can_travel(
 	actor: Node2D,
 	destination_region: StringName,
-	destination_spawn: StringName
+	destination_spawn: StringName,
+	travel_comp: TravelComp = null
 ) -> SystemResult:
+	if actor is RegionActorCtrl:
+		return _can_region_actor_travel(actor as RegionActorCtrl, destination_region, destination_spawn, travel_comp)
 	if not is_instance_valid(actor) or actor != player:
-		return SystemResult.failure("当前只允许永久玩家切换区域。")
+		return SystemResult.failure("当前对象不支持区域旅行。")
 	if _traveling:
 		return SystemResult.failure("正在切换区域。")
 	if not is_instance_valid(_active_region):
@@ -145,15 +158,19 @@ func can_travel(
 
 
 # 同步准备目标、冻结玩家并启动内部异步旅行事务。
-# actor：准备旅行的世界对象。
+# actor：准备旅行的永久玩家或 RegionActor。
 # destination_region：目标区域稳定 ID。
 # destination_spawn：目标区域出生点稳定 ID。
+# travel_comp：发起请求的正式通道；RegionActor 请求必须提供。
 func request_travel(
 	actor: Node2D,
 	destination_region: StringName,
-	destination_spawn: StringName
+	destination_spawn: StringName,
+	travel_comp: TravelComp = null
 ) -> SystemResult:
-	var validation := can_travel(actor, destination_region, destination_spawn)
+	if actor is RegionActorCtrl:
+		return _request_region_actor_travel(actor as RegionActorCtrl, destination_region, destination_spawn, travel_comp)
+	var validation := can_travel(actor, destination_region, destination_spawn, travel_comp)
 	if not validation.succeeded:
 		return validation
 
@@ -196,6 +213,169 @@ func request_travel(
 	return SystemResult.success("开始区域切换。")
 
 
+# 无副作用检查 RegionActor 能否使用指定正式通道同步换区。
+# actor：准备旅行的区域角色。
+# destination_region：目标区域稳定 ID。
+# destination_spawn：目标区域出生点稳定 ID。
+# travel_comp：角色已经到达并通过交互预检的旅行组件。
+func _can_region_actor_travel(
+	actor: RegionActorCtrl,
+	destination_region: StringName,
+	destination_spawn: StringName,
+	travel_comp: TravelComp
+) -> SystemResult:
+	if not is_instance_valid(actor) or actor.actor_instance_id.is_empty():
+		return SystemResult.failure("区域角色身份无效。")
+	if _traveling or _actor_travel_locks.has(actor.get_instance_id()):
+		return SystemResult.failure("区域旅行事务正在进行。")
+	if not is_instance_valid(travel_comp) or not travel_comp.allow_region_actors:
+		return SystemResult.failure("当前通道不允许区域角色使用。")
+	if destination_region.is_empty() or destination_spawn.is_empty():
+		return SystemResult.failure("区域角色旅行目的地配置不完整。")
+	if travel_comp.destination_region != destination_region or travel_comp.destination_spawn != destination_spawn:
+		return SystemResult.failure("区域角色旅行请求与通道目的地不一致。")
+	var source_region := actor.get_region_ctrl()
+	if not is_instance_valid(source_region) or travel_comp.get_region_ctrl() != source_region:
+		return SystemResult.failure("区域角色与旅行通道不属于同一区域。")
+	if not source_region.is_region_active() or not actor.is_high_fidelity_active():
+		return SystemResult.failure("非活动区域角色不能开始旅行。")
+	if source_region.region_id == destination_region or not has_region_definition(destination_region):
+		return SystemResult.failure("区域角色旅行目的地无效。")
+	var cached_destination := get_registered_region(destination_region)
+	if cached_destination == null:
+		return SystemResult.success("区域角色可以准备目标区域。")
+	if not is_instance_valid(cached_destination.region_navigation_ctrl):
+		return SystemResult.failure("目标区域缺少导航控制器。")
+	if not cached_destination.region_navigation_ctrl.is_initialized():
+		return SystemResult.failure("目标区域导航尚未初始化。")
+	var destination_marker := cached_destination.get_spawn(destination_spawn)
+	if not is_instance_valid(destination_marker):
+		return SystemResult.failure("目标区域缺少指定出生点。")
+	return cached_destination.region_navigation_ctrl.find_arrival_position(
+		destination_marker,
+		{},
+		travel_comp.region_actor_arrival_radius_cells
+	)
+
+
+# 同步提交 RegionActor 重挂事务，不切换玩家活动区域、相机、UI 或输入。
+# actor：准备旅行的区域角色。
+# destination_region：目标区域稳定 ID。
+# destination_spawn：目标区域出生点稳定 ID。
+# travel_comp：已经通过正式交互链的通道组件。
+func _request_region_actor_travel(
+	actor: RegionActorCtrl,
+	destination_region: StringName,
+	destination_spawn: StringName,
+	travel_comp: TravelComp
+) -> SystemResult:
+	var validation := _can_region_actor_travel(actor, destination_region, destination_spawn, travel_comp)
+	if not validation.succeeded:
+		return validation
+	var actor_runtime_id := actor.get_instance_id()
+	var source_region := actor.get_region_ctrl()
+	var source_parent := actor.get_parent()
+	var source_position := actor.global_position
+	var source_facing := actor.get_region_actor_facing()
+	var source_high_fidelity := actor.is_high_fidelity_active()
+	var source_region_id := source_region.region_id
+	_actor_travel_locks[actor_runtime_id] = true
+
+	var destination := _prepare_region(destination_region, destination_spawn)
+	if not is_instance_valid(destination) or not destination.region_navigation_ctrl.is_initialized():
+		_actor_travel_locks.erase(actor_runtime_id)
+		return SystemResult.failure("区域角色目标区域准备失败。")
+	if not is_instance_valid(actor) or not is_instance_valid(source_region) or not is_instance_valid(source_parent):
+		_actor_travel_locks.erase(actor_runtime_id)
+		return SystemResult.failure("区域角色旅行源快照在目标准备期间失效。")
+	var source_unchanged := actor.get_region_ctrl() == source_region and actor.get_parent() == source_parent
+	source_unchanged = source_unchanged and source_region.is_region_active() and actor.is_high_fidelity_active()
+	var passage_unchanged := is_instance_valid(travel_comp) and travel_comp.get_region_ctrl() == source_region
+	passage_unchanged = passage_unchanged and travel_comp.allow_region_actors
+	passage_unchanged = passage_unchanged and travel_comp.destination_region == destination_region
+	passage_unchanged = passage_unchanged and travel_comp.destination_spawn == destination_spawn
+	if _traveling or not source_unchanged or not passage_unchanged:
+		_actor_travel_locks.erase(actor_runtime_id)
+		return SystemResult.failure("区域角色旅行源状态在目标准备期间发生变化。")
+	var destination_marker := destination.get_spawn(destination_spawn)
+	if not is_instance_valid(destination_marker):
+		_actor_travel_locks.erase(actor_runtime_id)
+		return SystemResult.failure("区域角色目标区域缺少指定出生点。")
+	var arrival := destination.region_navigation_ctrl.find_arrival_position(
+		destination_marker,
+		{},
+		travel_comp.region_actor_arrival_radius_cells
+	)
+	if not arrival.succeeded:
+		_actor_travel_locks.erase(actor_runtime_id)
+		return arrival
+
+	var result := _commit_region_actor_travel(actor, destination, destination_marker, arrival.changes["position"])
+	if not result.succeeded:
+		_rollback_region_actor_travel(
+			actor,
+			source_parent,
+			source_position,
+			source_facing,
+			source_high_fidelity
+		)
+		_actor_travel_locks.erase(actor_runtime_id)
+		GameLog.error(GameLog.SYSTEM, "区域角色旅行提交失败并已回滚。", {"reason": result.message})
+		return result
+
+	_actor_travel_locks.erase(actor_runtime_id)
+	region_actor_travel_completed.emit(actor, source_region_id, destination.region_id)
+	return SystemResult.success("区域角色旅行已经完成。", {"destination_region": String(destination.region_id)})
+
+
+# 执行 RegionActor 旅行的最终重挂、定位、朝向和高精度同步。
+# actor：已持有旅行锁的区域角色。
+# destination：已初始化导航的目标区域。
+# destination_marker：目标 Spawn Marker。
+# arrival_position：预检选定的世界坐标。
+func _commit_region_actor_travel(
+	actor: RegionActorCtrl,
+	destination: RegionCtrl,
+	destination_marker: Marker2D,
+	arrival_position: Vector2
+) -> SystemResult:
+	if actor is TwiglingCtrl:
+		(actor as TwiglingCtrl).nav_ctrl.reset_after_region_travel()
+	actor.reparent(destination.actors, true)
+	actor.global_position = arrival_position
+	actor.set_region_actor_facing(Vector2.RIGHT.rotated(destination_marker.global_rotation).normalized())
+	actor.set_high_fidelity_active(destination.is_region_active())
+	if actor.get_region_ctrl() != destination or actor.get_parent() != destination.actors:
+		return SystemResult.failure("区域角色重挂后的区域归属无效。")
+	if not destination.region_navigation_ctrl.is_world_position_walkable(actor.global_position):
+		return SystemResult.failure("区域角色到达位置在提交期间失效。")
+	return SystemResult.success("区域角色旅行提交完成。")
+
+
+# 尽最大努力恢复失败的 RegionActor 旅行快照。
+# actor：提交失败的区域角色。
+# source_parent：旅行前所属区域 Actors。
+# source_position：旅行前世界坐标。
+# source_facing：旅行前朝向。
+# source_high_fidelity：旅行前高精度状态。
+func _rollback_region_actor_travel(
+	actor: RegionActorCtrl,
+	source_parent: Node,
+	source_position: Vector2,
+	source_facing: Vector2,
+	source_high_fidelity: bool
+) -> void:
+	if not is_instance_valid(actor) or not is_instance_valid(source_parent):
+		return
+	if actor.get_parent() != source_parent:
+		actor.reparent(source_parent, true)
+	actor.global_position = source_position
+	actor.set_region_actor_facing(source_facing)
+	actor.set_high_fidelity_active(source_high_fidelity)
+	if actor is TwiglingCtrl:
+		(actor as TwiglingCtrl).nav_ctrl.reset_after_region_travel()
+
+
 # 返回当前活动区域 ID。
 # 形参：无。
 func get_active_region_id() -> StringName:
@@ -209,10 +389,18 @@ func initialize_new_session(world_seed_override: int = 0) -> SystemResult:
 	if seed_value <= 0:
 		return SystemResult.failure("无法生成有效 world_seed。")
 	_world_seed = seed_value
+	var navigation_result := initial_region.region_navigation_ctrl.initialize(initial_region)
+	if not navigation_result.succeeded:
+		_world_seed = 0
+		return navigation_result
 	var initialization := initial_region.region_resource_ctrl.initialize_new_region(_world_seed)
 	if not initialization.succeeded:
 		_world_seed = 0
 		return initialization
+	var target_validation := initial_region.region_navigation_ctrl.validate_region_targets()
+	if not target_validation.succeeded:
+		_world_seed = 0
+		return target_validation
 	return SystemResult.success("新区域会话已经初始化。")
 
 
@@ -231,6 +419,55 @@ func prepare_resource_restore(world_seed: int) -> SystemResult:
 		if not preparation.succeeded:
 			return SystemResult.failure("区域 %s 无法准备资源恢复：%s" % [region.region_id, preparation.message])
 	return SystemResult.success("区域资源恢复环境已经准备。")
+
+
+# 在永久解锁同步恢复后，按稳定区域顺序建立全部最终导航网格。
+# 形参：无。
+func initialize_navigation_for_restore() -> SystemResult:
+	for region: RegionCtrl in get_registered_regions():
+		if not is_instance_valid(region) or not is_instance_valid(region.region_navigation_ctrl):
+			return SystemResult.failure("已访问区域缺少导航控制器。")
+		var initialization := region.region_navigation_ctrl.initialize(region)
+		if not initialization.succeeded:
+			return SystemResult.failure("区域 %s 导航初始化失败：%s" % [region.region_id, initialization.message])
+	return SystemResult.success("全部已访问区域导航已经初始化。")
+
+
+# 验证全部已访问区域的 Spawn 与 TravelPoint 最终可走。
+# 形参：无。
+func validate_navigation_contracts() -> SystemResult:
+	for region: RegionCtrl in get_registered_regions():
+		if not is_instance_valid(region) or not is_instance_valid(region.region_navigation_ctrl):
+			return SystemResult.failure("已访问区域缺少导航控制器。")
+		var validation := region.region_navigation_ctrl.validate_region_targets()
+		if not validation.succeeded:
+			return SystemResult.failure("区域 %s 导航合同无效：%s" % [region.region_id, validation.message])
+	return SystemResult.success("全部已访问区域导航合同有效。")
+
+
+# 在最终导航上决定玩家保留保存坐标或回退到活动区域默认 Spawn。
+# session_data：已经通过 can_load_save_data() 的区域会话快照。
+# saved_position：玩家存档中的世界坐标。
+func build_player_restore_position(session_data: Dictionary, saved_position: Vector2) -> SystemResult:
+	var active_region_id := StringName(String(session_data.get("active_region_id", "")))
+	var fallback_spawn_id := StringName(String(session_data.get("fallback_spawn_id", "")))
+	var active_region := get_registered_region(active_region_id)
+	if not is_instance_valid(active_region) or not active_region.region_navigation_ctrl.is_initialized():
+		return SystemResult.failure("玩家最终区域导航尚未准备。")
+	var navigation := active_region.region_navigation_ctrl
+	var final_position := saved_position
+	var adjusted := false
+	if not active_region.contains_local_position(saved_position) or not navigation.can_use_spawn_position(saved_position):
+		var fallback_spawn := active_region.get_spawn(fallback_spawn_id)
+		if not is_instance_valid(fallback_spawn) or not navigation.can_use_spawn_position(fallback_spawn.global_position):
+			return SystemResult.failure("玩家保存坐标失效且回退出生点不可用。")
+		final_position = fallback_spawn.global_position
+		adjusted = true
+	return SystemResult.success("玩家恢复位置已经确定。", {
+		"region": active_region,
+		"position": final_position,
+		"adjusted": adjusted,
+	})
 
 
 
@@ -430,9 +667,19 @@ func _prepare_region(region_id: StringName, spawn_id: StringName, initialize_res
 		return null
 
 	if initialize_resources:
+		var navigation_result := region.region_navigation_ctrl.initialize(region)
+		if not navigation_result.succeeded:
+			GameLog.error(GameLog.SYSTEM, navigation_result.message, {"region_id": region_id})
+			region.free()
+			return null
 		var initialization := region.region_resource_ctrl.initialize_new_region(_world_seed)
 		if not initialization.succeeded:
 			GameLog.error(GameLog.COLLECTION, initialization.message, {"region_id": region_id})
+			region.free()
+			return null
+		var target_validation := region.region_navigation_ctrl.validate_region_targets()
+		if not target_validation.succeeded:
+			GameLog.error(GameLog.SYSTEM, target_validation.message, {"region_id": region_id})
 			region.free()
 			return null
 
@@ -678,6 +925,10 @@ func _get_region_contract_error(region: RegionCtrl, expected_region_id: StringNa
 		return "区域缺少有效 RegionResourceCtrl。"
 	if region.region_resource_ctrl.get_parent() != region:
 		return "RegionResourceCtrl 必须是区域根节点的直接子节点。"
+	if not is_instance_valid(region.region_navigation_ctrl):
+		return "区域缺少有效 RegionNavigationCtrl。"
+	if region.region_navigation_ctrl.get_parent() != region:
+		return "RegionNavigationCtrl 必须是区域根节点的直接子节点。"
 	return ""
 
 

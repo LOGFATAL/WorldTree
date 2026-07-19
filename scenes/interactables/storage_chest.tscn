@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/facility/storage_view.tscn" id="6_view"]
 [ext_resource type="Script" path="res://scripts/components/facility_save_comp.gd" id="7_save"]
 [ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="8_interactable"]
+[ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="9_navigation_blocker"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
 size = Vector2(24, 12)
@@ -26,6 +27,11 @@ offset = Vector2(0, -16)
 [node name="BodyShape" type="CollisionShape2D" parent="SolidBody"]
 position = Vector2(0, -6)
 shape = SubResource("RectangleShape2D_body")
+
+[node name="NavigationBlockerComp" type="Node" parent="."]
+script = ExtResource("9_navigation_blocker")
+footprint_size_cells = Vector2i(2, 1)
+footprint_offset_cells = Vector2i(-1, -1)
 
 [node name="FacilityComp" type="Node" parent="."]
 script = ExtResource("1_facility")

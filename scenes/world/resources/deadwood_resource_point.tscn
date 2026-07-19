@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/components/interactable_comp.gd" id="1_interactable"]
 [ext_resource type="Script" path="res://scripts/components/resource_point_comp.gd" id="2_resource_point"]
 [ext_resource type="Texture2D" uid="uid://ixks0nyd45a5" path="res://assets/ForgottenMemories/Trees_seperated.png" id="3_texture"]
+[ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="4_navigation_blocker"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_deadwood"]
 atlas = ExtResource("3_texture")
@@ -23,6 +24,11 @@ texture = SubResource("AtlasTexture_deadwood")
 script = ExtResource("2_resource_point")
 instance_id_mode = 1
 resource_point_id = 5001
+
+[node name="NavigationBlockerComp" type="Node" parent="."]
+script = ExtResource("4_navigation_blocker")
+footprint_size_cells = Vector2i(2, 1)
+footprint_offset_cells = Vector2i(-1, -1)
 
 [node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
 script = ExtResource("1_interactable")

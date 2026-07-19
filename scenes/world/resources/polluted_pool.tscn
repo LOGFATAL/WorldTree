@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="2_3gnwd"]
 [ext_resource type="Texture2D" uid="uid://db6rx87lukrnl" path="res://assets/art/placeholder/interactables/polluted_pool_placeholder_64x64.png" id="2_texture"]
 [ext_resource type="Script" path="res://scripts/components/resource_point_comp.gd" id="4_resource_point"]
+[ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="5_navigation_blocker"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
 radius = 32.0
@@ -19,6 +20,11 @@ texture = ExtResource("2_texture")
 script = ExtResource("4_resource_point")
 instance_id_mode = 1
 resource_point_id = 5000
+
+[node name="NavigationBlockerComp" type="Node" parent="."]
+script = ExtResource("5_navigation_blocker")
+footprint_size_cells = Vector2i(2, 2)
+footprint_offset_cells = Vector2i(-1, -1)
 
 [node name="MainInteractable" type="Area2D" parent="." unique_id=45278241 node_paths=PackedStringArray("source_comp", "action_target")]
 script = ExtResource("2_3gnwd")

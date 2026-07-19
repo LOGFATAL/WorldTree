@@ -20,11 +20,15 @@ facility_id = 2000
 instance_id = &"facility_2000_template"
 metadata/_custom_type_script = "uid://b01eygegpj0r8"
 
-[node name="TravelComp" type="Node" parent="."]
+[node name="TravelComp" type="Node" parent="." node_paths=PackedStringArray("region_actor_travel_point")]
 script = ExtResource("3_travel")
 destination_region = &"destination_region"
 destination_spawn = &"destination_spawn"
+region_actor_travel_point = NodePath("../TravelPoint")
 metadata/_custom_type_script = "uid://btbqexqwjck13"
+
+[node name="TravelPoint" type="Marker2D" parent="."]
+position = Vector2(0, 64)
 
 [node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
 collision_mask = 2

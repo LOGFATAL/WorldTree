@@ -21,11 +21,13 @@
 [ext_resource type="Script" path="res://scripts/world/resources/region_resource_ctrl.gd" id="15_resource_ctrl"]
 [ext_resource type="Script" path="res://scripts/world/resources/resource_spawn_slot.gd" id="16_resource_slot"]
 [ext_resource type="Resource" path="res://data/definitions/resources/resource_point_scene_catalog.tres" id="17_resource_catalog"]
+[ext_resource type="Script" path="res://scripts/world/navigation/region_navigation_ctrl.gd" id="18_navigation"]
+[ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="19_navigation_blocker"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
 size = Vector2(160, 32)
 
-[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl", "region_resource_ctrl")]
+[node name="RootSurfaceFormal" type="Node2D" unique_id=1204790200 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl", "region_resource_ctrl", "region_navigation_ctrl")]
 script = ExtResource("1_00dd8")
 region_id = &"root_surface"
 map_layers = NodePath("MapLayers")
@@ -35,6 +37,11 @@ region_unlock_ctrl = NodePath("RegionUnlockCtrl")
 region_save_ctrl = NodePath("RegionSaveCtrl")
 region_drop_ctrl = NodePath("RegionDropCtrl")
 region_resource_ctrl = NodePath("RegionResourceCtrl")
+region_navigation_ctrl = NodePath("RegionNavigationCtrl")
+
+[node name="RegionNavigationCtrl" type="Node" parent="." node_paths=PackedStringArray("navigation_blockers")]
+script = ExtResource("18_navigation")
+navigation_blockers = NodePath("../MapLayers/NavigationBlockers")
 
 [node name="RegionDropCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "drops_root", "drop_fallback")]
 script = ExtResource("11_drop_ctrl")
@@ -79,6 +86,11 @@ texture = ExtResource("5_5u72v")
 [node name="CollisionShape2D" type="CollisionShape2D" parent="SetPieces/BackMountainRoots/Blocker" unique_id=1686008873]
 position = Vector2(0, 4)
 shape = SubResource("RectangleShape2D_wxuo1")
+
+[node name="NavigationBlockerComp" type="Node" parent="SetPieces/BackMountainRoots"]
+script = ExtResource("19_navigation_blocker")
+footprint_size_cells = Vector2i(10, 2)
+footprint_offset_cells = Vector2i(-5, -1)
 
 [node name="RestoredPatchVisual" type="Sprite2D" parent="SetPieces" unique_id=1756169524]
 visible = false
@@ -133,6 +145,7 @@ instance_id = &"facility_2000_0001"
 [node name="TravelComp" parent="Interactables/WorldTreeMiddleEntrance" index="2"]
 destination_region = &"world_tree_middle"
 destination_spawn = &"from_root_surface"
+allow_region_actors = true
 
 [node name="NorthBackMountainPassage" parent="Interactables" unique_id=1122153165 instance=ExtResource("8_travel_passage")]
 position = Vector2(512, 48)
@@ -143,8 +156,12 @@ instance_id = &"facility_2000_0003"
 [node name="TravelComp" parent="Interactables/NorthBackMountainPassage" index="2"]
 destination_region = &"back_mountain"
 destination_spawn = &"from_root_surface"
+allow_region_actors = true
 
-[node name="MainInteractable" parent="Interactables/NorthBackMountainPassage" index="3"]
+[node name="TravelPoint" parent="Interactables/NorthBackMountainPassage" index="3"]
+position = Vector2(0, -16)
+
+[node name="MainInteractable" parent="Interactables/NorthBackMountainPassage" index="4"]
 activation_mode = 1
 
 [node name="Actors" type="Node2D" parent="." unique_id=810571112]

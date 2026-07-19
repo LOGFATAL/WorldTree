@@ -90,6 +90,8 @@ func _test_static_contract(region: RegionCtrl) -> bool:
 # first_region：第一个正式后山区域实例。
 func _test_deterministic_initial_layout(first_region: RegionCtrl) -> bool:
 	var first_ctrl := first_region.region_resource_ctrl
+	if not _expect(first_region.region_navigation_ctrl.initialize(first_region).succeeded, "正式后山导航初始化失败。"):
+		return false
 	if not _expect(first_ctrl.initialize_new_region(7319).succeeded, "正式后山首次资源初始化失败。"):
 		return false
 	var first_save := first_ctrl.build_save_data()
@@ -99,6 +101,8 @@ func _test_deterministic_initial_layout(first_region: RegionCtrl) -> bool:
 	var second_region := BACK_MOUNTAIN_SCENE.instantiate() as RegionCtrl
 	add_child(second_region)
 	var second_ctrl := second_region.region_resource_ctrl
+	if not _expect(second_region.region_navigation_ctrl.initialize(second_region).succeeded, "第二个后山导航初始化失败。"):
+		return false
 	if not _expect(second_ctrl.initialize_new_region(7319).succeeded, "第二个同 seed 后山初始化失败。"):
 		return false
 	var second_save := second_ctrl.build_save_data()
