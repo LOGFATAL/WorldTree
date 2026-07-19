@@ -36,6 +36,12 @@ const REPAIR_TARGET_LEVEL: int = 1
 # 修复提交前需要一起预检并应用的设施存储装配器。
 @export var storage_binders: Array[FacilityStorageBinder] = []
 
+# 当前是否正在提交一次设施修复事务。
+var _transaction_locked: bool = false
+
+# 修复事务发生不可恢复的回滚或发布错误后保持故障状态。
+var _transaction_faulted: bool = false
+
 
 # 节点就绪时验证场景装配并根据当前等级同步派生状态。
 # 形参：无。
@@ -121,21 +127,42 @@ func can_repair(player_items: ItemContainerComp) -> SystemResult:
 # 重新预检并同步提交扣料、存储、视觉、交互和等级变化。
 # player_items：支付全部修复材料的玩家背包。
 func try_repair(player_items: ItemContainerComp) -> SystemResult:
+	var availability := _validate_transaction_available()
+	if not availability.succeeded:
+		return availability
+	_transaction_locked = true
+
 	var validation := can_repair(player_items)
 	if not validation.succeeded:
+		_transaction_locked = false
 		return validation
 
 	var costs := get_repair_costs()
-	var removed := player_items.try_remove_items(costs)
-	assert(removed, "FacilityRepairComp：预检通过后修复材料扣除失败。")
+	var player_plan_result := player_items.build_remove_plan(costs)
+	if not player_plan_result.succeeded:
+		_transaction_locked = false
+		return player_plan_result
+	var plans: Array[Dictionary] = [{"container": player_items, "plan": player_plan_result.changes}]
 
 	for binder: FacilityStorageBinder in storage_binders:
-		binder.apply_level(REPAIR_TARGET_LEVEL)
+		var storage_plan_result := binder.build_apply_level_plan(REPAIR_TARGET_LEVEL)
+		if not storage_plan_result.succeeded:
+			_transaction_locked = false
+			return storage_plan_result
+		plans.append({"container": binder.container, "plan": storage_plan_result.changes})
+
+	if not _commit_slot_plans(plans):
+		_transaction_locked = false
+		return SystemResult.failure("设施修复状态提交失败。")
 
 	var previous_level := facility_comp.level
 	_apply_active_state()
 	facility_comp.set_level(REPAIR_TARGET_LEVEL)
+	if not _publish_slot_plans(plans):
+		_transaction_locked = false
+		return SystemResult.failure("设施修复状态通知失败。")
 	repair_completed.emit(previous_level, facility_comp.level)
+	_transaction_locked = false
 
 	var consumed: Dictionary[int, int] = {}
 	for cost: ItemStack in costs:
@@ -145,6 +172,66 @@ func try_repair(player_items: ItemContainerComp) -> SystemResult:
 		"level": facility_comp.level,
 		"consumed_items": consumed,
 	})
+
+
+# 验证当前修复组件是否允许开始新的修改事务。
+# 形参：无。
+func _validate_transaction_available() -> SystemResult:
+	if _transaction_faulted:
+		return SystemResult.failure("设施修复事务已经进入故障状态。")
+	if _transaction_locked:
+		return SystemResult.failure("设施修复事务正在执行。")
+	return SystemResult.success()
+
+
+# 依次静默提交全部槽位计划；内部失败时逆序回滚已提交计划。
+# plans：每项包含创建计划的 container 和 plan Dictionary。
+func _commit_slot_plans(plans: Array[Dictionary]) -> bool:
+	var committed_count := 0
+	for entry: Dictionary in plans:
+		var container := entry.get("container") as ItemContainerComp
+		var plan := entry.get("plan", {}) as Dictionary
+		if is_instance_valid(container) and container.commit_slot_plan(plan, false):
+			committed_count += 1
+			continue
+
+		var rollback_succeeded := _rollback_slot_plans(plans, committed_count)
+		GameLog.error(GameLog.FACILITY, "预检通过后设施修复槽位计划提交失败。", {"rollback_succeeded": rollback_succeeded})
+		assert(false, "FacilityRepairComp：槽位计划提交违反预检不变量。")
+		return false
+	return true
+
+
+# 按提交逆序静默回滚指定数量的槽位计划。
+# plans：包含本次事务全部计划的数组。
+# committed_count：已经成功提交、需要回滚的前缀数量。
+func _rollback_slot_plans(plans: Array[Dictionary], committed_count: int) -> bool:
+	var succeeded := true
+	for index: int in range(committed_count - 1, -1, -1):
+		var entry := plans[index]
+		var container := entry.get("container") as ItemContainerComp
+		var plan := entry.get("plan", {}) as Dictionary
+		if not is_instance_valid(container) or not container.rollback_slot_plan(plan):
+			succeeded = false
+	if not succeeded:
+		_transaction_faulted = true
+		GameLog.error(GameLog.FACILITY, "设施修复槽位计划回滚失败，组件进入故障状态。")
+	return succeeded
+
+
+# 依次发布已经静默提交的槽位计划信号。
+# plans：每项包含创建计划的 container 和 plan Dictionary。
+func _publish_slot_plans(plans: Array[Dictionary]) -> bool:
+	for entry: Dictionary in plans:
+		var container := entry.get("container") as ItemContainerComp
+		var plan := entry.get("plan", {}) as Dictionary
+		if is_instance_valid(container) and container.publish_slot_plan(plan):
+			continue
+		_transaction_faulted = true
+		GameLog.error(GameLog.FACILITY, "设施修复槽位计划发布失败，组件进入故障状态。")
+		assert(false, "FacilityRepairComp：槽位计划发布违反预检不变量。")
+		return false
+	return true
 
 
 # 把视觉和交互切换到正式启用状态；调用方负责最后提交等级。

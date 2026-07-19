@@ -18,6 +18,8 @@ func _ready() -> void:
 		return
 	if not _test_partial_add_and_restore_repack_plans():
 		return
+	if not _test_transaction_slot_plans():
+		return
 
 	print("[WorldTreeTest] storage reconfigure and save passed")
 	get_tree().quit(0)
@@ -229,6 +231,83 @@ func _test_partial_add_and_restore_repack_plans() -> bool:
 		return false
 	stale_config.reconfigure_slots([_make_slot_info(0, 20, [1000], [])])
 	return _expect(not stale_config.commit_slot_plan(stale_config_plan.changes), "槽位规则变化后必须拒绝过期计划。")
+
+
+# 验证组合事务使用的扣除、重配置、静默提交、发布和回滚计划生命周期。
+# 形参：无。
+func _test_transaction_slot_plans() -> bool:
+	var container := _make_container([_make_slot_info(0, 20, [1000], [])])
+	if not _expect(container.try_add_item(1000, 15), "事务计划测试应该准备十五份污水。"):
+		return false
+
+	var observed := {"slot": 0, "amount": 0, "count": 0, "previous_amount": -1, "current_amount": -1}
+	container.slot_changed.connect(func(_id: int, _old: ItemStack, _new: ItemStack) -> void: observed["slot"] += 1)
+	container.item_amount_changed.connect(func(_id: int, before: int, after: int) -> void:
+		observed["amount"] += 1
+		observed["previous_amount"] = before
+		observed["current_amount"] = after
+	)
+	container.slot_count_changed.connect(func(_before: int, _after: int) -> void: observed["count"] += 1)
+
+	var remove_result := container.build_remove_plan([ItemStack.new(1000, 6)])
+	if not _expect(remove_result.succeeded and container.get_amount(1000) == 15, "建立扣除计划不能提前修改真实容器。"):
+		return false
+	var remove_plan := remove_result.changes
+	if not _expect(container.commit_slot_plan(remove_plan, false), "扣除计划应该能够静默提交。"):
+		return false
+	if not _expect(container.get_amount(1000) == 9 and observed["amount"] == 0, "静默提交应写入最终状态但不发送普通信号。"):
+		return false
+	if not _expect(container.publish_slot_plan(remove_plan), "静默提交后的扣除计划应该能够发布。"):
+		return false
+	if not _expect(observed["slot"] == 1 and observed["amount"] == 1, "发布扣除计划应该发送一次准确的槽位和总量信号。"):
+		return false
+	if not _expect(observed["previous_amount"] == 15 and observed["current_amount"] == 9, "发布必须使用计划保存的前后总量快照。"):
+		return false
+	var published_plan_rejected := not container.commit_slot_plan(remove_plan)
+	published_plan_rejected = published_plan_rejected and not container.publish_slot_plan(remove_plan)
+	if not _expect(published_plan_rejected, "已经发布的计划不能重复提交或发布。"):
+		return false
+
+	var rollback_result := container.build_remove_plan([ItemStack.new(1000, 4)])
+	var rollback_committed := rollback_result.succeeded and container.commit_slot_plan(rollback_result.changes, false)
+	if not _expect(rollback_committed, "回滚测试计划应该能够静默提交。"):
+		return false
+	if not _expect(container.get_amount(1000) == 5, "回滚前真实容器应该处于计划提交后的状态。"):
+		return false
+	if not _expect(container.rollback_slot_plan(rollback_result.changes), "未发布的计划应该能够静默回滚。"):
+		return false
+	if not _expect(container.get_amount(1000) == 9 and observed["amount"] == 1, "静默回滚应该恢复全部旧状态且不发送信号。"):
+		return false
+	if not _expect(not container.rollback_slot_plan(rollback_result.changes), "已经回滚的计划不能重复回滚。"):
+		return false
+
+	var wrong_container := _make_container([_make_slot_info(0, 20, [1000], [])])
+	var wrong_owner_result := container.build_remove_plan([ItemStack.new(1000, 1)])
+	var wrong_owner_rejected := wrong_owner_result.succeeded
+	wrong_owner_rejected = wrong_owner_rejected and not wrong_container.commit_slot_plan(wrong_owner_result.changes)
+	if not _expect(wrong_owner_rejected, "错误容器不能提交其他容器创建的计划。"):
+		return false
+
+	var stale_result := container.build_remove_plan([ItemStack.new(1000, 1)])
+	if not _expect(stale_result.succeeded and container.try_remove_item(1000, 1), "过期计划测试应该先建立计划再修改真实容器。"):
+		return false
+	if not _expect(not container.commit_slot_plan(stale_result.changes), "真实状态变化后必须拒绝过期扣除计划。"):
+		return false
+
+	var expanded_slots: Array[GlobalConfig.StorageSlotInfo] = [
+		_make_slot_info(0, 20, [1000], []),
+		_make_slot_info(1, 20, [1000], []),
+	]
+	var reconfigure_result := container.build_reconfigure_plan(expanded_slots)
+	if not _expect(reconfigure_result.succeeded and container.get_slot_count() == 1, "建立重配置计划不能提前改变槽位数量。"):
+		return false
+	if not _expect(container.commit_slot_plan(reconfigure_result.changes, false), "重配置计划应该能够静默提交。"):
+		return false
+	if not _expect(container.get_slot_count() == 2 and observed["count"] == 0, "静默重配置应写入槽位数量但不发送信号。"):
+		return false
+	if not _expect(container.publish_slot_plan(reconfigure_result.changes), "静默重配置计划应该能够发布。"):
+		return false
+	return _expect(observed["count"] == 1, "发布重配置计划应该发送一次槽位数量变化信号。")
 
 
 # 创建并加入场景树的配置槽位测试容器。

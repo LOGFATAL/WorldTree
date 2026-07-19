@@ -300,6 +300,19 @@ func _test_complete_repair_flow() -> bool:
 		"count": 0,
 		"state_ready": false,
 	}
+	var callback_observation := {"player": false, "storage": false, "level": false, "completed": false}
+	var reentry_blocked := {"player": false, "storage": false, "level": false, "completed": false}
+	player_items.item_amount_changed.connect(func(_item_id: int, _previous: int, _current: int) -> void:
+		if callback_observation["player"]:
+			return
+		callback_observation["player"] = facility.level == 1 and input.get_slot_count() == 2
+		callback_observation["player"] = callback_observation["player"] and interactable.action_target != repair
+		reentry_blocked["player"] = not repair.try_repair(player_items).succeeded
+	)
+	input.slot_count_changed.connect(func(previous_count: int, current_count: int) -> void:
+		callback_observation["storage"] = previous_count == 1 and current_count == 2 and facility.level == 1
+		reentry_blocked["storage"] = not repair.try_repair(player_items).succeeded
+	)
 	facility.level_changed.connect(func(previous: int, current: int) -> void:
 		level_observation["count"] += 1
 		level_observation["state_ready"] = (
@@ -314,6 +327,13 @@ func _test_complete_repair_flow() -> bool:
 			and output.can_add_item(TEST_COST_ITEM_B, 7)
 			and not output.can_add_item(TEST_COST_ITEM_B, 8)
 		)
+		callback_observation["level"] = level_observation["state_ready"]
+		reentry_blocked["level"] = not repair.try_repair(player_items).succeeded
+	)
+	repair.repair_completed.connect(func(previous: int, current: int) -> void:
+		callback_observation["completed"] = previous == 0 and current == 1 and facility.level == 1
+		callback_observation["completed"] = callback_observation["completed"] and player_items.get_total_amount() == 0
+		reentry_blocked["completed"] = not repair.try_repair(player_items).succeeded
 	)
 
 	var stale_ctx := InteractionCtx.new(
@@ -337,6 +357,10 @@ func _test_complete_repair_flow() -> bool:
 		player_items.get_amount(TEST_COST_ITEM_A) == 0 and player_items.get_amount(TEST_COST_ITEM_B) == 0,
 		"修复成功应该一次性扣除全部汇总材料。"
 	):
+		return false
+	if not _expect(callback_observation.values().all(func(value: bool) -> bool: return value), "修复全部回调必须观察到最终状态。"):
+		return false
+	if not _expect(reentry_blocked.values().all(func(value: bool) -> bool: return value), "修复全部回调内必须拒绝同领域命令重入。"):
 		return false
 	if not _expect(not overlay.visible and prompt.visible and prompt.text == "打开", "修复成功后同一目标应该重新路由为 main 普通提示。"):
 		return false
@@ -430,7 +454,10 @@ func _install_test_config() -> void:
 		],
 		"building_tbstorage": [
 			{"id": TEST_FACILITY_ID, "info": [[1, {"storages": [
-				["input", {"slots": [{"slot_id": 0, "max_stack": 5, "item_ids": [TEST_COST_ITEM_A], "item_types": []}]}],
+				["input", {"slots": [
+					{"slot_id": 0, "max_stack": 5, "item_ids": [TEST_COST_ITEM_A], "item_types": []},
+					{"slot_id": 1, "max_stack": 1, "item_ids": [TEST_COST_ITEM_B], "item_types": []},
+				]}],
 				["output", {"slots": [{"slot_id": 0, "max_stack": 7, "item_ids": [TEST_COST_ITEM_B], "item_types": []}]}],
 				["invalid_null", {"slots": [{"slot_id": 0, "max_stack": 5, "item_ids": [TEST_COST_ITEM_A], "item_types": []}]}],
 				["invalid_nonzero", {"slots": [{"slot_id": 1, "max_stack": 5, "item_ids": [TEST_COST_ITEM_A], "item_types": []}]}],

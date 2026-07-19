@@ -102,19 +102,43 @@ func _test_submit_and_complete_upgrade() -> bool:
 	var completed_levels: Array[Vector2i] = []
 	var signal_order: Array[StringName] = []
 	var level_observation := {"state_ready": false}
-	ctrl.upgrade_submitted.connect(func(target_level: int) -> void: submitted_levels.append(target_level))
+	var callback_observation := {"water": false, "submitted": false, "level": false, "completed": false}
+	var reentry_blocked := {"water": false, "submitted": false, "level": false, "completed": false}
+	ctrl.upgrade_submitted.connect(func(target_level: int) -> void:
+		submitted_levels.append(target_level)
+		callback_observation["submitted"] = ctrl.pending_upgrade_level == 2 and water.get_amount(1001) == 10
+		var repeated_submit := ctrl.try_submit_upgrade(player_items)
+		var early_complete := ctrl.complete_pending_upgrade()
+		reentry_blocked["submitted"] = not repeated_submit.succeeded and not early_complete.succeeded
+	)
 	facility.level_changed.connect(func(previous_level: int, current_level: int) -> void:
 		signal_order.append(&"level_changed")
 		level_observation["state_ready"] = previous_level == 1 and current_level == 2
 		level_observation["state_ready"] = level_observation["state_ready"] and ctrl.pending_upgrade_level == 0
 		level_observation["state_ready"] = level_observation["state_ready"] and water.can_add_item(1001, 70)
+		callback_observation["level"] = level_observation["state_ready"]
+		var repeated_complete := ctrl.complete_pending_upgrade()
+		var repeated_submit := ctrl.try_submit_upgrade(player_items)
+		reentry_blocked["level"] = not repeated_complete.succeeded and not repeated_submit.succeeded
 	)
 	ctrl.upgrade_completed.connect(func(previous_level: int, current_level: int) -> void:
 		signal_order.append(&"upgrade_completed")
 		completed_levels.append(Vector2i(previous_level, current_level))
+		callback_observation["completed"] = ctrl.pending_upgrade_level == 0 and facility.level == 2
+		var repeated_complete := ctrl.complete_pending_upgrade()
+		var repeated_submit := ctrl.try_submit_upgrade(player_items)
+		reentry_blocked["completed"] = not repeated_complete.succeeded and not repeated_submit.succeeded
 	)
 	player_items.try_add_item(1003, 1)
 	water.try_add_item(1001, 20)
+	water.item_amount_changed.connect(func(item_id: int, _previous: int, current: int) -> void:
+		if callback_observation["water"] or item_id != 1001:
+			return
+		callback_observation["water"] = current == 10 and ctrl.pending_upgrade_level == 2
+		var repeated_submit := ctrl.try_submit_upgrade(player_items)
+		var early_complete := ctrl.complete_pending_upgrade()
+		reentry_blocked["water"] = not repeated_submit.succeeded and not early_complete.succeeded
+	)
 
 	var submitted := ctrl.try_submit_upgrade(player_items)
 	if not _expect(submitted.succeeded, "材料和淡水充足时应该成功提交升级。"):
@@ -124,6 +148,10 @@ func _test_submit_and_complete_upgrade() -> bool:
 	if not _expect(ctrl.get_current_level() == 1 and ctrl.pending_upgrade_level == 2, "提交后等级不能立即变化，pending 应该为二级。"):
 		return false
 	if not _expect(submitted_levels == [2], "upgrade_submitted 信号参数错误。"):
+		return false
+	if not _expect(callback_observation["water"] and callback_observation["submitted"], "升级提交回调必须看到全部最终状态。"):
+		return false
+	if not _expect(reentry_blocked["water"] and reentry_blocked["submitted"], "升级提交回调内必须拒绝同领域命令重入。"):
 		return false
 
 	var repeated := ctrl.try_submit_upgrade(player_items)
@@ -144,6 +172,10 @@ func _test_submit_and_complete_upgrade() -> bool:
 	if not _expect(not water.try_add_item(1001, 1), "世界树二级水槽容量应该限制为 80。"):
 		return false
 	if not _expect(completed_levels == [Vector2i(1, 2)], "upgrade_completed 信号参数错误。"):
+		return false
+	if not _expect(callback_observation["level"] and callback_observation["completed"], "升级完成回调必须看到全部最终状态。"):
+		return false
+	if not _expect(reentry_blocked["level"] and reentry_blocked["completed"], "升级完成回调内必须拒绝同领域命令重入。"):
 		return false
 	if not _expect(ctrl.get_next_upgrade_info() == null, "当前配置下世界树二级应该是最高等级。"):
 		return false

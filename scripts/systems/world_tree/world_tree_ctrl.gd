@@ -28,6 +28,12 @@ signal upgrade_completed(previous_level: int, current_level: int)
 # 已经提交、等待夜晚完成的目标等级；零表示没有待升级。
 var pending_upgrade_level: int = 0
 
+# 世界树升级提交或完成事务正在执行。
+var _transaction_locked: bool = false
+
+# 世界树事务发生不可恢复的回滚或发布错误后保持故障状态。
+var _transaction_faulted: bool = false
+
 
 # 节点就绪时验证世界树控制器的装配关系。形参：无。
 func _ready() -> void:
@@ -123,48 +129,83 @@ func can_submit_upgrade(player_items: ItemContainerComp) -> SystemResult:
 # 同步扣除全部资源并记录待升级等级。
 # player_items：需要扣除普通升级材料的玩家背包。
 func try_submit_upgrade(player_items: ItemContainerComp) -> SystemResult:
+	var availability := _validate_transaction_available()
+	if not availability.succeeded:
+		return availability
+	_transaction_locked = true
+
 	var validation := can_submit_upgrade(player_items)
 	if not validation.succeeded:
+		_transaction_locked = false
 		return validation
 
 	var costs := _build_upgrade_costs(get_next_upgrade_info())
 	var player_costs := _build_player_costs(costs)
 	var water_cost: int = costs.get(WATER_ITEM_ID, 0)
+	var plans: Array[Dictionary] = []
 
 	if not player_costs.is_empty():
-		var removed_player_costs := player_items.try_remove_items(player_costs)
-		assert(removed_player_costs, "WorldTreeCtrl：玩家材料预检通过后扣除失败。")
+		var player_plan_result := player_items.build_remove_plan(player_costs)
+		if not player_plan_result.succeeded:
+			_transaction_locked = false
+			return player_plan_result
+		plans.append({"container": player_items, "plan": player_plan_result.changes})
 
 	if water_cost > 0:
-		var removed_water := water_container.try_remove_item(WATER_ITEM_ID, water_cost)
-		assert(removed_water, "WorldTreeCtrl：淡水预检通过后扣除失败。")
+		var water_items: Array[ItemStack] = [ItemStack.new(WATER_ITEM_ID, water_cost)]
+		var water_plan_result := water_container.build_remove_plan(water_items)
+		if not water_plan_result.succeeded:
+			_transaction_locked = false
+			return water_plan_result
+		plans.append({"container": water_container, "plan": water_plan_result.changes})
+
+	if not _commit_slot_plans(plans):
+		_transaction_locked = false
+		return SystemResult.failure("世界树升级资源提交失败。")
 
 	pending_upgrade_level = get_next_level()
+	if not _publish_slot_plans(plans):
+		_transaction_locked = false
+		return SystemResult.failure("世界树升级资源通知失败。")
 	upgrade_submitted.emit(pending_upgrade_level)
+	_transaction_locked = false
 	return SystemResult.success("世界树升级已经提交，将在夜晚完成。")
 
 
 # 完成等待中的升级，并保留已有淡水应用新槽位配置。形参：无。
 func complete_pending_upgrade() -> SystemResult:
+	var availability := _validate_transaction_available()
+	if not availability.succeeded:
+		return availability
+	_transaction_locked = true
+
 	var validation := can_complete_pending_upgrade()
 	if not validation.succeeded:
+		_transaction_locked = false
 		return validation
 
 	if not has_pending_upgrade():
+		_transaction_locked = false
 		return SystemResult.success("世界树当前没有待完成的升级。")
 
 	var target_level := pending_upgrade_level
-	var slot_infos := ConfigDb.facility.get_storage_slots(
-		facility_comp.facility_id,
-		target_level,
-		water_storage_binder.storage_key
-	)
-	var previous_level := facility_comp.level
+	var storage_plan_result := water_storage_binder.build_apply_level_plan(target_level)
+	if not storage_plan_result.succeeded:
+		_transaction_locked = false
+		return storage_plan_result
+	var plans: Array[Dictionary] = [{"container": water_container, "plan": storage_plan_result.changes}]
+	if not _commit_slot_plans(plans):
+		_transaction_locked = false
+		return SystemResult.failure("世界树水槽升级提交失败。")
 
-	water_container.reconfigure_slots(slot_infos)
+	var previous_level := facility_comp.level
 	pending_upgrade_level = 0
 	facility_comp.set_level(target_level)
+	if not _publish_slot_plans(plans):
+		_transaction_locked = false
+		return SystemResult.failure("世界树水槽升级通知失败。")
 	upgrade_completed.emit(previous_level, facility_comp.level)
+	_transaction_locked = false
 	return SystemResult.success("世界树升级已经完成。")
 
 
@@ -205,6 +246,9 @@ func can_load_save_data(data: Dictionary) -> SystemResult:
 # 静默恢复世界树等级、中央水槽和待升级状态。
 # data：已经通过预检的 world_tree 分区。
 func load_save_data(data: Dictionary) -> SystemResult:
+	var availability := _validate_transaction_available()
+	if not availability.succeeded:
+		return availability
 	var validation := can_load_save_data(data)
 	if not validation.succeeded:
 		return validation
@@ -221,6 +265,66 @@ func load_save_data(data: Dictionary) -> SystemResult:
 
 	pending_upgrade_level = int(data["pending_upgrade_level"])
 	return SystemResult.success("世界树状态已经恢复。")
+
+
+# 验证当前世界树是否允许开始新的修改事务。
+# 形参：无。
+func _validate_transaction_available() -> SystemResult:
+	if _transaction_faulted:
+		return SystemResult.failure("世界树事务已经进入故障状态。")
+	if _transaction_locked:
+		return SystemResult.failure("世界树事务正在执行。")
+	return SystemResult.success()
+
+
+# 依次静默提交全部槽位计划；内部失败时逆序回滚已提交计划。
+# plans：每项包含创建计划的 container 和 plan Dictionary。
+func _commit_slot_plans(plans: Array[Dictionary]) -> bool:
+	var committed_count := 0
+	for entry: Dictionary in plans:
+		var container := entry.get("container") as ItemContainerComp
+		var plan := entry.get("plan", {}) as Dictionary
+		if is_instance_valid(container) and container.commit_slot_plan(plan, false):
+			committed_count += 1
+			continue
+
+		var rollback_succeeded := _rollback_slot_plans(plans, committed_count)
+		GameLog.error(GameLog.WORLD_TREE, "预检通过后世界树槽位计划提交失败。", {"rollback_succeeded": rollback_succeeded})
+		assert(false, "WorldTreeCtrl：槽位计划提交违反预检不变量。")
+		return false
+	return true
+
+
+# 按提交逆序静默回滚指定数量的槽位计划。
+# plans：包含本次事务全部计划的数组。
+# committed_count：已经成功提交、需要回滚的前缀数量。
+func _rollback_slot_plans(plans: Array[Dictionary], committed_count: int) -> bool:
+	var succeeded := true
+	for index: int in range(committed_count - 1, -1, -1):
+		var entry := plans[index]
+		var container := entry.get("container") as ItemContainerComp
+		var plan := entry.get("plan", {}) as Dictionary
+		if not is_instance_valid(container) or not container.rollback_slot_plan(plan):
+			succeeded = false
+	if not succeeded:
+		_transaction_faulted = true
+		GameLog.error(GameLog.WORLD_TREE, "世界树槽位计划回滚失败，控制器进入故障状态。")
+	return succeeded
+
+
+# 依次发布已经静默提交的槽位计划信号。
+# plans：每项包含创建计划的 container 和 plan Dictionary。
+func _publish_slot_plans(plans: Array[Dictionary]) -> bool:
+	for entry: Dictionary in plans:
+		var container := entry.get("container") as ItemContainerComp
+		var plan := entry.get("plan", {}) as Dictionary
+		if is_instance_valid(container) and container.publish_slot_plan(plan):
+			continue
+		_transaction_faulted = true
+		GameLog.error(GameLog.WORLD_TREE, "世界树槽位计划发布失败，控制器进入故障状态。")
+		assert(false, "WorldTreeCtrl：槽位计划发布违反预检不变量。")
+		return false
+	return true
 
 
 # 判断存档数字是否为不小于下限的有限整数。

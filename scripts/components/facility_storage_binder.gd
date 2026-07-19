@@ -27,17 +27,23 @@ func _ready() -> void:
 # 判断目标容器能否在保留已有物品的情况下应用指定等级配置。
 # level_value：准备应用的设施等级。
 func can_apply_level(level_value: int) -> bool:
+	return build_apply_level_plan(level_value).succeeded
+
+
+# 无副作用地建立目标容器应用指定等级配置的槽位计划。
+# level_value：准备应用的设施等级。
+func build_apply_level_plan(level_value: int) -> SystemResult:
 	if level_value <= 0:
-		return false
+		return SystemResult.failure("设施存储等级必须大于零。")
 	if not is_instance_valid(facility_comp) or not is_instance_valid(container):
-		return false
+		return SystemResult.failure("设施存储装配缺少有效组件。")
 	if storage_key.is_empty() or not ConfigDb.is_loaded() or ConfigDb.facility == null:
-		return false
+		return SystemResult.failure("设施存储装配配置不可用。")
 
 	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, level_value, storage_key)
 	if slot_infos.is_empty():
-		return false
-	return container.can_reconfigure_slots(slot_infos)
+		return SystemResult.failure("目标等级缺少设施存储配置。")
+	return container.build_reconfigure_plan(slot_infos)
 
 
 # 无副作用地验证指定等级的槽位配置能否完整接收存档内容。
@@ -57,7 +63,8 @@ func can_restore_level(level_value: int, slot_data: Array) -> bool:
 # level_value：准备应用的设施等级。
 # emit_signals：true 发送普通槽位数量信号；读档恢复时传 false。
 func apply_level(level_value: int, emit_signals: bool = true) -> bool:
-	if not can_apply_level(level_value):
+	var plan_result := build_apply_level_plan(level_value)
+	if not plan_result.succeeded:
 		GameLog.error(GameLog.FACILITY, "指定等级存储配置不能应用。", {
 			"facility_id": facility_comp.facility_id if is_instance_valid(facility_comp) else 0,
 			"storage_key": storage_key,
@@ -66,10 +73,12 @@ func apply_level(level_value: int, emit_signals: bool = true) -> bool:
 		assert(false, "FacilityStorageBinder：指定等级存储配置不能应用。")
 		return false
 
-	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, level_value, storage_key)
-	if container.get_total_amount() == 0:
-		container.setup_configured_slots(slot_infos, emit_signals)
-	else:
-		container.reconfigure_slots(slot_infos, emit_signals)
-
-	return true
+	var committed := container.commit_slot_plan(plan_result.changes, emit_signals)
+	if not committed:
+		GameLog.error(GameLog.FACILITY, "预检通过后设施存储配置提交失败。", {
+			"facility_id": facility_comp.facility_id,
+			"storage_key": storage_key,
+			"level": level_value,
+		})
+		assert(false, "FacilityStorageBinder：存储配置提交违反预检不变量。")
+	return committed
