@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 6
+const CURRENT_SCHEMA_VERSION: int = 7
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -465,15 +465,33 @@ func _validate_twigling_tasks(data: Dictionary) -> SystemResult:
 	return SystemResult.success()
 
 
-# 验证巢庭首次出生和唯一 pending 的 JSON 结构与基础组合。
+# 验证巢庭首次出生、唯一 pending 和释放意图的 JSON 结构与基础组合。
 # data：twig_nest 分区的 JSON 字典。
 func _validate_twig_nest(data: Dictionary) -> SystemResult:
-	if not _has_exact_keys(data, ["first_birth_completed", "pending_kind", "pending_type_id"]):
+	var required_keys := ["first_birth_completed", "pending_kind", "pending_type_id", "release_intents"]
+	if not _has_exact_keys(data, required_keys):
 		return SystemResult.failure("存档 twig_nest 字段无效。")
 	if not data["first_birth_completed"] is bool or not data["pending_kind"] is String:
 		return SystemResult.failure("存档 twig_nest 状态类型无效。")
 	if not _is_integer_value(data["pending_type_id"]) or int(data["pending_type_id"]) < 0:
 		return SystemResult.failure("存档 pending_type_id 无效。")
+	if not data["release_intents"] is Array:
+		return SystemResult.failure("存档 release_intents 必须是 Array。")
+	var intent_twigling_ids: Dictionary[String, bool] = {}
+	for raw_intent: Variant in data["release_intents"] as Array:
+		if not raw_intent is Dictionary:
+			return SystemResult.failure("存档 release intent 必须是 Dictionary。")
+		var intent := raw_intent as Dictionary
+		if not _has_exact_keys(intent, ["twigling_instance_id", "preferred_release_point_id"]):
+			return SystemResult.failure("存档 release intent 字段无效。")
+		if not intent["twigling_instance_id"] is String or not intent["preferred_release_point_id"] is String:
+			return SystemResult.failure("存档 release intent 字段类型无效。")
+		var twigling_id := String(intent["twigling_instance_id"])
+		if twigling_id.is_empty() or String(intent["preferred_release_point_id"]).is_empty():
+			return SystemResult.failure("存档 release intent ID 不能为空。")
+		if intent_twigling_ids.has(twigling_id):
+			return SystemResult.failure("存档 release intent 包含重复嫩枝 ID。")
+		intent_twigling_ids[twigling_id] = true
 	var first_completed := bool(data["first_birth_completed"])
 	var pending_kind := String(data["pending_kind"])
 	var type_id := int(data["pending_type_id"])

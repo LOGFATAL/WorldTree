@@ -1,7 +1,7 @@
 extends RegionActorCtrl
 class_name TwiglingCtrl
 
-# 嫩枝小人控制器：负责类型、方向意图、地图碰撞、待机站位整理和携带容器。
+# 嫩枝小人控制器：负责类型、方向意图、地图碰撞、位置约束、待机站位整理和携带容器。
 
 # 小人的运行时移动状态；任务和工作状态由后续领域系统持有。
 enum State {
@@ -48,6 +48,9 @@ var _move_intent := Vector2.ZERO
 
 # 当前状态。
 var _state: State = State.IDLE
+
+# 禁止待机整理的运行时 owner ID 集合；领域所有者负责重建，不进入存档。
+var _position_constraint_owners: Dictionary[StringName, bool] = {}
 
 # PersonalSpaceArea 在场景中启用前的原始 monitoring 状态。
 var _personal_space_monitoring: bool = true
@@ -149,6 +152,28 @@ func is_moving() -> bool:
 	return _state == State.MOVING
 
 
+# 幂等增加一个禁止待机整理的位置约束所有者。
+# owner_id：释放意图或未来 WorkPoint 提供的非空稳定运行时 ID。
+func add_position_constraint(owner_id: StringName) -> bool:
+	if owner_id.is_empty():
+		return false
+	_position_constraint_owners[owner_id] = true
+	return true
+
+
+# 幂等移除一个位置约束所有者；其他 owner 仍存在时继续禁止待机整理。
+# owner_id：准备释放的稳定运行时 ID。
+func remove_position_constraint(owner_id: StringName) -> void:
+	if not owner_id.is_empty():
+		_position_constraint_owners.erase(owner_id)
+
+
+# 返回当前是否存在至少一个禁止待机整理的位置约束。
+# 形参：无。
+func has_position_constraint() -> bool:
+	return not _position_constraint_owners.is_empty()
+
+
 # 返回个人空间半径，供其他嫩枝进行确定性站位整理。
 # 形参：无。
 func get_personal_space_radius() -> float:
@@ -195,6 +220,7 @@ func load_save_data(data: Dictionary) -> SystemResult:
 	var saved_facing: Dictionary = data["facing"]
 	position = Vector2(float(saved_position["x"]), float(saved_position["y"]))
 	facing_direction = Vector2(float(saved_facing["x"]), float(saved_facing["y"]))
+	_position_constraint_owners.clear()
 	clear_move_intent()
 	velocity = Vector2.ZERO
 	_set_state(State.IDLE)
@@ -231,7 +257,7 @@ func _physics_process(_delta: float) -> void:
 # 根据待机个人空间重叠计算只有较大实例 ID 才执行的远离方向。
 # 形参：无。
 func _get_settle_direction() -> Vector2:
-	if not is_instance_valid(personal_space_area) or _type_info == null:
+	if has_position_constraint() or not is_instance_valid(personal_space_area) or _type_info == null:
 		return Vector2.ZERO
 	var combined := Vector2.ZERO
 	for area: Area2D in personal_space_area.get_overlapping_areas():

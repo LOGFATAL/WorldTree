@@ -1,6 +1,6 @@
 extends Node
 
-# WT-037 嫩枝类型、方向移动、区域高精度启停和确定性待机整理专项测试。
+# WT-037/WT-088 嫩枝移动、高精度启停、多 owner 位置约束和确定性待机整理专项测试。
 
 const MAIN_SCENE := preload("res://scenes/app/main.tscn")
 
@@ -48,13 +48,39 @@ func _ready() -> void:
 	if not _expect(second_result.succeeded, "第二只基础嫩枝应该能够创建。"):
 		return
 	var second := second_result.changes["twigling"] as TwiglingCtrl
+	if not _expect(second.add_position_constraint(&"test_release"), "有效 owner 应该能增加位置约束。"):
+		return
+	if not _expect(second.add_position_constraint(&"test_work_point"), "第二个 owner 应该能与释放约束并存。"):
+		return
+	if not _expect(not second.add_position_constraint(&""), "空 owner ID 不能建立位置约束。"):
+		return
+	var constrained_move_start := second.position
+	if not _expect(second.set_move_intent(Vector2.RIGHT).succeeded, "位置约束不能阻止命令移动。"):
+		return
+	for _frame: int in 2:
+		await get_tree().physics_frame
+	if not _expect(second.position.x > constrained_move_start.x, "位置约束存在时命令移动仍应生效。"):
+		return
+	second.clear_move_intent()
+
 	var stable_position := first.position
 	second.position = stable_position
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	if not _expect(first.position.is_equal_approx(stable_position), "较小实例 ID 不应该被待机整理移动。"):
 		return
-	if not _expect(second.position.distance_to(first.position) > 0.1, "较大实例 ID 应该确定性离开重叠位置。"):
+	if not _expect(second.position.is_equal_approx(stable_position), "位置约束应该禁止待机整理移动。"):
+		return
+	second.remove_position_constraint(&"test_release")
+	await get_tree().physics_frame
+	if not _expect(second.position.is_equal_approx(stable_position), "剩余 owner 应继续禁止待机整理。"):
+		return
+	second.remove_position_constraint(&"test_work_point")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not _expect(not second.has_position_constraint(), "最后一个 owner 移除后不应保留位置约束。"):
+		return
+	if not _expect(second.position.distance_to(first.position) > 0.1, "约束清空后较大实例 ID 应恢复待机整理。"):
 		return
 
 	region.set_region_active(false)

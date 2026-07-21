@@ -1,6 +1,6 @@
 extends Node
 
-# WT-038 schema v6 巢庭四种合法状态往返、静默恢复和非法组合拒绝专项测试。
+# WT-038/WT-088 schema v7 巢庭状态、释放意图、静默恢复和非法组合拒绝专项测试。
 
 # 正式 Main 场景。
 const MAIN_SCENE: PackedScene = preload("res://scenes/app/main.tscn")
@@ -53,6 +53,8 @@ func _ready() -> void:
 			return
 	if not _test_invalid_snapshots():
 		return
+	if not await _test_release_intent_round_trip():
+		return
 
 	_reset_session_state()
 	SaveService.clear_slot(TEST_SLOT)
@@ -61,7 +63,7 @@ func _ready() -> void:
 	get_tree().quit(0)
 
 
-# 构造指定合法状态，完成 schema v6 文件层验证和 Main 隐藏恢复往返。
+# 构造指定合法状态，完成 schema v7 文件层验证和 Main 隐藏恢复往返。
 # state：准备测试的四种稳定状态名称之一。
 func _test_state_round_trip(state: StringName) -> bool:
 	var snapshot := _build_snapshot_for_state(state)
@@ -69,12 +71,14 @@ func _test_state_round_trip(state: StringName) -> bool:
 		return false
 	_snapshots[state] = snapshot
 	var envelope := _build_envelope(snapshot)
-	if not _expect(SaveService._prepare_snapshot(envelope).succeeded, "schema v6 巢庭快照应该通过文件层验证。"):
+	if not _expect(SaveService._prepare_snapshot(envelope).succeeded, "schema v7 巢庭快照应该通过文件层验证。"):
 		return false
 	var nest_data := snapshot["twig_nest"] as Dictionary
-	if not _expect(nest_data.size() == 3 and not nest_data.has("level"), "twig_nest 分区不能重复保存设施等级。"):
+	if not _expect(nest_data.size() == 4 and not nest_data.has("level"), "twig_nest 分区不能重复保存设施等级。"):
 		return false
 	if not _expect(not nest_data.has("twiglings") and not nest_data.has("capacity"), "twig_nest 不能重复保存名册或容量。"):
+		return false
+	if not _expect((nest_data["release_intents"] as Array).is_empty(), "普通四状态不应该包含 active 释放意图。"):
 		return false
 
 	var restored := _create_main(true)
@@ -104,6 +108,160 @@ func _test_state_round_trip(state: StringName) -> bool:
 		return false
 
 	restored.free()
+	_reset_session_state()
+	return true
+
+
+# 验证 active 出生后的夜晚即时写盘、跨分区拒绝、约束重建和导航重试闭环。
+# 形参：无。
+func _test_release_intent_round_trip() -> bool:
+	SaveService.activate_slot(TEST_SLOT, false)
+	var source := _create_main(false)
+	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	var nest := source_save.twig_nest_ctrl
+	if not _advance_nest_to_state(source_save, STATE_NONE):
+		return false
+	var travel := nest.get_parent().get_node("TravelComp") as TravelComp
+	if not _expect(travel.request_travel(source_save.player).succeeded, "释放存档测试无法进入巢庭内部。"):
+		return false
+	await get_tree().create_timer(0.45).timeout
+	if not _expect(source_save.region_host_ctrl.get_active_region_id() == &"twigling_nest", "释放存档测试旅行失败。"):
+		return false
+	var player_inventory := source_save.player.item_container
+	if not _expect(player_inventory.try_add_items(nest.get_current_cultivation_costs()), "释放存档测试无法准备培育成本。"):
+		return false
+	if not _expect(nest.try_submit_cultivation(player_inventory).succeeded, "释放存档测试无法提交付费培育。"):
+		return false
+	if not _expect(NightService.resolve_night().succeeded, "active 出生夜晚应该成功并立即写盘。"):
+		return false
+	if not _expect(nest.get_release_intent_count() == 1, "active 出生后应该保留一个 release intent。"):
+		return false
+
+	var disk_result := SaveService.read_slot(TEST_SLOT)
+	if not _expect(disk_result.succeeded, "睡眠完成后应该立即读取正式存档。"):
+		return false
+	var disk_snapshot := disk_result.changes["snapshot"] as Dictionary
+	var disk_intents := (disk_snapshot["twig_nest"] as Dictionary)["release_intents"] as Array
+	if not _expect(disk_intents.size() == 1, "夜晚自动写盘必须包含尚未完成的 release intent。"):
+		return false
+	var saved_intent := disk_intents[0] as Dictionary
+	if not _expect(saved_intent.size() == 2 and not saved_intent.has("path"), "release intent 不能保存导航路径。"):
+		return false
+
+	var snapshot_result := source_save.build_gameplay_snapshot()
+	if not _expect(snapshot_result.succeeded, "active 出生后应该允许同步构建快照。"):
+		return false
+	var snapshot := (snapshot_result.changes["snapshot"] as Dictionary).duplicate(true)
+	source.free()
+	_reset_session_state()
+
+	if not _test_invalid_release_intents(snapshot):
+		return false
+	if not _test_multiple_release_intents(snapshot):
+		return false
+	var restored := _create_main(true)
+	var restored_save := restored.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	if not _prepare_restore_environment(restored_save, snapshot):
+		return false
+	var restored_nest := restored_save.twig_nest_ctrl
+	_reset_signal_counts()
+	restored_nest.cultivation_submitted.connect(_on_cultivation_submitted)
+	restored_nest.birth_completed.connect(_on_birth_completed)
+	restored_nest.nest_state_changed.connect(_on_nest_state_changed)
+	restored_save.load_completed.connect(_on_load_completed)
+	if not _expect(restored_save.can_restore_snapshot(snapshot).succeeded, "合法 release intent 应通过完整恢复预检。"):
+		return false
+	if not _expect(restored_save.restore_snapshot(snapshot).succeeded, "合法 release intent 应完成隐藏恢复。"):
+		return false
+	var restored_intents := restored_nest.get_save_data()["release_intents"] as Array
+	var restored_id := StringName(String((restored_intents[0] as Dictionary)["twigling_instance_id"]))
+	var restored_twigling := restored_save.twigling_roster_ctrl.get_twigling(restored_id)
+	var restored_runtime := restored_nest.has_release_intent(restored_id)
+	restored_runtime = restored_runtime and restored_twigling.has_position_constraint()
+	restored_runtime = restored_runtime and restored_twigling.nav_ctrl.is_navigating()
+	if not _expect(restored_runtime, "恢复交付后应重建约束并重新下达释放导航。"):
+		return false
+	var no_domain_signals := _cultivation_signal_count == 0 and _birth_signal_count == 0 and _state_signal_count == 0
+	if not _expect(no_domain_signals and _load_completed_count == 1, "release intent 恢复只能发一次 load_completed。"):
+		return false
+
+	restored.process_mode = Node.PROCESS_MODE_INHERIT
+	for _frame: int in 360:
+		if not restored_nest.has_release_intent(restored_id):
+			break
+		await get_tree().physics_frame
+	var completed := not restored_nest.has_release_intent(restored_id)
+	completed = completed and not restored_twigling.has_position_constraint()
+	if not _expect(completed, "读档后应该从真实位置继续完成释放意图。"):
+		return false
+	restored.free()
+	_reset_session_state()
+	return true
+
+
+# 验证悬空、跨区域、失效点和重复 release intent 分别在正确层级被拒绝。
+# snapshot：包含一个合法 release intent 的完整玩法快照。
+func _test_invalid_release_intents(snapshot: Dictionary) -> bool:
+	var candidate := _create_main(true)
+	var main_save := candidate.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	if not _prepare_restore_environment(main_save, snapshot):
+		return false
+	var base_intent := ((snapshot["twig_nest"] as Dictionary)["release_intents"] as Array)[0] as Dictionary
+
+	var dangling := snapshot.duplicate(true)
+	var dangling_intent := ((dangling["twig_nest"] as Dictionary)["release_intents"] as Array)[0] as Dictionary
+	dangling_intent["twigling_instance_id"] = "twigling_9999"
+	if not _expect(not main_save.can_restore_snapshot(dangling).succeeded, "悬空 release intent 必须拒绝。"):
+		return false
+	var invalid_point := snapshot.duplicate(true)
+	var point_intent := ((invalid_point["twig_nest"] as Dictionary)["release_intents"] as Array)[0] as Dictionary
+	point_intent["preferred_release_point_id"] = "MissingRelease"
+	if not _expect(not main_save.can_restore_snapshot(invalid_point).succeeded, "失效 ReleasePoint 必须拒绝。"):
+		return false
+	var cross_region := snapshot.duplicate(true)
+	var twigling_id := String(base_intent["twigling_instance_id"])
+	var unit := ((cross_region["twiglings"] as Dictionary)["units"] as Dictionary)[twigling_id] as Dictionary
+	unit["region_id"] = "root_surface"
+	if not _expect(not main_save.can_restore_snapshot(cross_region).succeeded, "跨区域 release intent 必须拒绝。"):
+		return false
+	var duplicate := snapshot.duplicate(true)
+	var duplicate_intents := (duplicate["twig_nest"] as Dictionary)["release_intents"] as Array
+	duplicate_intents.append(base_intent.duplicate(true))
+	var duplicate_envelope := _build_envelope(duplicate)
+	if not _expect(not SaveService._prepare_snapshot(duplicate_envelope).succeeded, "重复 release intent 必须在文件层拒绝。"):
+		return false
+	candidate.free()
+	_reset_session_state()
+	return true
+
+
+# 验证多个 intent 即使保存了同一首选点，恢复推进也会按小人 ID 稳定改选。
+# snapshot：包含两只小人和一个合法 release intent 的完整玩法快照。
+func _test_multiple_release_intents(snapshot: Dictionary) -> bool:
+	var multiple := snapshot.duplicate(true)
+	var intents := (multiple["twig_nest"] as Dictionary)["release_intents"] as Array
+	var first_intent := (intents[0] as Dictionary).duplicate(true)
+	first_intent["twigling_instance_id"] = "twigling_0001"
+	intents.append(first_intent)
+	var candidate := _create_main(true)
+	var main_save := candidate.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	if not _prepare_restore_environment(main_save, multiple):
+		return false
+	if not _expect(main_save.can_restore_snapshot(multiple).succeeded, "两个合法 release intent 应通过联合预检。"):
+		return false
+	if not _expect(main_save.restore_snapshot(multiple).succeeded, "两个合法 release intent 应完成隐藏恢复。"):
+		return false
+	var nest := main_save.twig_nest_ctrl
+	var first_point := nest.get_preferred_release_point_id(&"twigling_0001")
+	var second_point := nest.get_preferred_release_point_id(&"twigling_0002")
+	var distinct := nest.get_release_intent_count() == 2 and not first_point.is_empty()
+	distinct = distinct and not second_point.is_empty() and first_point != second_point
+	var first := main_save.twigling_roster_ctrl.get_twigling(&"twigling_0001")
+	var second := main_save.twigling_roster_ctrl.get_twigling(&"twigling_0002")
+	distinct = distinct and first.has_position_constraint() and second.has_position_constraint()
+	if not _expect(distinct, "多个 intent 必须按稳定小人 ID 选择不同 ReleasePoint。"):
+		return false
+	candidate.free()
 	_reset_session_state()
 	return true
 
@@ -143,13 +301,14 @@ func _test_invalid_snapshots() -> bool:
 		"first_birth_completed": false,
 		"pending_kind": "none",
 		"pending_type_id": 0,
+		"release_intents": [],
 	}
 	if not _expect(not main_save.can_restore_snapshot(level_zero_with_roster).succeeded, "Level 0 不能恢复已有小人的名册。"):
 		return false
 
 	var old_envelope := _build_envelope(paid_snapshot)
 	old_envelope["schema_version"] = SaveService.CURRENT_SCHEMA_VERSION - 1
-	if not _expect(not SaveService._prepare_snapshot(old_envelope).succeeded, "schema v4 必须保持不兼容。"):
+	if not _expect(not SaveService._prepare_snapshot(old_envelope).succeeded, "schema v6 必须保持不兼容。"):
 		return false
 	candidate.free()
 	_reset_session_state()

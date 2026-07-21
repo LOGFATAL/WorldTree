@@ -1,12 +1,12 @@
 extends Node
 
-# WT-037 名册在当前 schema v6 下的快照、携带物和隐藏 Main 恢复专项测试。
+# WT-037 名册在当前 schema v7 下的快照、携带物和隐藏 Main 恢复专项测试。
 
 const MAIN_SCENE := preload("res://scenes/app/main.tscn")
 const TEST_SLOT := 1
 
 
-# 场景就绪后验证当前 schema v6 的完整 Main 快照往返。
+# 场景就绪后验证当前 schema v7 的完整 Main 快照往返。
 # 形参：无。
 func _ready() -> void:
 	SaveService._save_root_path = "user://tests/wt037_twigling_save"
@@ -33,7 +33,7 @@ func _ready() -> void:
 		return
 	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
 	var snapshot_result := source_save.build_gameplay_snapshot()
-	if not _expect(snapshot_result.succeeded, "schema v6 快照应该能够构建：%s" % snapshot_result.message):
+	if not _expect(snapshot_result.succeeded, "schema v7 快照应该能够构建：%s" % snapshot_result.message):
 		return
 	var snapshot: Dictionary = snapshot_result.changes["snapshot"]
 	if not _expect(snapshot.has("twiglings"), "完整快照必须包含 twiglings 分区。"):
@@ -43,7 +43,7 @@ func _ready() -> void:
 	envelope["game_version"] = SaveService.GAME_VERSION
 	envelope["saved_at_utc"] = "2026-07-19T00:00:00Z"
 	var prepared := SaveService._prepare_snapshot(envelope)
-	if not _expect(prepared.succeeded, "schema v6 完整快照应该通过 SaveService 验证。"):
+	if not _expect(prepared.succeeded, "schema v7 完整快照应该通过 SaveService 验证。"):
 		return
 	var twigling_save: Dictionary = snapshot["twiglings"]
 	source.free()

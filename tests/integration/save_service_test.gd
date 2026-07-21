@@ -17,6 +17,8 @@ func _ready() -> void:
 		return
 	if not _test_legacy_schema_rejected():
 		return
+	if not _test_release_intent_schema_validation():
+		return
 	if not _test_corrupted_unsupported_and_lock():
 		return
 	_cleanup_slots()
@@ -115,6 +117,29 @@ func _test_legacy_schema_rejected() -> bool:
 	return _expect(not preparation.succeeded, "当前开发版本必须明确拒绝历史 schema。")
 
 
+# 验证 schema v7 严格要求 release_intents 数组、精确字段和唯一小人 ID。
+# 形参：无。
+func _test_release_intent_schema_validation() -> bool:
+	var missing := _build_envelope(3)
+	(missing["twig_nest"] as Dictionary).erase("release_intents")
+	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema v7 不能默认补空 release_intents。"):
+		return false
+	var wrong_type := _build_envelope(3)
+	(wrong_type["twig_nest"] as Dictionary)["release_intents"] = {}
+	if not _expect(not SaveService._prepare_snapshot(wrong_type).succeeded, "release_intents 必须是 Array。"):
+		return false
+	var duplicate := _build_envelope(3)
+	var intent := {"twigling_instance_id": "twigling_0001", "preferred_release_point_id": "Release01"}
+	(duplicate["twig_nest"] as Dictionary)["release_intents"] = [intent, intent.duplicate(true)]
+	if not _expect(not SaveService._prepare_snapshot(duplicate).succeeded, "重复 release intent 小人 ID 必须拒绝。"):
+		return false
+	var extra_field := _build_envelope(3)
+	var invalid_intent := intent.duplicate(true)
+	invalid_intent["path"] = []
+	(extra_field["twig_nest"] as Dictionary)["release_intents"] = [invalid_intent]
+	return _expect(not SaveService._prepare_snapshot(extra_field).succeeded, "release intent 不能保存导航路径字段。")
+
+
 # 构造不含顶层元数据的最小合法玩法快照。
 # day：摘要和正式时钟使用的当前天数。
 func _build_gameplay_snapshot(day: int) -> Dictionary:
@@ -136,7 +161,12 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 		"world_unlock": {"acknowledged_unlock_ids": []},
 		"twiglings": {"next_twigling_index": 1, "units": {}},
 		"twigling_tasks": {"next_task_index": 1, "active_work_orders": []},
-		"twig_nest": {"first_birth_completed": false, "pending_kind": "none", "pending_type_id": 0},
+		"twig_nest": {
+			"first_birth_completed": false,
+			"pending_kind": "none",
+			"pending_type_id": 0,
+			"release_intents": [],
+		},
 		"regions": {"root_surface": {
 			"facilities": {},
 			"drops": [],

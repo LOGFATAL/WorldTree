@@ -133,6 +133,7 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 	if not restore_result.succeeded:
 		return restore_result
 	load_completed.emit()
+	twig_nest_ctrl.finish_restore()
 	twigling_task_ctrl.finish_restore()
 	return SystemResult.success("存档已经完整恢复。")
 
@@ -226,7 +227,8 @@ func _validate_adjusted_snapshot(snapshot: Dictionary) -> SystemResult:
 	var nest_validation := twig_nest_ctrl.can_load_save_data(
 		snapshot["twig_nest"],
 		saved_nest_level,
-		saved_twigling_count
+		saved_twigling_count,
+		snapshot["twiglings"]
 	)
 	if not nest_validation.succeeded:
 		return nest_validation

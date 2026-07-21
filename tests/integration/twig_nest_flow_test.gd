@@ -1,9 +1,15 @@
 extends Node
 
-# WT-038 嫩枝巢庭修复、首次出生、TALK、付费培育和主动区域出生端到端测试。
+# WT-038/WT-088 巢庭修复、培育、active 出生和持久释放意图端到端测试。
 
 # 正式 Main 场景。
 const MAIN_SCENE: PackedScene = preload("res://scenes/app/main.tscn")
+
+# active 出生信号是否观察到已经完整提交的 release intent。
+var _birth_observed_release_intent: bool = false
+
+# active 出生信号是否观察到已经生效的位置约束。
+var _birth_observed_position_constraint: bool = false
 
 
 # 初始化正式会话并执行完整巢庭玩家流程。
@@ -141,6 +147,9 @@ func _test_talk_and_paid_birth(
 	if not _expect(talk_panel.try_close_panel().succeeded, "培育提交后应该能够关闭 TALK。"):
 		return false
 
+	_birth_observed_release_intent = false
+	_birth_observed_position_constraint = false
+	nest.birth_completed.connect(_on_active_birth_completed.bind(nest))
 	var second_night := NightService.resolve_night()
 	if not _expect(second_night.succeeded, "付费培育出生夜晚应该成功：%s" % second_night.message):
 		return false
@@ -148,7 +157,70 @@ func _test_talk_and_paid_birth(
 		return false
 	var second := roster.get_twiglings()[1]
 	var active_birth := second.get_region_ctrl() == nest_region and second.is_high_fidelity_active()
-	return _expect(active_birth and second.nav_ctrl.is_navigating(), "内部 active 时新嫩枝应该从出生点开始导航到释放点。")
+	if not _expect(active_birth and second.nav_ctrl.is_navigating(), "内部 active 时新嫩枝应该从出生点开始导航到释放点。"):
+		return false
+	var birth_state_visible := _birth_observed_release_intent and _birth_observed_position_constraint
+	if not _expect(birth_state_visible, "第一个出生领域信号必须看到 release intent 和位置约束。"):
+		return false
+	second.nav_ctrl.cancel_navigation(&"test_release_retry")
+	var cancelled_preserved := nest.has_release_intent(second.actor_instance_id)
+	cancelled_preserved = cancelled_preserved and roster.get_twiglings().size() == 2
+	if not _expect(cancelled_preserved, "释放导航取消后必须保留 intent，且不能重复创建小人。"):
+		return false
+
+	var preferred_id := nest.get_preferred_release_point_id(second.actor_instance_id)
+	var preferred_point := nest.release_points_root.get_node_or_null(String(preferred_id)) as Marker2D
+	if not _expect(is_instance_valid(preferred_point), "active 出生应该保存有效首选释放点。"):
+		return false
+	var blocker := _create_release_point_blocker(nest_region, preferred_point)
+	var position_before_inactive := second.position
+	nest_region.set_region_active(false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var inactive_preserved := nest.has_release_intent(second.actor_instance_id)
+	inactive_preserved = inactive_preserved and second.position.is_equal_approx(position_before_inactive)
+	if not _expect(inactive_preserved, "区域 inactive 时必须保留真实位置和 release intent。"):
+		return false
+
+	nest_region.set_region_active(true)
+	for _frame: int in 360:
+		if not nest.has_release_intent(second.actor_instance_id):
+			break
+		await get_tree().physics_frame
+	var released := not nest.has_release_intent(second.actor_instance_id)
+	released = released and not second.has_position_constraint()
+	released = released and roster.get_twiglings().size() == 2
+	blocker.free()
+	return _expect(released, "目标占用和区域恢复后应该改选释放点，且只完成原有小人的 intent。")
+
+
+# 在 active 出生信号中记录 release intent 与位置约束是否已经完整可见。
+# kind：本次完成的出生类型。
+# twigling：刚加入正式名册的小人。
+# nest：发出本次出生信号的巢庭控制器。
+func _on_active_birth_completed(
+	kind: TwigNestCtrl.PendingKind,
+	twigling: TwiglingCtrl,
+	nest: TwigNestCtrl
+) -> void:
+	if kind != TwigNestCtrl.PendingKind.PAID:
+		return
+	_birth_observed_release_intent = nest.has_release_intent(twigling.actor_instance_id)
+	_birth_observed_position_constraint = twigling.has_position_constraint()
+
+
+# 在指定 ReleasePoint 创建只参与动态占用复验的测试区域角色。
+# region：内部巢庭区域。
+# release_point：当前 intent 的首选释放点。
+func _create_release_point_blocker(region: RegionCtrl, release_point: Marker2D) -> RegionActorCtrl:
+	var blocker := RegionActorCtrl.new()
+	blocker.actor_instance_id = &"test_release_intent_blocker"
+	var collision := CollisionShape2D.new()
+	blocker.add_child(collision)
+	blocker.body_collision = collision
+	blocker.position = region.actors.to_local(release_point.global_position)
+	region.actors.add_child(blocker)
+	return blocker
 
 
 # 验证测试条件，失败时输出说明并结束测试。
