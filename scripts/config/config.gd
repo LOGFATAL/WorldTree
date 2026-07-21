@@ -55,17 +55,6 @@ enum CondType
 }
 
 
-enum FacilityType
-{
-    ## 建筑
-    BUILDING = 1,
-    ## 世界对象
-    WORLD_OBJECT = 2,
-    ## 交互点
-    TRAVEL_POINT = 3,
-}
-
-
 enum InteractAct
 {
     NONE = 0,
@@ -93,17 +82,6 @@ enum InteractCmd
 }
 
 
-enum InteractObjectKind
-{
-    ## 设施
-    FACILITY = 1,
-    ## 资源点
-    RESOURCE_POINT = 2,
-    ## NPC
-    NPC = 3,
-}
-
-
 enum ItemType
 {
     ## 资源
@@ -123,17 +101,44 @@ enum ItemType
 }
 
 
+enum ObjectKind
+{
+    ## 设施
+    FACILITY = 1,
+    ## npc
+    NPC = 2,
+    ## 小人
+    TWIGLING = 3,
+    ## 资源点
+    RESOURCE_POINT = 4,
+    ## 特殊类型
+    SPECIAL = 5,
+}
+
+
+enum WorkKind
+{
+    ## 采集
+    GATHER = 1,
+    ## 制作
+    CRAFT = 2,
+    ## 种植
+    FARM = 3,
+    ## 畜牧
+    RANCH = 4,
+    ## 战斗
+    COMBAT = 5,
+}
+
+
 class BuildingCatalog:
     var id: int
-    ## enum=FacilityType
-    var type: int
     var key: String
     var name: String
     var desc: String
 
     func _init(_json_) -> void:
         self.id = _json_["id"]
-        self.type = _json_["type"]
         self.key = _json_["key"]
         self.name = _json_["name"]
         self.desc = _json_["desc"]
@@ -184,6 +189,18 @@ class BuildingUpgrade:
         self.id = _json_["id"]
         self.info = {}
         for _e in _json_["info"]: var _k: int; _k = _e[0]; var _v: UpgradeInfo; _v = UpgradeInfo.new(_e[1]); self.info[_k] = _v
+        self.desc = _json_["desc"]
+
+
+class CommonIds:
+    var id: int
+    ## enum=ObjectKind
+    var object_kind: int
+    var desc: String
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.object_kind = _json_["object_kind"]
         self.desc = _json_["desc"]
 
 
@@ -400,6 +417,7 @@ class TwiglingType:
     var name: String
     var radius: float
     var idle_settle_speed: float
+    var work_kind: int
     var level_infos: Dictionary
 
     func _init(_json_) -> void:
@@ -407,6 +425,7 @@ class TwiglingType:
         self.name = _json_["name"]
         self.radius = _json_["radius"]
         self.idle_settle_speed = _json_["idle_settle_speed"]
+        self.work_kind = _json_["work_kind"]
         self.level_infos = {}
         for _e in _json_["level_infos"]: var _k: int; _k = _e[0]; var _v: TwiglingInfo; _v = TwiglingInfo.new(_e[1]); self.level_infos[_k] = _v
 
@@ -756,6 +775,27 @@ class TwiglingTbBreeding:
         return self._data_map.get(key)
 
 
+class CommonTbIds:
+    var _data_list: Array[CommonIds]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: CommonIds
+            _v = CommonIds.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[CommonIds]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> CommonIds:
+        return self._data_map.get(key)
+
+
 class ConfigTables:
     var TbItem: CommonTbItem
     var TbRecipe: CommonTbRecipe
@@ -771,6 +811,7 @@ class ConfigTables:
     var TbType: TwiglingTbType
     var TbNest: TwiglingTbNest
     var TbBreeding: TwiglingTbBreeding
+    var TbIds: CommonTbIds
     
     func _init(loader: Callable) -> void:
         self.TbItem = CommonTbItem.new(loader.call('common_tbitem'))
@@ -787,4 +828,5 @@ class ConfigTables:
         self.TbType = TwiglingTbType.new(loader.call('twigling_tbtype'))
         self.TbNest = TwiglingTbNest.new(loader.call('twigling_tbnest'))
         self.TbBreeding = TwiglingTbBreeding.new(loader.call('twigling_tbbreeding'))
+        self.TbIds = CommonTbIds.new(loader.call('common_tbids'))
 

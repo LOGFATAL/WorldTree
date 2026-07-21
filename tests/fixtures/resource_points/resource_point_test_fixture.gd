@@ -3,7 +3,7 @@ class_name ResourcePointTestFixture
 
 # WT-079 区域资源测试夹具：临时注入有限资源配置，并构造不进入正式场景树的区域运行时。
 
-const POINT_ID: int = 9501
+const POINT_ID: int = 40951
 const RULE_ID: int = 9501
 const REGION_ID: StringName = &"test_resource_region"
 const SLOT_GROUP: StringName = &"wild"

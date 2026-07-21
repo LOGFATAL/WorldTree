@@ -20,8 +20,8 @@ texture = ExtResource("1_world_tree_root")
 
 [node name="FacilityComp" type="Node" parent="." unique_id=1633406469]
 script = ExtResource("2_hmr8t")
-facility_id = 1000
-instance_id = &"facility_1000_0001"
+facility_id = 10000
+instance_id = &"facility_10000_0001"
 metadata/_custom_type_script = "uid://b01eygegpj0r8"
 
 [node name="WaterContainer" type="Node" parent="." unique_id=724208728]

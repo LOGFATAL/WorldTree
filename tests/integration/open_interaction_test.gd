@@ -36,8 +36,8 @@ func _ready() -> void:
 	if not _expect(_opened_context != null and _opened_context == UiStateService.active_context, "打开信号和状态服务应该持有同一个交互上下文。"):
 		return
 	var is_purifier_open := (
-		_opened_context.object_kind == GlobalConfig.InteractObjectKind.FACILITY
-		and _opened_context.object_id == 1001
+		_opened_context.get_object_kind() == GlobalConfig.ObjectKind.FACILITY
+		and _opened_context.object_id == 11000
 		and _opened_context.act == GlobalConfig.InteractAct.OPEN
 	)
 	if not _expect(is_purifier_open, "打开上下文应该包含设施领域、净水器 ID 和 OPEN 动作。"):

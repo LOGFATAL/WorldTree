@@ -264,7 +264,7 @@ func _complete_round() -> void:
 	var completed_cmd := _ctx.cmd
 	var changes := distribution.changes.duplicate(true)
 	changes.merge({
-		"object_kind": completed_ctx.object_kind,
+		"object_kind": completed_ctx.get_object_kind(),
 		"object_id": completed_ctx.object_id,
 		"instance_id": String(completed_ctx.instance_id),
 		"time_cost": _duration,

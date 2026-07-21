@@ -56,18 +56,18 @@ func _ready() -> void:
 	if resource_point_id <= 0:
 		GameLog.error(GameLog.COLLECTION, "资源点配置 ID 无效。", {"node": get_parent().name})
 		return
+	if get_interaction_object_kind() != GlobalConfig.ObjectKind.RESOURCE_POINT:
+		GameLog.error(GameLog.COLLECTION, "资源点 ID 没有映射到 RESOURCE_POINT。", {
+			"resource_point_id": resource_point_id,
+		})
+		assert(false, "ResourcePointComp：资源点 ID 必须映射到 RESOURCE_POINT。")
+		return
 	_prepare_interaction_instance_id(StringName("resource_%d" % resource_point_id))
 	if instance_id.is_empty():
 		GameLog.error(GameLog.COLLECTION, "资源点缺少有效实例 ID。", {
 			"node": get_parent().name,
 			"resource_point_id": resource_point_id,
 		})
-
-
-# 返回 RESOURCE_POINT 交互领域。
-# 形参：无。
-func get_interaction_object_kind() -> int:
-	return GlobalConfig.InteractObjectKind.RESOURCE_POINT
 
 
 # 返回当前资源点类型配置 ID。
@@ -79,7 +79,12 @@ func get_interaction_object_id() -> int:
 # 判断当前资源点身份完整且尚未耗尽。
 # 形参：无。
 func is_interaction_source_valid() -> bool:
-	return resource_point_id > 0 and not instance_id.is_empty() and not _depleted
+	return (
+		resource_point_id > 0
+		and not instance_id.is_empty()
+		and not _depleted
+		and get_interaction_object_kind() == GlobalConfig.ObjectKind.RESOURCE_POINT
+	)
 
 
 # 判断 actor 已持有预留，或当前仍能申请一轮采集。

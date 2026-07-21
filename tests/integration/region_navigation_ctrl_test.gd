@@ -69,7 +69,7 @@ func _ready() -> void:
 
 	var roster := main.get_node("ServicesRoot/TwiglingRosterCtrl") as TwiglingRosterCtrl
 	var actor_marker := _add_marker(region, "OccupiedCell", Vector2(900, 900))
-	var actor_result := roster.try_create_twigling(1000, actor_marker)
+	var actor_result := roster.try_create_twigling(30000, actor_marker)
 	if not _expect(actor_result.succeeded, "占用预检测试应该创建一只嫩枝。"):
 		return
 	var occupied := _add_blocker(region, actor_marker.position, false)

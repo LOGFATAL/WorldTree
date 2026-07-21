@@ -18,7 +18,7 @@ func _ready() -> void:
 		return
 	var roster := main.get_node("ServicesRoot/TwiglingRosterCtrl") as TwiglingRosterCtrl
 	var spawn := _add_marker(region, "NavSpawn", Vector2(900, 900))
-	var create_result := roster.try_create_twigling(1000, spawn)
+	var create_result := roster.try_create_twigling(30000, spawn)
 	if not _expect(create_result.succeeded, "嫩枝导航测试应该创建正式嫩枝。"):
 		return
 	var twigling := create_result.changes["twigling"] as TwiglingCtrl

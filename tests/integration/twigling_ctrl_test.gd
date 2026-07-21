@@ -10,7 +10,7 @@ const MAIN_SCENE := preload("res://scenes/app/main.tscn")
 func _ready() -> void:
 	if not _expect(ConfigDb.is_loaded(), "TwiglingCtrlTest：ConfigDb 应该已经加载。"):
 		return
-	var base_level_info := ConfigDb.twigling.get_base_level_info(1000)
+	var base_level_info := ConfigDb.twigling.get_base_level_info(30000)
 	if not _expect(base_level_info != null, "基础嫩枝应该拥有有效的 Lv1 配置。"):
 		return
 	var main := MAIN_SCENE.instantiate()
@@ -19,11 +19,11 @@ func _ready() -> void:
 	var roster := main.get_node("ServicesRoot/TwiglingRosterCtrl") as TwiglingRosterCtrl
 	var region := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
 	var marker := _add_marker(region, "TestSpawn", Vector2(240, 240))
-	var first_result := roster.try_create_twigling(1000, marker)
+	var first_result := roster.try_create_twigling(30000, marker)
 	if not _expect(first_result.succeeded, "基础嫩枝应该能够创建。"):
 		return
 	var first := first_result.changes["twigling"] as TwiglingCtrl
-	if not _expect(first.type_id is int and first.type_id == 1000, "嫩枝 type_id 应该是 int 1000。"):
+	if not _expect(first.type_id is int and first.type_id == 30000, "嫩枝 type_id 应该是 int 30000。"):
 		return
 	if not _expect(first.inventory.get_slot_count() == base_level_info.slot_count, "基础嫩枝应该读取当前配置的 Lv1 携带槽位。"):
 		return
@@ -44,7 +44,7 @@ func _ready() -> void:
 		return
 
 	var second_marker := _add_marker(region, "TestSpawnTwo", Vector2(320, 240))
-	var second_result := roster.try_create_twigling(1000, second_marker)
+	var second_result := roster.try_create_twigling(30000, second_marker)
 	if not _expect(second_result.succeeded, "第二只基础嫩枝应该能够创建。"):
 		return
 	var second := second_result.changes["twigling"] as TwiglingCtrl

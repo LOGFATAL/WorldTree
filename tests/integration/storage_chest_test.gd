@@ -15,7 +15,7 @@ const STORAGE_VIEW_SCENE: PackedScene = preload("res://scenes/ui/facility/storag
 const STORAGE_VIEW_PATH: String = "res://scenes/ui/facility/storage_view.tscn"
 
 # 当前设施目录中个人储物根囊的稳定 ID。
-const STORAGE_FACILITY_ID: int = 1007
+const STORAGE_FACILITY_ID: int = 11002
 
 
 # 验证正式储物箱的配置、静态场景、地图登记和运行时第二实例合同。
@@ -60,7 +60,6 @@ func _test_config_contract() -> bool:
 			return false
 
 	var interact_info := ConfigDb.interaction.get_interact_info(
-		GlobalConfig.InteractObjectKind.FACILITY,
 		STORAGE_FACILITY_ID,
 		&"main",
 		GlobalConfig.InteractCmd.PRIMARY
@@ -104,7 +103,7 @@ func _test_facility_components(chest: Node2D) -> bool:
 	var interactable := chest.get_node("MainInteractable") as InteractableComp
 	if not _expect(facility.facility_id == STORAGE_FACILITY_ID and facility.level == 1, "储物箱应该使用目录身份并从 Lv1 开始。"):
 		return false
-	if not _expect(facility.instance_id == &"facility_1007_0001", "首个储物箱应该具有稳定实例 ID。"):
+	if not _expect(facility.instance_id == &"facility_11002_0001", "首个储物箱应该具有稳定实例 ID。"):
 		return false
 	if not _expect(binder.storage_key == &"storage" and binder.container == container, "StorageBinder 应该绑定唯一 storage 容器。"):
 		return false
@@ -158,7 +157,7 @@ func _test_formal_region_contract() -> bool:
 func _test_runtime_instances_and_scrolling() -> bool:
 	var first := STORAGE_CHEST_SCENE.instantiate() as Node2D
 	var second := STORAGE_CHEST_SCENE.instantiate() as Node2D
-	(second.get_node("FacilityComp") as FacilityComp).instance_id = &"facility_1007_0002"
+	(second.get_node("FacilityComp") as FacilityComp).instance_id = &"facility_11002_0002"
 	add_child(first)
 	add_child(second)
 

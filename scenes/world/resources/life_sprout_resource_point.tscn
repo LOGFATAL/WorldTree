@@ -22,7 +22,7 @@ texture = SubResource("AtlasTexture_sprout")
 [node name="ResourcePointComp" type="Node" parent="."]
 script = ExtResource("2_resource_point")
 instance_id_mode = 1
-resource_point_id = 5003
+resource_point_id = 40003
 
 [node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
 script = ExtResource("1_interactable")

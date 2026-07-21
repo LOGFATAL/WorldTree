@@ -1,9 +1,10 @@
 [
   {
-    "id": 1000,
-    "name": "搬运小人",
+    "id": 30000,
+    "name": "采集小人",
     "radius": 20,
     "idle_settle_speed": 24,
+    "work_kind": 1,
     "level_infos": [
       [
         1,
@@ -24,10 +25,11 @@
     ]
   },
   {
-    "id": 1001,
+    "id": 30001,
     "name": "配方小人",
     "radius": 20,
     "idle_settle_speed": 24,
+    "work_kind": 2,
     "level_infos": [
       [
         1,

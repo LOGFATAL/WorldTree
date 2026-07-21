@@ -2,7 +2,7 @@ extends Node
 class_name WorldTreeCtrl
 
 # 世界树对应的设施配置 ID。
-const WORLD_TREE_FACILITY_ID: int = 1000
+const WORLD_TREE_FACILITY_ID: int = 10000
 
 # 世界树中央水槽允许保存的淡水物品 ID。
 const WATER_ITEM_ID: int = 1001
@@ -40,7 +40,7 @@ func _ready() -> void:
 	assert(facility_comp != null, "WorldTreeCtrl：缺少 FacilityComp。")
 	assert(water_container != null, "WorldTreeCtrl：缺少 WaterContainer。")
 	assert(water_storage_binder != null, "WorldTreeCtrl：缺少 WaterStorageBinder。")
-	assert(facility_comp.facility_id == WORLD_TREE_FACILITY_ID, "WorldTreeCtrl：设施 ID 必须是世界树 1000。")
+	assert(facility_comp.facility_id == WORLD_TREE_FACILITY_ID, "WorldTreeCtrl：设施 ID 必须是世界树 10000。")
 	assert(water_storage_binder.facility_comp == facility_comp, "WorldTreeCtrl：Binder 关联了错误的设施。")
 	assert(water_storage_binder.container == water_container, "WorldTreeCtrl：Binder 关联了错误的水槽。")
 	assert(water_storage_binder.storage_key == &"water", "WorldTreeCtrl：世界树存储组必须是 water。")

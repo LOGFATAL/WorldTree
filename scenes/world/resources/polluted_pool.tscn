@@ -19,7 +19,7 @@ texture = ExtResource("2_texture")
 [node name="ResourcePointComp" type="Node" parent="." unique_id=35412590]
 script = ExtResource("4_resource_point")
 instance_id_mode = 1
-resource_point_id = 5000
+resource_point_id = 40000
 
 [node name="NavigationBlockerComp" type="Node" parent="."]
 script = ExtResource("5_navigation_blocker")

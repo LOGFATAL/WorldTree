@@ -188,7 +188,7 @@ func _test_cross_container_full_stack_swap() -> bool:
 
 	var blocked_cursor := _make_container(1)
 	var facility_input := ItemContainerComp.new()
-	facility_input.setup_configured_slots(ConfigDb.facility.get_storage_slots(1001, 1, &"input"))
+	facility_input.setup_configured_slots(ConfigDb.facility.get_storage_slots(11000, 1, &"input"))
 	add_child(facility_input)
 	if not _expect(blocked_cursor.try_add_item(1003, 20) and facility_input.try_add_item(1000, 10), "非法交换测试初始化失败。"):
 		return false
@@ -232,7 +232,7 @@ func _test_slot_to_container_distribution() -> bool:
 
 	var incompatible_source := _make_container(1)
 	var incompatible_target := ItemContainerComp.new()
-	incompatible_target.setup_configured_slots(ConfigDb.facility.get_storage_slots(1001, 1, &"input"))
+	incompatible_target.setup_configured_slots(ConfigDb.facility.get_storage_slots(11000, 1, &"input"))
 	add_child(incompatible_target)
 	if not _expect(incompatible_source.try_add_item(1003, 20), "不兼容测试源容器初始化失败。"):
 		return false
@@ -276,7 +276,7 @@ func _test_all_matching_to_container_distribution() -> bool:
 
 	var incompatible_source := _make_container(2)
 	var incompatible_target := ItemContainerComp.new()
-	incompatible_target.setup_configured_slots(ConfigDb.facility.get_storage_slots(1001, 1, &"input"))
+	incompatible_target.setup_configured_slots(ConfigDb.facility.get_storage_slots(11000, 1, &"input"))
 	add_child(incompatible_target)
 	if not _expect(incompatible_source.try_add_item(1003, 60), "批量拒绝测试源容器初始化失败。"):
 		return false

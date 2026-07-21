@@ -18,7 +18,7 @@ radius = 44.0
 collision_layer = 4
 collision_mask = 1
 script = ExtResource("1_steward")
-actor_instance_id = &"npc_3000_0001"
+actor_instance_id = &"npc_20000_0001"
 body_collision = NodePath("BodyCollision")
 
 [node name="VisualSprite" type="Sprite2D" parent="."]
@@ -33,7 +33,7 @@ shape = SubResource("CapsuleShape2D_steward")
 
 [node name="NpcInteractionSource" type="Node" parent="." node_paths=PackedStringArray("actor_ctrl")]
 script = ExtResource("3_source")
-npc_id = 3000
+npc_id = 20000
 actor_ctrl = NodePath("..")
 
 [node name="TalkComp" type="Node" parent="." node_paths=PackedStringArray("talk_target")]

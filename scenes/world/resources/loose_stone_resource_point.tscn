@@ -23,7 +23,7 @@ texture = SubResource("AtlasTexture_stone")
 [node name="ResourcePointComp" type="Node" parent="."]
 script = ExtResource("2_resource_point")
 instance_id_mode = 1
-resource_point_id = 5002
+resource_point_id = 40002
 
 [node name="NavigationBlockerComp" type="Node" parent="."]
 script = ExtResource("4_navigation_blocker")

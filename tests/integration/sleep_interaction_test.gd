@@ -34,13 +34,12 @@ func _ready() -> void:
 	var water := world_tree.get_node("WaterContainer") as ItemContainerComp
 	var player_items := player.item_container
 	var info := ConfigDb.interaction.get_interact_info(
-		GlobalConfig.InteractObjectKind.FACILITY,
 		facility.facility_id,
 		interactable.slot,
 		GlobalConfig.InteractCmd.PRIMARY
 	)
 
-	if not _expect(facility.facility_id == 1006 and facility.is_valid_facility(), "床没有正确配置设施身份。"):
+	if not _expect(facility.facility_id == 11001 and facility.is_valid_facility(), "床没有正确配置设施身份。"):
 		return
 	if not _expect(interactable.source_comp == facility and interactable.action_target == null, "床的交互区域装配错误。"):
 		return

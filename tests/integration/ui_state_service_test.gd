@@ -29,14 +29,13 @@ func _ready() -> void:
 	UiStateService.facility_panel_open_requested.connect(_on_facility_panel_open_requested)
 
 	var source := FacilityComp.new()
-	source.facility_id = 1001
+	source.facility_id = 11000
 	source.instance_id = &"test_0001"
 	var ctx := InteractionCtx.new(
 		_player,
 		_target,
 		_action_target,
 		source,
-		source.get_interaction_object_kind(),
 		source.get_interaction_object_id(),
 		source.get_interaction_instance_id(),
 		&"main",

@@ -98,7 +98,7 @@ func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
 	var processing := purifier.get_node("ProcessingComp") as ProcessingComp
 	var input := purifier.get_node("InputContainer") as ItemContainerComp
 	var recipe := ConfigDb.recipe.get_recipe(1000)
-	var recipe_info := ConfigDb.facility.get_processing_recipe(1001, 1, 1000)
+	var recipe_info := ConfigDb.facility.get_processing_recipe(11000, 1, 1000)
 	var inputs: Array[ItemStack] = []
 	for pair: GlobalConfig.ItemPair in recipe.inputs:
 		inputs.append(ItemStack.new(pair.id, pair.amount * recipe_info.batch_size * 2))

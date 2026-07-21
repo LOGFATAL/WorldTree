@@ -17,16 +17,16 @@ func _ready() -> void:
 	if not _expect(recipe.outputs.size() == 1 and recipe.outputs[0].id == 1001 and recipe.outputs[0].amount == 1, "配方 1000 的输出应为 1 份物品 1001。"):
 		return
 
-	var processing := ConfigDb.facility.get_processing_info(1001, 1)
+	var processing := ConfigDb.facility.get_processing_info(11000, 1)
 	if not _expect(processing != null and processing.infos.size() == 1, "净水器一级应配置一个加工配方。"):
 		return
 
-	var recipe_info := ConfigDb.facility.get_processing_recipe(1001, 1, 1000)
+	var recipe_info := ConfigDb.facility.get_processing_recipe(11000, 1, 1000)
 	if not _expect(recipe_info != null, "净水器一级应支持配方 1000。"):
 		return
 	if not _expect(recipe_info.batch_size == 1 and is_equal_approx(recipe_info.speed_multi, 1.0), "净水器一级加工倍率应与配置一致。"):
 		return
-	if not _expect(ConfigDb.facility.get_processing_recipe(1004, 1, 1000) == null, "污水池不应拥有净水配方。"):
+	if not _expect(ConfigDb.facility.get_processing_recipe(40000, 1, 1000) == null, "污水池不应拥有净水配方。"):
 		return
 
 	print("[WorldTreeTest] processing config query passed")

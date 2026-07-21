@@ -1,289 +1,32 @@
 [
   {
-    "id": 1000,
-    "type": 1,
+    "id": 10000,
     "key": "world_tree",
     "name": "世界树",
     "desc": "世界树本体，主线复苏目标、供水对象和全局阶段载体。"
   },
   {
-    "id": 1001,
-    "type": 1,
+    "id": 11000,
     "key": "water_filter",
     "name": "净水器",
     "desc": "前期手动净化污水，将污水转化为淡水。"
   },
   {
-    "id": 1002,
-    "type": 1,
-    "key": "water_storage",
-    "name": "蓄水根囊",
-    "desc": "储存淡水，并在中期承担世界树、建筑和生态设施的供水分配。"
-  },
-  {
-    "id": 1003,
-    "type": 1,
-    "key": "water_core",
-    "name": "净水核心",
-    "desc": "根下遗迹中的水网管理中枢，用于查看净水、储水、堵塞和供水优先级。"
-  },
-  {
-    "id": 1005,
-    "type": 1,
-    "key": "root_garden",
-    "name": "根庭",
-    "desc": "主角的小树人私人家园，提供出发点、归根共鸣和基础据点成长。"
-  },
-  {
-    "id": 1006,
-    "type": 1,
+    "id": 11001,
     "key": "root_resonance_bed",
     "name": "归根共鸣土床",
     "desc": "根庭中的时间推进入口，触发夜晚吸收、日期推进和清晨复苏反馈。"
   },
   {
-    "id": 1007,
-    "type": 2,
+    "id": 11002,
     "key": "personal_storage_pouch",
     "name": "个人储物根囊",
     "desc": "根庭内的个人储物空间，用于存放工具、种子、纪念物和少量材料。"
   },
   {
-    "id": 1008,
-    "type": 1,
-    "key": "tool_branch_rack",
-    "name": "工具枝架",
-    "desc": "根庭内的工具管理点，用于显示和管理当前可用工具。"
-  },
-  {
-    "id": 1009,
-    "type": 1,
-    "key": "memory_bud_shrine",
-    "name": "记忆芽龛",
-    "desc": "查看世界树记忆、阶段目标、主线提示和重要回忆的设施。"
-  },
-  {
-    "id": 1010,
-    "type": 1,
-    "key": "root_cellar_entrance",
-    "name": "根下遗迹入口",
-    "desc": "第一次供树并完成夜晚结算后打开，通往根下遗迹。"
-  },
-  {
-    "id": 1011,
-    "type": 1,
-    "key": "ancient_workbench",
-    "name": "古代工作台",
-    "desc": "第一个可修复古代设施，解锁基础修复配方、工具修理和建筑蓝图查看。"
-  },
-  {
-    "id": 1012,
-    "type": 1,
-    "key": "water_vein_console",
-    "name": "水脉控制台",
-    "desc": "显示水脉信息，是重污染水处理和净水核心的前置设施。"
-  },
-  {
-    "id": 1013,
-    "type": 1,
-    "key": "root_console",
-    "name": "根须控制台",
-    "desc": "查看世界树根系覆盖范围，并连接地表固定废墟和根系设施。"
-  },
-  {
-    "id": 1014,
-    "type": 1,
-    "key": "twigling_relic_pod",
-    "name": "嫩枝育成遗槽",
-    "desc": "解释嫩枝小人的古代起源，作为嫩枝巢庭的线索设施。"
-  },
-  {
-    "id": 1015,
-    "type": 1,
-    "key": "memory_slate_array",
-    "name": "记忆石板阵",
-    "desc": "展示世界树历史、敌对势力线索和主线信息的遗迹设施。"
-  },
-  {
-    "id": 1016,
-    "type": 1,
-    "key": "ruin_energy_core",
-    "name": "遗迹能源芯",
-    "desc": "中后期古代设施能源前置，用于深层遗迹和高级系统解锁。"
-  },
-  {
-    "id": 1017,
-    "type": 1,
-    "key": "deep_root_gate",
-    "name": "封闭深层门",
-    "desc": "后期通往深层遗迹、污染源或主线副本的入口。"
-  },
-  {
-    "id": 1018,
-    "type": 1,
+    "id": 10001,
     "key": "twigling_nest",
     "name": "嫩枝巢庭",
     "desc": "嫩枝小人的核心建筑，用于孕育枝管家、培育小人和开启自动化系统。"
-  },
-  {
-    "id": 1019,
-    "type": 1,
-    "key": "twigling_bud_room",
-    "name": "育芽室",
-    "desc": "嫩枝巢庭内部功能区，用于培育新嫩枝小人并提高小人数量上限。"
-  },
-  {
-    "id": 1020,
-    "type": 1,
-    "key": "role_bud_plate",
-    "name": "岗位芽盘",
-    "desc": "嫩枝巢庭内部功能区，用于解锁搬运、滤根、工务等固定小人类型。"
-  },
-  {
-    "id": 1021,
-    "type": 1,
-    "key": "twigling_rest_moss",
-    "name": "休整苔窝",
-    "desc": "小人受污染或疲劳后恢复的休整设施。"
-  },
-  {
-    "id": 1022,
-    "type": 1,
-    "key": "twigling_training_branch",
-    "name": "训练嫩枝",
-    "desc": "中后期提升小人类型效率或高级能力的设施。"
-  },
-  {
-    "id": 1023,
-    "type": 1,
-    "key": "dew_collector_leaf",
-    "name": "露水收集叶",
-    "desc": "天气恢复后长出的活体叶片，每日清晨收集少量纯净水源。"
-  },
-  {
-    "id": 1024,
-    "type": 1,
-    "key": "weather_observatory",
-    "name": "气象观测仪",
-    "desc": "古代生态仪器，用于天气预报、天气阶段和天气研究。"
-  },
-  {
-    "id": 1025,
-    "type": 1,
-    "key": "rain_garden",
-    "name": "雨水花园",
-    "desc": "收集雨水、改善土壤，并支持生态作物和土地恢复。"
-  },
-  {
-    "id": 1026,
-    "type": 1,
-    "key": "eco_nursery",
-    "name": "生态苗圃",
-    "desc": "培育复苏植物、土地改良材料和生态种子线索。"
-  },
-  {
-    "id": 1027,
-    "type": 1,
-    "key": "cloud_root_tower",
-    "name": "云根塔",
-    "desc": "后期连接树冠和云层，有限影响降雨频率或区域雨量。"
-  },
-  {
-    "id": 1028,
-    "type": 1,
-    "key": "wind_chime_canopy",
-    "name": "风铃树冠台",
-    "desc": "树冠阶段设施，用于读取风向、辅助种子传播和空岛远征前置。"
-  },
-  {
-    "id": 1029,
-    "type": 1,
-    "key": "old_water_channel",
-    "name": "旧水渠",
-    "desc": "可修复的地表水路，恢复后改善区域湿润度和水资源流动。"
-  },
-  {
-    "id": 1030,
-    "type": 1,
-    "key": "ruined_basin",
-    "name": "破损净水池",
-    "desc": "早期可见废墟，修复后并入蓄水根囊成长线。"
-  },
-  {
-    "id": 1031,
-    "type": 1,
-    "key": "root_lamp_post",
-    "name": "净化灯柱",
-    "desc": "活体根系灯柱，用于照亮区域并压制小范围污染。"
-  },
-  {
-    "id": 1032,
-    "type": 1,
-    "key": "eco_stabilizer_ring",
-    "name": "生态稳定环",
-    "desc": "稳定复苏区域，降低污染回潮并提升生态建筑效率。"
-  },
-  {
-    "id": 1033,
-    "type": 1,
-    "key": "tree_trunk_lift_root",
-    "name": "树干升降根台",
-    "desc": "连接地表与树干中部的垂直交通设施。"
-  },
-  {
-    "id": 1034,
-    "type": 1,
-    "key": "trunk_tavern",
-    "name": "树干驿厅",
-    "desc": "树干中部的NPC聚合空间，用于情报、委托和回归居民服务。"
-  },
-  {
-    "id": 1035,
-    "type": 1,
-    "key": "resident_hollow",
-    "name": "树居民居",
-    "desc": "树干中部居民空间，用于NPC入住和聚落成长。"
-  },
-  {
-    "id": 1036,
-    "type": 1,
-    "key": "resin_workshop",
-    "name": "树脂工坊",
-    "desc": "处理中后期树脂块，用于密封、工具强化、交易和NPC服务。"
-  },
-  {
-    "id": 1037,
-    "type": 1,
-    "key": "seed_keeper_stall",
-    "name": "种子守摊位",
-    "desc": "种子与生态植物相关NPC服务点，连接作物和生态恢复。"
-  },
-  {
-    "id": 1038,
-    "type": 1,
-    "key": "watch_root_barrier",
-    "name": "守护根阵",
-    "desc": "中后期防御设施，用于保护水处理、蓄水和根系节点。"
-  },
-  {
-    "id": 1039,
-    "type": 1,
-    "key": "thorn_root_tower",
-    "name": "荆棘根塔",
-    "desc": "攻击型活体防御建筑，用于夜晚污染袭扰和敌对生物防守。"
-  },
-  {
-    "id": 1040,
-    "type": 3,
-    "key": "skyroot_gate",
-    "name": "树冠空岛门",
-    "desc": "后期连接树冠与空岛的入口设施。"
-  },
-  {
-    "id": 2000,
-    "type": 3,
-    "key": "travel_point",
-    "name": "传送点 门",
-    "desc": ""
   }
 ]

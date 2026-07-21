@@ -3,7 +3,7 @@ extends Node
 # 通用加工组件连续加工、输出等待、输出阻塞和延迟停止的集成测试。
 
 # 正式净水器和污水净化配方 ID。
-const FACILITY_ID: int = 1001
+const FACILITY_ID: int = 11000
 const RECIPE_ID: int = 1000
 
 # 为测试设施生成唯一实例 ID 的自增序号。

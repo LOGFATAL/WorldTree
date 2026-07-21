@@ -3,7 +3,7 @@ extends Node
 # Level 0 设施修复领域事务、交互 Handler、UI 路由和生命周期集成测试。
 
 # 测试设施和物品使用的内存配置 ID。
-const TEST_FACILITY_ID: int = 990001
+const TEST_FACILITY_ID: int = 11999
 const TEST_COST_ITEM_A: int = 990101
 const TEST_COST_ITEM_B: int = 990102
 
@@ -341,7 +341,6 @@ func _test_complete_repair_flow() -> bool:
 		interactable,
 		repair,
 		facility,
-		facility.get_interaction_object_kind(),
 		facility.get_interaction_object_id(),
 		facility.get_interaction_instance_id(),
 		&"repair",
@@ -423,7 +422,6 @@ func _install_test_config() -> void:
 		"building_tbcatalog": [
 			{
 				"id": TEST_FACILITY_ID,
-				"type": GlobalConfig.FacilityType.BUILDING,
 				"key": "test_broken_facility",
 				"name": "测试破损设施",
 				"desc": "",

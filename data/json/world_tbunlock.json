@@ -6,7 +6,7 @@
     "summary_priority": 1,
     "conds": [
       {
-        "target_id": 1000,
+        "target_id": 10000,
         "target_value": 2,
         "opt": 1,
         "type": 4
@@ -20,7 +20,7 @@
     "summary_priority": 1,
     "conds": [
       {
-        "target_id": 1000,
+        "target_id": 10000,
         "target_value": 2,
         "opt": 1,
         "type": 4
@@ -34,7 +34,7 @@
     "summary_priority": 1,
     "conds": [
       {
-        "target_id": 1000,
+        "target_id": 10000,
         "target_value": 2,
         "opt": 1,
         "type": 4

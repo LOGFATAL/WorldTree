@@ -53,8 +53,8 @@ y_sort_enabled = true
 [node name="RootSurfaceSouthExit" parent="Interactables" unique_id=1695324591 instance=ExtResource("3_travel_passage")]
 position = Vector2(512, 496)
 
-[node name="FacilityComp" parent="Interactables/RootSurfaceSouthExit" index="1"]
-instance_id = &"facility_2000_0004"
+[node name="StaticInteractionSourceComp" parent="Interactables/RootSurfaceSouthExit" index="1"]
+instance_id = &"travel_point_0004"
 
 [node name="TravelComp" parent="Interactables/RootSurfaceSouthExit" index="2"]
 destination_region = &"root_surface"

@@ -44,9 +44,9 @@ func _test_input_and_npc_lifecycle() -> bool:
 	var steward := nest_region.get_node("Actors/TwigSteward") as TwigStewardCtrl
 	var source := steward.get_node("NpcInteractionSource") as NpcInteractionSourceComp
 	var interactable := steward.get_node("MainInteractable") as InteractableComp
-	if not _expect(source.get_interaction_object_kind() == GlobalConfig.InteractObjectKind.NPC, "枝管家必须使用 NPC 身份。"):
+	if not _expect(source.get_interaction_object_kind() == GlobalConfig.ObjectKind.NPC, "枝管家必须使用 NPC 身份。"):
 		return false
-	if not _expect(source.get_interaction_object_id() == 3000, "枝管家应该返回当前配置中的 NPC ID。"):
+	if not _expect(source.get_interaction_object_id() == 20000, "枝管家应该返回当前配置中的 NPC ID。"):
 		return false
 	if not _expect(source.get_interaction_instance_id() == steward.actor_instance_id, "NPC 实例 ID 必须委托给区域角色。"):
 		return false

@@ -22,7 +22,7 @@ func _ready() -> void:
 		observed["lookup_valid"] = roster.get_twigling(twigling.actor_instance_id) == twigling
 	)
 
-	var first_result := roster.try_create_twigling(1000, first_marker)
+	var first_result := roster.try_create_twigling(30000, first_marker)
 	if not _expect(first_result.succeeded, "名册第一次创建应该成功。"):
 		return
 	var first := first_result.changes["twigling"] as TwiglingCtrl
@@ -31,7 +31,7 @@ func _ready() -> void:
 	if not _expect(observed == {"created": 1, "lookup_valid": true}, "创建信号应该在名册提交后发出。"):
 		return
 
-	var occupied_result := roster.try_create_twigling(1000, occupied_marker)
+	var occupied_result := roster.try_create_twigling(30000, occupied_marker)
 	if not _expect(not occupied_result.succeeded, "被占用出生点应该拒绝创建。"):
 		return
 	if not _expect(roster.get_save_data()["next_twigling_index"] == 2, "创建失败不能消耗下一个实例编号。"):
@@ -41,9 +41,9 @@ func _ready() -> void:
 	var reentrant_marker := _add_marker(region, "RosterSpawnReentrant", Vector2(380, 180))
 	roster.twigling_created.connect(func(twigling: TwiglingCtrl) -> void:
 		if twigling.actor_instance_id == &"twigling_0002":
-			reentrant["result"] = roster.try_create_twigling(1000, reentrant_marker)
+			reentrant["result"] = roster.try_create_twigling(30000, reentrant_marker)
 	)
-	var second_result := roster.try_create_twigling(1000, second_marker)
+	var second_result := roster.try_create_twigling(30000, second_marker)
 	if not _expect(second_result.succeeded, "名册第二次创建应该成功。"):
 		return
 	var reentrant_result := reentrant["result"] as SystemResult

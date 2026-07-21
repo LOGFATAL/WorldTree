@@ -1,6 +1,6 @@
 extends Node
 
-# WT-038/WT-088 schema v7 巢庭状态、释放意图、静默恢复和非法组合拒绝专项测试。
+# WT-038/WT-088 schema v8 巢庭状态、释放意图、静默恢复和非法组合拒绝专项测试。
 
 # 正式 Main 场景。
 const MAIN_SCENE: PackedScene = preload("res://scenes/app/main.tscn")
@@ -63,7 +63,7 @@ func _ready() -> void:
 	get_tree().quit(0)
 
 
-# 构造指定合法状态，完成 schema v7 文件层验证和 Main 隐藏恢复往返。
+# 构造指定合法状态，完成 schema v8 文件层验证和 Main 隐藏恢复往返。
 # state：准备测试的四种稳定状态名称之一。
 func _test_state_round_trip(state: StringName) -> bool:
 	var snapshot := _build_snapshot_for_state(state)
@@ -71,7 +71,7 @@ func _test_state_round_trip(state: StringName) -> bool:
 		return false
 	_snapshots[state] = snapshot
 	var envelope := _build_envelope(snapshot)
-	if not _expect(SaveService._prepare_snapshot(envelope).succeeded, "schema v7 巢庭快照应该通过文件层验证。"):
+	if not _expect(SaveService._prepare_snapshot(envelope).succeeded, "schema v8 巢庭快照应该通过文件层验证。"):
 		return false
 	var nest_data := snapshot["twig_nest"] as Dictionary
 	if not _expect(nest_data.size() == 4 and not nest_data.has("level"), "twig_nest 分区不能重复保存设施等级。"):
@@ -308,7 +308,7 @@ func _test_invalid_snapshots() -> bool:
 
 	var old_envelope := _build_envelope(paid_snapshot)
 	old_envelope["schema_version"] = SaveService.CURRENT_SCHEMA_VERSION - 1
-	if not _expect(not SaveService._prepare_snapshot(old_envelope).succeeded, "schema v6 必须保持不兼容。"):
+	if not _expect(not SaveService._prepare_snapshot(old_envelope).succeeded, "schema v7 必须保持不兼容。"):
 		return false
 	candidate.free()
 	_reset_session_state()

@@ -9,22 +9,22 @@
 
 [sub_resource type="Resource" id="ResourcePointSceneEntry_pool"]
 script = ExtResource("2_entry")
-resource_point_id = 5000
+resource_point_id = 40000
 scene = ExtResource("3_pool")
 
 [sub_resource type="Resource" id="ResourcePointSceneEntry_deadwood"]
 script = ExtResource("2_entry")
-resource_point_id = 5001
+resource_point_id = 40001
 scene = ExtResource("4_deadwood")
 
 [sub_resource type="Resource" id="ResourcePointSceneEntry_stone"]
 script = ExtResource("2_entry")
-resource_point_id = 5002
+resource_point_id = 40002
 scene = ExtResource("5_stone")
 
 [sub_resource type="Resource" id="ResourcePointSceneEntry_sprout"]
 script = ExtResource("2_entry")
-resource_point_id = 5003
+resource_point_id = 40003
 scene = ExtResource("6_sprout")
 
 [resource]

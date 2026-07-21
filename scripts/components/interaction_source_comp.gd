@@ -1,7 +1,7 @@
 extends Node
 class_name InteractionSourceComp
 
-# 公共交互身份基类：统一设施和资源点的对象领域、配置 ID、实例 ID 与可用性合同。
+# 公共交互身份基类：统一对象配置 ID、实例 ID、ObjectKind 查询与可用性合同。
 
 # 交互对象实例 ID 的分配方式。
 enum InstanceIdMode {
@@ -22,10 +22,10 @@ signal interaction_state_changed()
 @export var instance_id: StringName = &""
 
 
-# 返回对象所属交互领域；子类必须覆写。
+# 根据子类提供的对象 ID 查询唯一 ObjectKind。
 # 形参：无。
 func get_interaction_object_kind() -> int:
-	return 0
+	return ConfigDb.ids.get_object_kind(get_interaction_object_id())
 
 
 # 返回对象类型配置 ID；子类必须覆写。

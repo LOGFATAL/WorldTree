@@ -143,8 +143,8 @@ position = Vector2(512, 640)
 [node name="WorldTreeMiddleEntrance" parent="Interactables" unique_id=1014596275 instance=ExtResource("8_travel_passage")]
 position = Vector2(512, 336)
 
-[node name="FacilityComp" parent="Interactables/WorldTreeMiddleEntrance" index="1"]
-instance_id = &"facility_2000_0001"
+[node name="StaticInteractionSourceComp" parent="Interactables/WorldTreeMiddleEntrance" index="1"]
+instance_id = &"travel_point_0001"
 
 [node name="TravelComp" parent="Interactables/WorldTreeMiddleEntrance" index="2"]
 destination_region = &"world_tree_middle"
@@ -154,8 +154,8 @@ allow_region_actors = true
 [node name="NorthBackMountainPassage" parent="Interactables" unique_id=1122153165 instance=ExtResource("8_travel_passage")]
 position = Vector2(512, 48)
 
-[node name="FacilityComp" parent="Interactables/NorthBackMountainPassage" index="1"]
-instance_id = &"facility_2000_0003"
+[node name="StaticInteractionSourceComp" parent="Interactables/NorthBackMountainPassage" index="1"]
+instance_id = &"travel_point_0003"
 
 [node name="TravelComp" parent="Interactables/NorthBackMountainPassage" index="2"]
 destination_region = &"back_mountain"

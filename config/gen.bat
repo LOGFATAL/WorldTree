@@ -31,6 +31,16 @@ if errorlevel 1 (
   goto :fail
 )
 
+echo.
+echo Validate generated object IDs and cross-table references...
+powershell -NoProfile -ExecutionPolicy Bypass ^
+  -File "%PROJECT_ROOT%\tools\validate_generated_object_ids.ps1" ^
+  -JsonDirectory "%OUTPUT_DATA_DIR%"
+if errorlevel 1 (
+  set "ERROR_CODE=%ERRORLEVEL%"
+  goto :fail
+)
+
 if exist "%FINAL_CODE_DIR%\json" rmdir /s /q "%FINAL_CODE_DIR%\json"
 if exist "%FINAL_CODE_DIR%\%GENERATED_GDSCRIPT_FILE%" del /q "%FINAL_CODE_DIR%\%GENERATED_GDSCRIPT_FILE%"
 if exist "%FINAL_JSON_DIR%\*.json" del /q "%FINAL_JSON_DIR%\*.json"

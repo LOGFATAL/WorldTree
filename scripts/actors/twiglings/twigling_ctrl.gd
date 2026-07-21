@@ -13,7 +13,7 @@ enum State {
 # current_state：新的 IDLE 或 MOVING 状态。
 signal state_changed(current_state: State)
 
-# 类型配置中的稳定 ID；首版基础嫩枝使用 int 1000。
+# 类型配置中的稳定 ID；首版基础嫩枝使用配置 ID 30000。
 var type_id: int = 0
 
 # 小人最近一次非零移动方向，供动画和存档使用。

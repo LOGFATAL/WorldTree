@@ -1,6 +1,6 @@
 [
   {
-    "id": 5000,
+    "id": 40000,
     "display_name": "污水池",
     "time_cost": 1,
     "max_harvests": 0,
@@ -12,7 +12,7 @@
     ]
   },
   {
-    "id": 5001,
+    "id": 40001,
     "display_name": "枯木",
     "time_cost": 1,
     "max_harvests": 3,
@@ -24,7 +24,7 @@
     ]
   },
   {
-    "id": 5002,
+    "id": 40002,
     "display_name": "松散石块",
     "time_cost": 1,
     "max_harvests": 3,
@@ -36,7 +36,7 @@
     ]
   },
   {
-    "id": 5003,
+    "id": 40003,
     "display_name": "生命芽",
     "time_cost": 1,
     "max_harvests": 2,

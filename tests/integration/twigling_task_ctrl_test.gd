@@ -125,9 +125,9 @@ func _prepare_source_main(main: Node) -> SystemResult:
 	var roster := main.get_node("ServicesRoot/TwiglingRosterCtrl") as TwiglingRosterCtrl
 	var first_spawn := _add_marker(region, "TaskSpawnA", Vector2(720, 680))
 	var second_spawn := _add_marker(region, "TaskSpawnB", Vector2(800, 680))
-	if not roster.try_create_twigling(1000, first_spawn).succeeded:
+	if not roster.try_create_twigling(30000, first_spawn).succeeded:
 		return SystemResult.failure("无法创建第一只任务测试嫩枝。")
-	if not roster.try_create_twigling(1000, second_spawn).succeeded:
+	if not roster.try_create_twigling(30000, second_spawn).succeeded:
 		return SystemResult.failure("无法创建第二只任务测试嫩枝。")
 	var task_ctrl := main.get_node("ServicesRoot/TwiglingTaskCtrl") as TwiglingTaskCtrl
 	var registration := task_ctrl.register_rule(rule)

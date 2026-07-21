@@ -68,7 +68,7 @@ func _test_repair_and_first_birth(
 		return false
 	var first_pending := not nest.is_first_birth_completed()
 	first_pending = first_pending and nest.get_pending_kind() == TwigNestCtrl.PendingKind.FIRST_FREE
-	if not _expect(first_pending and nest.get_pending_type_id() == 1000, "修复完成时必须已经排入 FIRST_FREE。"):
+	if not _expect(first_pending and nest.get_pending_type_id() == 30000, "修复完成时必须已经排入 FIRST_FREE。"):
 		return false
 
 	var night_result := NightService.resolve_night()

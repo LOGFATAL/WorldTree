@@ -64,7 +64,7 @@ func _ready() -> void:
 	target_root.name = "PromptTarget"
 	var resource_point := ResourcePointComp.new()
 	resource_point.name = "ResourcePointComp"
-	resource_point.resource_point_id = 5000
+	resource_point.resource_point_id = 40000
 	resource_point.instance_id = &"interaction_ui_ctrl_test_0001"
 	target_root.add_child(resource_point)
 	var interactable := InteractableComp.new()
@@ -136,7 +136,7 @@ func _test_live_interactable_state_refresh() -> bool:
 	var target_root := Node2D.new()
 	target_root.position = Vector2(10, 0)
 	var resource_point := ResourcePointComp.new()
-	resource_point.resource_point_id = 5000
+	resource_point.resource_point_id = 40000
 	resource_point.instance_id = &"interaction_ui_live_state_0001"
 	target_root.add_child(resource_point)
 	var interactable := InteractableComp.new()
@@ -148,7 +148,7 @@ func _test_live_interactable_state_refresh() -> bool:
 	var farther_root := Node2D.new()
 	farther_root.position = Vector2(20, 0)
 	var farther_resource_point := ResourcePointComp.new()
-	farther_resource_point.resource_point_id = 5000
+	farther_resource_point.resource_point_id = 40000
 	farther_resource_point.instance_id = &"interaction_ui_live_state_0002"
 	farther_root.add_child(farther_resource_point)
 	var farther_interactable := InteractableComp.new()

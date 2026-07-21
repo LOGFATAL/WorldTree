@@ -16,9 +16,6 @@ var action_target: Node = null
 # 提供本次交互对象身份的领域组件。
 var source_comp: InteractionSourceComp = null
 
-# 对象所属领域，例如 FACILITY 或 RESOURCE_POINT。
-var object_kind: int = 0
-
 # 对象类型配置 ID。
 var object_id: int = 0
 
@@ -41,7 +38,6 @@ var act: int = 0
 # target_value：被交互的目标节点。
 # action_target_value：本次动作对应的功能组件或设施控制器。
 # source_comp_value：提供公共交互身份的领域组件。
-# object_kind_value：对象领域枚举值。
 # object_id_value：对象类型配置 ID。
 # instance_id_value：具体交互对象实例 ID。
 # slot_value：交互位置。
@@ -51,7 +47,6 @@ func _init(
 	target_value: Node,
 	action_target_value: Node,
 	source_comp_value: InteractionSourceComp,
-	object_kind_value: int,
 	object_id_value: int,
 	instance_id_value: StringName,
 	slot_value: StringName,
@@ -61,11 +56,16 @@ func _init(
 	target = target_value
 	action_target = action_target_value
 	source_comp = source_comp_value
-	object_kind = object_kind_value
 	object_id = object_id_value
 	instance_id = instance_id_value
 	slot = slot_value
 	cmd = cmd_value
+
+
+# 根据 object_id 查询当前对象唯一的 ObjectKind。
+# 形参：无。
+func get_object_kind() -> int:
+	return ConfigDb.ids.get_object_kind(object_id)
 
 
 # 保存 ConfigDb 解析出的最终动作。
@@ -82,7 +82,7 @@ func is_valid_request() -> bool:
 		and is_instance_valid(target)
 		and is_instance_valid(source_comp)
 		and source_comp.is_interaction_source_valid()
-		and object_kind > 0
+		and get_object_kind() > 0
 		and object_id > 0
 		and not instance_id.is_empty()
 		and not slot.is_empty()
@@ -115,7 +115,7 @@ func to_dict() -> Dictionary:
 		"actor": actor_name,
 		"target": target_name,
 		"action_target": action_target_name,
-		"object_kind": object_kind,
+		"object_kind": get_object_kind(),
 		"object_id": object_id,
 		"instance_id": String(instance_id),
 		"slot": String(slot),

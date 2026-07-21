@@ -38,9 +38,9 @@ texture = SubResource("AtlasTexture_active")
 
 [node name="FacilityComp" type="Node" parent="."]
 script = ExtResource("2_facility")
-facility_id = 1018
+facility_id = 10001
 level = 0
-instance_id = &"facility_1018_0001"
+instance_id = &"facility_10001_0001"
 
 [node name="TwigNestCtrl" type="Node" parent="." node_paths=PackedStringArray("facility_comp")]
 script = ExtResource("3_nest")

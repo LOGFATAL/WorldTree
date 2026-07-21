@@ -18,7 +18,7 @@ func can_execute(ctx: InteractionCtx) -> SystemResult:
 		return SystemResult.failure("玩家缺少采集控制器。")
 	if not is_instance_valid(player.item_container):
 		return SystemResult.failure("玩家缺少物品容器。")
-	if ctx.object_kind != GlobalConfig.InteractObjectKind.RESOURCE_POINT:
+	if ctx.get_object_kind() != GlobalConfig.ObjectKind.RESOURCE_POINT:
 		return SystemResult.failure("当前交互对象不是资源点。")
 	var resource_point := ctx.action_target as ResourcePointComp
 	if resource_point == null or ctx.source_comp != resource_point:
@@ -44,7 +44,7 @@ func execute(ctx: InteractionCtx) -> SystemResult:
 		return SystemResult.failure("玩家缺少采集控制器。")
 	if not is_instance_valid(player.item_container):
 		return SystemResult.failure("玩家缺少物品容器。")
-	if ctx.object_kind != GlobalConfig.InteractObjectKind.RESOURCE_POINT:
+	if ctx.get_object_kind() != GlobalConfig.ObjectKind.RESOURCE_POINT:
 		return SystemResult.failure("当前交互对象不是资源点。")
 	var resource_point := ctx.action_target as ResourcePointComp
 	if resource_point == null or ctx.source_comp != resource_point:

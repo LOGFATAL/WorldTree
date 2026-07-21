@@ -108,7 +108,7 @@ func _test_initial_contract() -> bool:
 	var automatic := root_surface.get_node("Interactables/NorthBackMountainPassage") as Node2D
 	if not _expect_passage(
 		manual,
-		&"facility_2000_0001",
+		&"travel_point_0001",
 		&"world_tree_middle",
 		&"from_root_surface",
 		InteractableComp.ActivationMode.MANUAL,
@@ -117,7 +117,7 @@ func _test_initial_contract() -> bool:
 		return false
 	return _expect_passage(
 		automatic,
-		&"facility_2000_0003",
+		&"travel_point_0003",
 		&"back_mountain",
 		&"from_root_surface",
 		InteractableComp.ActivationMode.AUTO_BODY_ENTER,
@@ -183,7 +183,7 @@ func _test_manual_routes_and_persistent_state() -> bool:
 	var return_passage := middle.get_node("Interactables/RootSurfaceReturn") as Node2D
 	if not _expect_passage(
 		return_passage,
-		&"facility_2000_0002",
+		&"travel_point_0002",
 		&"root_surface",
 		&"from_world_tree_middle",
 		InteractableComp.ActivationMode.MANUAL,
@@ -302,7 +302,7 @@ func _test_auto_routes() -> bool:
 	var south_passage_root := back_mountain.get_node("Interactables/RootSurfaceSouthExit") as Node2D
 	if not _expect_passage(
 		south_passage_root,
-		&"facility_2000_0004",
+		&"travel_point_0004",
 		&"root_surface",
 		&"from_back_mountain",
 		InteractableComp.ActivationMode.AUTO_BODY_ENTER,
@@ -585,16 +585,18 @@ func _expect_passage(
 	activation_mode: InteractableComp.ActivationMode,
 	cmd: int
 ) -> bool:
-	var facility := passage.get_node("FacilityComp") as FacilityComp
+	var source := passage.get_node("StaticInteractionSourceComp") as StaticInteractionSourceComp
 	var travel := passage.get_node("TravelComp") as TravelComp
 	var interactable := passage.get_node("MainInteractable") as InteractableComp
 	var shape := passage.get_node("MainInteractable/CollisionShape2D") as CollisionShape2D
 	var circle := shape.shape as CircleShape2D
-	var info := ConfigDb.interaction.get_interact_info(GlobalConfig.InteractObjectKind.FACILITY, 2000, &"main", cmd)
+	var info := ConfigDb.interaction.get_interact_info(100000, &"main", cmd)
 
-	if not _expect(facility.facility_id == 2000 and facility.level == 1, "旅行通道应该共用 facility 2000 Lv1。"):
+	if not _expect(source.object_id == 100000, "旅行通道应该使用 SPECIAL 对象 ID 100000。"):
 		return false
-	if not _expect(facility.instance_id == instance_id, "旅行通道实例 ID 与正式装配不一致。"):
+	if not _expect(source.get_interaction_object_kind() == GlobalConfig.ObjectKind.SPECIAL, "旅行通道必须解析为 SPECIAL。"):
+		return false
+	if not _expect(source.instance_id == instance_id, "旅行通道实例 ID 与正式装配不一致。"):
 		return false
 	if not _expect(travel.destination_region == destination_region, "旅行通道目标区域配置不一致。"):
 		return false
@@ -703,7 +705,7 @@ func _wait_until_travel_stops() -> bool:
 # cycles：需要合并的加工轮数。
 func _build_processing_items(outputs: bool, cycles: int) -> Array[ItemStack]:
 	var recipe := ConfigDb.recipe.get_recipe(RECIPE_ID)
-	var recipe_info := ConfigDb.facility.get_processing_recipe(1001, 1, RECIPE_ID)
+	var recipe_info := ConfigDb.facility.get_processing_recipe(11000, 1, RECIPE_ID)
 	assert(recipe != null and recipe_info != null, "RegionTravelTest：正式加工配置缺失。")
 	var pairs: Array[GlobalConfig.ItemPair] = recipe.outputs if outputs else recipe.inputs
 	var result: Array[ItemStack] = []

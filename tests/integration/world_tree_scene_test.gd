@@ -34,7 +34,7 @@ func _ready() -> void:
 	var ctrl := _world_tree.get_node("WorldTreeCtrl") as WorldTreeCtrl
 	var facility_ui := _world_tree.get_node("FacilityUiComp") as FacilityUiComp
 	var collision_shape := _interactable.get_node("CollisionShape2D") as CollisionShape2D
-	if not _expect(facility.facility_id == 1000 and facility.level == 1, "正式世界树应该使用设施 1000 和一级初始等级。"):
+	if not _expect(facility.facility_id == 10000 and facility.level == 1, "正式世界树应该使用设施 10000 和一级初始等级。"):
 		return
 	if not _expect(ctrl.facility_comp == facility and ctrl.water_container == _water_container, "WorldTreeCtrl 场景引用错误。"):
 		return

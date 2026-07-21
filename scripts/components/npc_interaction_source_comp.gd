@@ -13,15 +13,13 @@ class_name NpcInteractionSourceComp
 # 节点就绪时验证 NPC 身份所有者。
 # 形参：无。
 func _ready() -> void:
-	assert(npc_id > 0, "NpcInteractionSourceComp：npc_id 必须大于零。")
-	assert(is_instance_valid(actor_ctrl), "NpcInteractionSourceComp：缺少 RegionActorCtrl。")
-	assert(not actor_ctrl.actor_instance_id.is_empty(), "NpcInteractionSourceComp：NPC 缺少稳定实例 ID。")
-
-
-# 返回 NPC 交互对象领域。
-# 形参：无。
-func get_interaction_object_kind() -> int:
-	return GlobalConfig.InteractObjectKind.NPC
+	if npc_id <= 0 or not is_instance_valid(actor_ctrl) or actor_ctrl.actor_instance_id.is_empty():
+		GameLog.error(GameLog.INTERACTION, "NPC 交互身份装配无效。", {"npc_id": npc_id})
+		assert(false, "NpcInteractionSourceComp：NPC 身份装配无效。")
+		return
+	if get_interaction_object_kind() != GlobalConfig.ObjectKind.NPC:
+		GameLog.error(GameLog.INTERACTION, "NPC ID 没有映射到 NPC。", {"npc_id": npc_id})
+		assert(false, "NpcInteractionSourceComp：npc_id 必须映射到 NPC。")
 
 
 # 返回 NPC 配置 ID。
@@ -39,4 +37,9 @@ func get_interaction_instance_id() -> StringName:
 # 判断 NPC 配置和区域角色身份是否完整。
 # 形参：无。
 func is_interaction_source_valid() -> bool:
-	return npc_id > 0 and is_instance_valid(actor_ctrl) and not actor_ctrl.actor_instance_id.is_empty()
+	return (
+		npc_id > 0
+		and is_instance_valid(actor_ctrl)
+		and not actor_ctrl.actor_instance_id.is_empty()
+		and get_interaction_object_kind() == GlobalConfig.ObjectKind.NPC
+	)

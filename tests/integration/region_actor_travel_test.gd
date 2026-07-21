@@ -101,7 +101,7 @@ func _create_twigling(
 	marker.name = marker_name
 	marker.position = position_value
 	region.actors.add_child(marker)
-	var result := roster.try_create_twigling(1000, marker)
+	var result := roster.try_create_twigling(30000, marker)
 	return result.changes.get("twigling") as TwiglingCtrl if result.succeeded else null
 
 

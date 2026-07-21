@@ -5,8 +5,8 @@ extends Node
 # 场景就绪后验证合法订单往返和全部关键非法组合。
 # 形参：无。
 func _ready() -> void:
-	var source := _build_endpoint("root_surface", "facility_1007_0001", "storage")
-	var target := _build_endpoint("root_surface", "facility_1001_0001", "input")
+	var source := _build_endpoint("root_surface", "facility_11002_0001", "storage")
+	var target := _build_endpoint("root_surface", "facility_11000_0001", "input")
 	var order := TwiglingTransferOrder.new().setup(
 		&"twigling_task_000001", &"test_water_transfer", source, target, 1000, 4
 	)

@@ -21,8 +21,8 @@ offset = Vector2(0, -32)
 
 [node name="FacilityComp" type="Node" parent="." unique_id=1040164874]
 script = ExtResource("2_i03uv")
-facility_id = 1001
-instance_id = &"facility_1001_0001"
+facility_id = 11000
+instance_id = &"facility_11000_0001"
 
 [node name="InputContainer" type="Node" parent="." unique_id=82737628]
 script = ExtResource("3_vkn6b")

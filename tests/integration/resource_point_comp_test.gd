@@ -2,7 +2,7 @@ extends Node
 
 # WT-079 ResourcePointComp 预留、提交失败、并发上限和无限资源专项测试。
 
-const FINITE_POINT_ID: int = 9501
+const FINITE_POINT_ID: int = 40951
 const OUTPUT_ITEM_ID: int = 1000
 
 var _finite_info: GlobalConfig.ResourcePoint = null
@@ -69,7 +69,7 @@ func _test_finite_reservations_and_commit() -> bool:
 # 验证正式污水池配置可以连续完成且不会进入耗尽状态。
 # 形参：无。
 func _test_infinite_resource_never_depletes() -> bool:
-	var point := _create_point(5000, &"resource_test_infinite_0001")
+	var point := _create_point(40000, &"resource_test_infinite_0001")
 	var collector_a := Node.new()
 	var collector_b := Node.new()
 	add_child(collector_a)

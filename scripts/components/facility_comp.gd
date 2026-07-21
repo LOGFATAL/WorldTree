@@ -25,6 +25,10 @@ func _ready() -> void:
 			"level": level,
 		})
 		return
+	if get_interaction_object_kind() != GlobalConfig.ObjectKind.FACILITY:
+		GameLog.error(GameLog.FACILITY, "设施 ID 没有映射到 FACILITY。", {"facility_id": facility_id})
+		assert(false, "FacilityComp：设施 ID 必须映射到 FACILITY。")
+		return
 
 	_prepare_interaction_instance_id(StringName("facility_%d" % facility_id))
 
@@ -38,17 +42,22 @@ func _ready() -> void:
 # 判断当前设施身份是否完整有效。
 # 形参：无。
 func is_valid_facility() -> bool:
-	return facility_id > 0 and level >= 0 and not instance_id.is_empty()
+	return (
+		facility_id > 0
+		and level >= 0
+		and not instance_id.is_empty()
+		and get_interaction_object_kind() == GlobalConfig.ObjectKind.FACILITY
+	)
 
 
-func get_interaction_object_kind() -> int:
-	return GlobalConfig.InteractObjectKind.FACILITY
-
-
+# 返回当前设施配置 ID。
+# 形参：无。
 func get_interaction_object_id() -> int:
 	return facility_id
 
 
+# 判断设施身份是否满足公共交互合同。
+# 形参：无。
 func is_interaction_source_valid() -> bool:
 	return is_valid_facility()
 

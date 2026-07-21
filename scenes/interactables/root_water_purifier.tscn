@@ -33,9 +33,9 @@ position = Vector2(0, -76)
 
 [node name="FacilityComp" type="Node" parent="." unique_id=1040164874]
 script = ExtResource("2_0unka")
-facility_id = 1001
+facility_id = 11000
 level = 0
-instance_id = &"facility_1001_0002"
+instance_id = &"facility_11000_0002"
 
 [node name="InputContainer" type="Node" parent="." unique_id=82737628]
 script = ExtResource("3_7k7bk")

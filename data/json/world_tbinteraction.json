@@ -1,6 +1,6 @@
 [
   {
-    "id": 1000,
+    "id": 10000,
     "bindings": [
       [
         "main",
@@ -19,7 +19,40 @@
     ]
   },
   {
-    "id": 1001,
+    "id": 10001,
+    "bindings": [
+      [
+        "repair",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 4,
+                "prompt": "修复"
+              }
+            ]
+          ]
+        }
+      ],
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 5,
+                "prompt": "进入"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 11000,
     "bindings": [
       [
         "main",
@@ -52,7 +85,7 @@
     ]
   },
   {
-    "id": 1006,
+    "id": 11001,
     "bindings": [
       [
         "main",
@@ -71,7 +104,7 @@
     ]
   },
   {
-    "id": 1007,
+    "id": 11002,
     "bindings": [
       [
         "main",
@@ -90,7 +123,102 @@
     ]
   },
   {
-    "id": 2000,
+    "id": 20000,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 6,
+                "prompt": "交谈"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 40000,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 2,
+                "prompt": "采集"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 40001,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 2,
+                "prompt": "采集"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 40002,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 2,
+                "prompt": "采集"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 40003,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 2,
+                "prompt": "采集"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 100000,
     "bindings": [
       [
         "main",
@@ -108,134 +236,6 @@
               {
                 "action": 5,
                 "prompt": "传送"
-              }
-            ]
-          ]
-        }
-      ]
-    ]
-  },
-  {
-    "id": 5000,
-    "bindings": [
-      [
-        "main",
-        {
-          "slots": [
-            [
-              1,
-              {
-                "action": 2,
-                "prompt": "采集"
-              }
-            ]
-          ]
-        }
-      ]
-    ]
-  },
-  {
-    "id": 5001,
-    "bindings": [
-      [
-        "main",
-        {
-          "slots": [
-            [
-              1,
-              {
-                "action": 2,
-                "prompt": "采集"
-              }
-            ]
-          ]
-        }
-      ]
-    ]
-  },
-  {
-    "id": 5002,
-    "bindings": [
-      [
-        "main",
-        {
-          "slots": [
-            [
-              1,
-              {
-                "action": 2,
-                "prompt": "采集"
-              }
-            ]
-          ]
-        }
-      ]
-    ]
-  },
-  {
-    "id": 5003,
-    "bindings": [
-      [
-        "main",
-        {
-          "slots": [
-            [
-              1,
-              {
-                "action": 2,
-                "prompt": "采集"
-              }
-            ]
-          ]
-        }
-      ]
-    ]
-  },
-  {
-    "id": 1018,
-    "bindings": [
-      [
-        "repair",
-        {
-          "slots": [
-            [
-              1,
-              {
-                "action": 4,
-                "prompt": "修复"
-              }
-            ]
-          ]
-        }
-      ],
-      [
-        "main",
-        {
-          "slots": [
-            [
-              1,
-              {
-                "action": 5,
-                "prompt": "进入"
-              }
-            ]
-          ]
-        }
-      ]
-    ]
-  },
-  {
-    "id": 3000,
-    "bindings": [
-      [
-        "main",
-        {
-          "slots": [
-            [
-              1,
-              {
-                "action": 6,
-                "prompt": "交谈"
               }
             ]
           ]

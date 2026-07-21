@@ -153,7 +153,7 @@ func _test_missing_storage_preflight_is_atomic() -> bool:
 	var facility := fixture.facility as FacilityComp
 	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var water := fixture.water as ItemContainerComp
-	var level_two_slots := ConfigDb.facility.get_storage_slots(1000, 2, &"water")
+	var level_two_slots := ConfigDb.facility.get_storage_slots(10000, 2, &"water")
 	water.reconfigure_slots(level_two_slots)
 	facility.level = 2
 	ctrl.pending_upgrade_level = 3
@@ -302,7 +302,6 @@ func _make_fixture() -> Dictionary:
 		target,
 		null,
 		facility,
-		facility.get_interaction_object_kind(),
 		facility.get_interaction_object_id(),
 		facility.get_interaction_instance_id(),
 		&"main",

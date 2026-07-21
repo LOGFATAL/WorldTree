@@ -23,7 +23,7 @@ position = Vector2(0, -48)
 
 [node name="FacilityComp" type="Node" parent="."]
 script = ExtResource("1_facility")
-facility_id = 990001
+facility_id = 11999
 level = 0
 instance_id = &"test_broken_facility"
 

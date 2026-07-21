@@ -1,0 +1,27 @@
+[
+  {
+    "id": 10000,
+    "object_kind": 1,
+    "desc": ""
+  },
+  {
+    "id": 20000,
+    "object_kind": 2,
+    "desc": ""
+  },
+  {
+    "id": 30000,
+    "object_kind": 3,
+    "desc": ""
+  },
+  {
+    "id": 40000,
+    "object_kind": 4,
+    "desc": ""
+  },
+  {
+    "id": 100000,
+    "object_kind": 5,
+    "desc": ""
+  }
+]

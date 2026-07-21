@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://d8l6yqj2pk1a"]
 
 [ext_resource type="Texture2D" uid="uid://ii13ckj04phd" path="res://assets/art/placeholder/interactables/root_cellar_entrance_placeholder_96x64.png" id="1_texture"]
-[ext_resource type="Script" uid="uid://b01eygegpj0r8" path="res://scripts/components/facility_comp.gd" id="2_facility"]
+[ext_resource type="Script" path="res://scripts/components/static_interaction_source_comp.gd" id="2_source"]
 [ext_resource type="Script" uid="uid://btbqexqwjck13" path="res://scripts/components/travel_comp.gd" id="3_travel"]
 [ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="4_interactable"]
 
@@ -14,11 +14,10 @@ radius = 48.0
 position = Vector2(0, -32)
 texture = ExtResource("1_texture")
 
-[node name="FacilityComp" type="Node" parent="."]
-script = ExtResource("2_facility")
-facility_id = 2000
-instance_id = &"facility_2000_template"
-metadata/_custom_type_script = "uid://b01eygegpj0r8"
+[node name="StaticInteractionSourceComp" type="Node" parent="."]
+script = ExtResource("2_source")
+object_id = 100000
+instance_id = &"travel_point_template"
 
 [node name="TravelComp" type="Node" parent="." node_paths=PackedStringArray("region_actor_travel_point")]
 script = ExtResource("3_travel")
@@ -33,7 +32,7 @@ position = Vector2(0, 64)
 [node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
 collision_mask = 2
 script = ExtResource("4_interactable")
-source_comp = NodePath("../FacilityComp")
+source_comp = NodePath("../StaticInteractionSourceComp")
 action_target = NodePath("../TravelComp")
 metadata/_custom_type_script = "uid://vcx6k05p18be"
 

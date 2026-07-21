@@ -45,11 +45,11 @@ func _test_scene_contract(root_surface: RegionCtrl) -> bool:
 		return false
 	if not _expect(broken.position == Vector2(384, 640), "破损净水器应该位于冻结的地表位置。"):
 		return false
-	if not _expect(normal_facility.facility_id == 1001 and broken_facility.facility_id == 1001, "两座净水器应该共用设施配置。"):
+	if not _expect(normal_facility.facility_id == 11000 and broken_facility.facility_id == 11000, "两座净水器应该共用设施配置。"):
 		return false
-	if not _expect(normal_facility.instance_id == &"facility_1001_0001", "原净水器实例 ID 必须保持不变。"):
+	if not _expect(normal_facility.instance_id == &"facility_11000_0001", "原净水器实例 ID 必须保持不变。"):
 		return false
-	if not _expect(broken_facility.instance_id == &"facility_1001_0002", "破损净水器必须使用第二个稳定实例 ID。"):
+	if not _expect(broken_facility.instance_id == &"facility_11000_0002", "破损净水器必须使用第二个稳定实例 ID。"):
 		return false
 	if not _expect(normal_facility.level == 1 and broken_facility.level == 0, "两座净水器的初始等级应该彼此独立。"):
 		return false
@@ -81,11 +81,10 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl, m
 	var broken_visual := broken.get_node("Visuals/BrokenVisual") as Sprite2D
 	var active_visual := broken.get_node("Visuals/ActiveVisual") as Sprite2D
 	var costs := repair.get_repair_costs()
-	var object_kind := GlobalConfig.InteractObjectKind.FACILITY
 	var repair_info := ConfigDb.interaction.get_interact_info(
-		object_kind, 1001, &"repair", GlobalConfig.InteractCmd.PRIMARY
+		11000, &"repair", GlobalConfig.InteractCmd.PRIMARY
 	)
-	var main_info := ConfigDb.interaction.get_interact_info(object_kind, 1001, &"main", GlobalConfig.InteractCmd.PRIMARY)
+	var main_info := ConfigDb.interaction.get_interact_info(11000, &"main", GlobalConfig.InteractCmd.PRIMARY)
 	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
 	var repair_overlay := main.get_node("UiRoot/RepairOverlay") as RepairOverlay
 	var prompt := main.get_node("UiRoot/InteractionPrompt") as InteractionPromptCtrl
@@ -141,10 +140,10 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl, m
 	var open_prompt_ready := not repair_overlay.visible and prompt.visible and prompt.text == main_info.prompt
 	if not _expect(open_prompt_ready, "修复完成后应该切换为正式 OPEN 提示。"):
 		return false
-	var expected_input_slots := ConfigDb.facility.get_storage_slots(1001, 1, &"input").size()
+	var expected_input_slots := ConfigDb.facility.get_storage_slots(11000, 1, &"input").size()
 	if not _expect(input.get_slot_count() == expected_input_slots, "修复后应该应用 Lv1 输入仓配置。"):
 		return false
-	var expected_output_slots := ConfigDb.facility.get_storage_slots(1001, 1, &"output").size()
+	var expected_output_slots := ConfigDb.facility.get_storage_slots(11000, 1, &"output").size()
 	if not _expect(output.get_slot_count() == expected_output_slots, "修复后应该应用 Lv1 输出仓配置。"):
 		return false
 
@@ -183,7 +182,7 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl, m
 # outputs：true 构建产物，false 构建原料。
 func _build_cycle_items(outputs: bool) -> Array[ItemStack]:
 	var recipe := ConfigDb.recipe.get_recipe(RECIPE_ID)
-	var recipe_info := ConfigDb.facility.get_processing_recipe(1001, 1, RECIPE_ID)
+	var recipe_info := ConfigDb.facility.get_processing_recipe(11000, 1, RECIPE_ID)
 	assert(recipe != null and recipe_info != null, "RootWaterPurifierRepairTest：正式加工配置缺失。")
 	var pairs: Array[GlobalConfig.ItemPair] = recipe.outputs if outputs else recipe.inputs
 	var result: Array[ItemStack] = []

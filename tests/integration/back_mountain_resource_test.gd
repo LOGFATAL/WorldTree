@@ -61,7 +61,6 @@ func _test_static_contract(region: RegionCtrl) -> bool:
 		if not _expect(point_info != null and point_info.max_harvests > 0, "后山资源点必须是有效有限资源。"):
 			return false
 		var interact_info := ConfigDb.interaction.get_interact_info(
-			GlobalConfig.InteractObjectKind.RESOURCE_POINT,
 			rule.resource_point_id,
 			&"main",
 			GlobalConfig.InteractCmd.PRIMARY

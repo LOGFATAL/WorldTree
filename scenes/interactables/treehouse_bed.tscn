@@ -15,8 +15,8 @@ texture = ExtResource("2_texture")
 
 [node name="FacilityComp" type="Node" parent="." unique_id=1094382974]
 script = ExtResource("1_ebq4y")
-facility_id = 1006
-instance_id = &"facility_1006_0001"
+facility_id = 11001
+instance_id = &"facility_11001_0001"
 metadata/_custom_type_script = "uid://b01eygegpj0r8"
 
 [node name="MainInteractable" type="Area2D" parent="." unique_id=1702499091 node_paths=PackedStringArray("source_comp")]

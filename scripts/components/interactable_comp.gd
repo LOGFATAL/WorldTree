@@ -105,7 +105,9 @@ func get_prompt_text() -> String:
 	if not _source_available or not is_instance_valid(source_comp) or not source_comp.is_interaction_source_valid():
 		return ""
 
-	var info := ConfigDb.interaction.get_interact_info(source_comp.get_interaction_object_kind(), source_comp.get_interaction_object_id(), slot, GlobalConfig.InteractCmd.PRIMARY)
+	var info := ConfigDb.interaction.get_interact_info(
+		source_comp.get_interaction_object_id(), slot, GlobalConfig.InteractCmd.PRIMARY
+	)
 	return info.prompt if info != null else ""
 
 
@@ -192,7 +194,6 @@ func _create_context(actor: Node, cmd: int) -> InteractionCtx:
 		self,
 		action_target,
 		source_comp,
-		source_comp.get_interaction_object_kind(),
 		source_comp.get_interaction_object_id(),
 		source_comp.get_interaction_instance_id(),
 		slot,

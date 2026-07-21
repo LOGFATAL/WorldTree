@@ -35,8 +35,8 @@ footprint_offset_cells = Vector2i(-1, -1)
 
 [node name="FacilityComp" type="Node" parent="."]
 script = ExtResource("1_facility")
-facility_id = 1007
-instance_id = &"facility_1007_0001"
+facility_id = 11002
+instance_id = &"facility_11002_0001"
 
 [node name="StorageContainer" type="Node" parent="."]
 script = ExtResource("3_container")
