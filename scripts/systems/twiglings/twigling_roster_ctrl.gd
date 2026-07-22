@@ -398,7 +398,8 @@ func _validate_unit_data(raw_data: Variant, instance_id: StringName) -> SystemRe
 	if not raw_data is Dictionary:
 		return SystemResult.failure("嫩枝 %s 存档必须是 Dictionary。" % instance_id)
 	var data := raw_data as Dictionary
-	if data.size() != 5 or not data.has_all(["type_id", "region_id", "position", "facing", "inventory_slots"]):
+	var keys := ["type_id", "region_id", "position", "facing", "inventory_slots", "learned_recipe_ids"]
+	if data.size() != keys.size() or not data.has_all(keys):
 		return SystemResult.failure("嫩枝 %s 存档字段无效。" % instance_id)
 	if not _is_saved_positive_integer(data["type_id"]):
 		return SystemResult.failure("嫩枝 %s type_id 必须是整数。" % instance_id)
@@ -413,6 +414,19 @@ func _validate_unit_data(raw_data: Variant, instance_id: StringName) -> SystemRe
 		return SystemResult.failure("嫩枝 %s 位置或朝向无效。" % instance_id)
 	if not data["inventory_slots"] is Array:
 		return SystemResult.failure("嫩枝 %s 携带物存档必须是 Array。" % instance_id)
+	if not data["learned_recipe_ids"] is Array:
+		return SystemResult.failure("嫩枝 %s 已学配方必须是 Array。" % instance_id)
+	var previous_recipe_id := 0
+	for raw_recipe_id: Variant in data["learned_recipe_ids"] as Array:
+		if not _is_saved_positive_integer(raw_recipe_id):
+			return SystemResult.failure("嫩枝 %s 已学配方 ID 无效。" % instance_id)
+		var recipe_id := int(raw_recipe_id)
+		if recipe_id <= previous_recipe_id or ConfigDb.recipe.get_recipe(recipe_id) == null:
+			return SystemResult.failure("嫩枝 %s 已学配方必须唯一升序且引用有效。" % instance_id)
+		previous_recipe_id = recipe_id
+	var work_kind := ConfigDb.twigling.get_work_kind(int(data["type_id"]))
+	if work_kind != GlobalConfig.WorkKind.CRAFT and not (data["learned_recipe_ids"] as Array).is_empty():
+		return SystemResult.failure("非制作小人不能保存已学配方。")
 	var level_info := ConfigDb.twigling.get_base_level_info(int(data["type_id"]))
 	var inventory_probe := ItemContainerComp.new()
 	inventory_probe.setup_default_slots(level_info.slot_count, false)

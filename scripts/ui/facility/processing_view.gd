@@ -198,6 +198,9 @@ func _on_recipe_option_selected(index: int) -> void:
 # 根据当前状态启动连续加工或请求延迟停止。
 # 形参：无。
 func _on_process_button_pressed() -> void:
+	if _processing_comp.get_control_owner_kind() == ProcessingComp.ControlOwnerKind.CRAFT_BATCH:
+		feedback_requested.emit("当前设施由制作小人控制。")
+		return
 	var result: SystemResult
 
 	if _processing_comp.state == ProcessingComp.State.IDLE:
@@ -255,6 +258,7 @@ func _refresh_processing_controls() -> void:
 
 	var is_idle := _processing_comp.state == ProcessingComp.State.IDLE
 	var is_stopping := _processing_comp.is_stopping()
+	var craft_controlled := _processing_comp.get_control_owner_kind() == ProcessingComp.ControlOwnerKind.CRAFT_BATCH
 	_refresh_catalyst_section()
 
 	match _processing_comp.state:
@@ -278,12 +282,25 @@ func _refresh_processing_controls() -> void:
 
 		ProcessingComp.State.WAITING_OUTPUT:
 			_status_label.text = "状态：等待输出"
-			_process_label.text = "输出仓空间不足"
+			_process_label.text = "小人等待输出空间" if craft_controlled else "输出仓空间不足"
 			_progress_bar.value = 0.0
+
+		ProcessingComp.State.WAITING_SUPPLY:
+			_status_label.text = "状态：等待供给"
+			_process_label.text = "等待原料或触媒"
+			_progress_bar.value = 0.0
+
+		ProcessingComp.State.AWAITING_RELEASE:
+			_status_label.text = "状态：加工收尾"
+			_process_label.text = "小人正在收取产物"
+			_progress_bar.value = 1.0
 
 		ProcessingComp.State.RUNNING:
 			_progress_bar.value = _processing_comp.get_progress_ratio()
-			if is_stopping:
+			if craft_controlled:
+				_status_label.text = "状态：小人加工中"
+				_process_label.text = "剩余 %.1f 秒" % _processing_comp.remaining_time
+			elif is_stopping:
 				_status_label.text = "状态：停止中"
 				_process_label.text = "当前轮完成后停止"
 			else:
@@ -292,16 +309,22 @@ func _refresh_processing_controls() -> void:
 
 		ProcessingComp.State.BLOCKED_OUTPUT:
 			_progress_bar.value = 1.0
-			if is_stopping:
+			if craft_controlled:
+				_status_label.text = "状态：小人等待输出"
+				_process_label.text = "输出仓空间不足，等待取出"
+			elif is_stopping:
 				_status_label.text = "状态：停止中"
 				_process_label.text = "取出产物后停止"
 			else:
 				_status_label.text = "状态：输出受阻"
 				_process_label.text = "输出仓空间不足，等待取出"
 
-	_recipe_option.disabled = not is_idle
+	_recipe_option.disabled = not is_idle or craft_controlled
 
-	if is_idle:
+	if craft_controlled:
+		_process_button.text = "小人加工中"
+		_process_button.disabled = true
+	elif is_idle:
 		_process_button.text = "开始加工"
 		_process_button.disabled = _selected_recipe_id <= 0
 	elif is_stopping:

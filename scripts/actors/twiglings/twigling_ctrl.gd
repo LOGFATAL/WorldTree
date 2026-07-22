@@ -13,6 +13,10 @@ enum State {
 # current_state：新的 IDLE 或 MOVING 状态。
 signal state_changed(current_state: State)
 
+# 小人首次学会一份有效配方后发出。
+# recipe_id：新加入个体知识的稳定配方 ID。
+signal recipe_learned(recipe_id: int)
+
 # 类型配置中的稳定 ID；首版基础嫩枝使用配置 ID 30000。
 var type_id: int = 0
 
@@ -45,6 +49,9 @@ var _level_info: GlobalConfig.TwiglingInfo = null
 
 # 从类型配置缓存的稳定工种；不单独进入小人存档。
 var _work_kind: int = 0
+
+# 当前小人已经掌握的稳定配方 ID 集合；仅 CRAFT 小人允许非空。
+var _learned_recipe_ids: Dictionary[int, bool] = {}
 
 # 上层提供的命令移动方向；零向量表示没有命令移动。
 var _move_intent := Vector2.ZERO
@@ -135,6 +142,35 @@ func prepare_instance(type_id_value: int, instance_id_value: StringName) -> Syst
 # 形参：无。
 func get_work_kind() -> int:
 	return _work_kind
+
+
+# 幂等学习一份有效配方；重复学习成功但不重复发信号。
+# recipe_id：准备加入个体知识的稳定配方 ID。
+func try_learn_recipe(recipe_id: int) -> SystemResult:
+	if _work_kind != GlobalConfig.WorkKind.CRAFT:
+		return SystemResult.failure("只有制作小人可以学习配方。")
+	if recipe_id <= 0 or ConfigDb.recipe.get_recipe(recipe_id) == null:
+		return SystemResult.failure("准备学习的配方不存在。")
+	if _learned_recipe_ids.has(recipe_id):
+		return SystemResult.success("小人已经学会该配方。", {"learned": false})
+	_learned_recipe_ids[recipe_id] = true
+	recipe_learned.emit(recipe_id)
+	return SystemResult.success("小人学会了新配方。", {"learned": true})
+
+
+# 返回当前小人是否已经掌握指定配方。
+# recipe_id：准备查询的稳定配方 ID。
+func has_learned_recipe(recipe_id: int) -> bool:
+	return _learned_recipe_ids.has(recipe_id)
+
+
+# 返回按 recipe_id 升序排列的配方知识副本。
+# 形参：无。
+func get_learned_recipe_ids() -> Array[int]:
+	var result: Array[int] = []
+	result.assign(_learned_recipe_ids.keys())
+	result.sort()
+	return result
 
 
 # 返回当前等级配置中的正式移动速度。
@@ -229,15 +265,16 @@ func get_save_data() -> Dictionary:
 		"position": {"x": position.x, "y": position.y},
 		"facing": {"x": facing_direction.x, "y": facing_direction.y},
 		"inventory_slots": inventory.get_slot_save_data(),
+		"learned_recipe_ids": get_learned_recipe_ids(),
 	}
 
 
 # 无副作用验证小人存档是否匹配当前类型和携带容器配置。
 # data：准备恢复的单个嫩枝存档字典。
 func can_load_save_data(data: Dictionary) -> SystemResult:
-	if not data.has_all(["type_id", "position", "facing", "inventory_slots"]):
+	if not data.has_all(["type_id", "position", "facing", "inventory_slots", "learned_recipe_ids"]):
 		return SystemResult.failure("嫩枝存档字段不完整。")
-	if data.size() != 4 or not _is_saved_positive_integer(data["type_id"]) or int(data["type_id"]) != type_id:
+	if data.size() != 5 or not _is_saved_positive_integer(data["type_id"]) or int(data["type_id"]) != type_id:
 		return SystemResult.failure("嫩枝类型存档与当前实例不一致。")
 	if not _is_saved_vector_valid(data["position"], true):
 		return SystemResult.failure("嫩枝存档位置无效。")
@@ -245,6 +282,9 @@ func can_load_save_data(data: Dictionary) -> SystemResult:
 		return SystemResult.failure("嫩枝存档朝向无效。")
 	if not data["inventory_slots"] is Array or not inventory.can_restore_slot_save_data(data["inventory_slots"]):
 		return SystemResult.failure("嫩枝携带物与当前槽位配置不兼容。")
+	var recipe_validation := _validate_saved_recipe_ids(data["learned_recipe_ids"])
+	if not recipe_validation.succeeded:
+		return recipe_validation
 	return SystemResult.success("嫩枝存档有效。")
 
 
@@ -256,6 +296,9 @@ func load_save_data(data: Dictionary) -> SystemResult:
 		return validation
 	if not inventory.restore_slot_save_data(data["inventory_slots"], false):
 		return SystemResult.failure("嫩枝携带物恢复失败。")
+	_learned_recipe_ids.clear()
+	for recipe_id: Variant in data["learned_recipe_ids"]:
+		_learned_recipe_ids[int(recipe_id)] = true
 	var saved_position: Dictionary = data["position"]
 	var saved_facing: Dictionary = data["facing"]
 	position = Vector2(float(saved_position["x"]), float(saved_position["y"]))
@@ -381,3 +424,21 @@ func _is_saved_positive_integer(value: Variant) -> bool:
 		return false
 	var number := float(value)
 	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number > 0.0
+
+
+# 验证已学配方数组的类型、顺序、唯一性和当前配置引用。
+# raw_value：存档中的 learned_recipe_ids Variant。
+func _validate_saved_recipe_ids(raw_value: Variant) -> SystemResult:
+	if not raw_value is Array:
+		return SystemResult.failure("嫩枝已学配方必须是数组。")
+	var previous_id := 0
+	for raw_id: Variant in raw_value:
+		if not _is_saved_positive_integer(raw_id):
+			return SystemResult.failure("嫩枝已学配方 ID 无效。")
+		var recipe_id := int(raw_id)
+		if recipe_id <= previous_id or ConfigDb.recipe.get_recipe(recipe_id) == null:
+			return SystemResult.failure("嫩枝已学配方必须唯一升序且引用有效。")
+		previous_id = recipe_id
+	if _work_kind != GlobalConfig.WorkKind.CRAFT and not raw_value.is_empty():
+		return SystemResult.failure("非制作小人不能拥有配方知识。")
+	return SystemResult.success("嫩枝已学配方有效。")

@@ -16,6 +16,19 @@ enum State {
 
 	# 当前轮计时已经结束，但产物尚未成功写入输出仓。
 	BLOCKED_OUTPUT,
+
+	# 制作批次仍有轮次，但当前 input 或 catalyst 不足。
+	WAITING_SUPPLY,
+
+	# 制作批次轮次结束，等待订单收取产物并释放控制权。
+	AWAITING_RELEASE,
+}
+
+# 当前 ProcessingComp 的唯一控制者类型。
+enum ControlOwnerKind {
+	NONE,
+	PLAYER_CONTINUOUS,
+	CRAFT_BATCH,
 }
 
 # 连续加工正式停止的原因。
@@ -47,6 +60,12 @@ signal stop_requested()
 # 一轮产物完整写入输出仓后发出。
 # recipe_id：刚刚完成的配方 ID。
 signal cycle_completed(recipe_id: int)
+
+# 一轮产物真实写入 output 后发出带控制者上下文的快照。
+# recipe_id/owner_kind/owner_id/output_snapshot：本轮配方、控制者和独立产物副本。
+signal cycle_committed(
+	recipe_id: int, owner_kind: ControlOwnerKind, owner_id: StringName, output_snapshot: Array[ItemStack]
+)
 
 # 连续加工正式回到空闲状态后发出。
 # recipe_id：停止前锁定的配方 ID。
@@ -86,6 +105,15 @@ var last_stop_reason: StopReason = StopReason.NONE
 # 是否允许当前轮完成后继续启动下一轮。
 var _continuous_requested: bool = false
 
+# 当前加工控制者类型和稳定 owner ID。
+var _control_owner_kind: ControlOwnerKind = ControlOwnerKind.NONE
+var _control_owner_id: StringName = &""
+
+# CRAFT_BATCH 的有限轮次上限、已完成轮次和安全停止意图。
+var _cycle_limit: int = 0
+var _cycles_completed: int = 0
+var _craft_stop_requested: bool = false
+
 # 本轮输入与触媒联合提交正在执行，期间拒绝回调重入命令。
 var _transaction_locked: bool = false
 
@@ -110,7 +138,7 @@ func try_start(recipe_id: int) -> SystemResult:
 	var availability := _validate_transaction_available()
 	if not availability.succeeded:
 		return availability
-	if state != State.IDLE:
+	if state != State.IDLE or _control_owner_kind != ControlOwnerKind.NONE:
 		return SystemResult.failure("设施正在处理中。")
 	var assembly := _validate_catalyst_assembly(facility_comp.level)
 	if not assembly.succeeded:
@@ -137,11 +165,14 @@ func try_start(recipe_id: int) -> SystemResult:
 
 	active_recipe_id = recipe_id
 	_continuous_requested = true
+	_control_owner_kind = ControlOwnerKind.PLAYER_CONTINUOUS
+	_control_owner_id = &""
 	last_stop_reason = StopReason.NONE
 	var begin_result := _begin_cycle(recipe, recipe_info, inputs, catalysts, outputs)
 	if not begin_result.succeeded:
 		active_recipe_id = 0
 		_continuous_requested = false
+		_reset_control_owner()
 		return begin_result
 	return SystemResult.success("开始连续加工。")
 
@@ -152,6 +183,8 @@ func request_stop() -> SystemResult:
 	var availability := _validate_transaction_available()
 	if not availability.succeeded:
 		return availability
+	if _control_owner_kind == ControlOwnerKind.CRAFT_BATCH:
+		return SystemResult.failure("当前设施由制作订单控制。")
 	match state:
 		State.IDLE:
 			return SystemResult.success("加工已经停止。")
@@ -177,7 +210,136 @@ func request_stop() -> SystemResult:
 # 判断设施是否正在等待当前轮结算后停止。
 # 形参：无。
 func is_stopping() -> bool:
-	return state != State.IDLE and not _continuous_requested
+	return state != State.IDLE and (not _continuous_requested or _craft_stop_requested)
+
+
+# 由制作订单启动有限加工批次。
+# recipe_id/craft_order_id/cycle_limit：配方、唯一订单 owner 和正整数轮次上限。
+func try_start_craft_batch(recipe_id: int, craft_order_id: StringName, cycle_limit: int) -> SystemResult:
+	var availability := _validate_transaction_available()
+	if not availability.succeeded:
+		return availability
+	if state != State.IDLE or _control_owner_kind != ControlOwnerKind.NONE:
+		return SystemResult.failure("设施已经存在加工控制者。")
+	if craft_order_id.is_empty() or cycle_limit <= 0:
+		return SystemResult.failure("制作批次 owner 或轮次无效。")
+	var assembly := _validate_catalyst_assembly(facility_comp.level)
+	if not assembly.succeeded:
+		return assembly
+	var recipe_info := ConfigDb.facility.get_processing_recipe(facility_comp.facility_id, facility_comp.level, recipe_id)
+	var recipe := ConfigDb.recipe.get_recipe(recipe_id)
+	if recipe_info == null or recipe == null:
+		return SystemResult.failure("当前设施不支持制作配方。")
+	var inputs := _build_items(recipe.inputs, recipe_info.batch_size)
+	var catalysts := ConfigDb.recipe.get_cycle_catalysts(recipe_id)
+	var outputs := _build_items(recipe.outputs, recipe_info.batch_size)
+	if not input_container.can_remove_items(inputs):
+		return SystemResult.failure("制作批次首轮原料不足。")
+	if not catalysts.is_empty() and not catalyst_container.can_remove_items(catalysts):
+		return SystemResult.failure("制作批次首轮触媒不足。")
+	if not output_container.can_add_items(outputs):
+		return SystemResult.failure("制作批次首轮输出空间不足。")
+
+	active_recipe_id = recipe_id
+	_continuous_requested = true
+	_control_owner_kind = ControlOwnerKind.CRAFT_BATCH
+	_control_owner_id = craft_order_id
+	_cycle_limit = cycle_limit
+	_cycles_completed = 0
+	_craft_stop_requested = false
+	last_stop_reason = StopReason.NONE
+	var begin_result := _begin_cycle(recipe, recipe_info, inputs, catalysts, outputs)
+	if begin_result.succeeded:
+		return SystemResult.success("制作有限批次已经开始。")
+	active_recipe_id = 0
+	_continuous_requested = false
+	_reset_control_owner()
+	return begin_result
+
+
+# 请求指定制作订单在当前轮安全边界停止。
+# craft_order_id：必须与当前控制 owner 完全一致。
+func request_stop_craft_batch(craft_order_id: StringName) -> SystemResult:
+	if not is_controlled_by_craft_order(craft_order_id):
+		return SystemResult.failure("制作订单不是当前加工控制者。")
+	if _craft_stop_requested:
+		return SystemResult.success("制作批次已经在等待停止。")
+	_craft_stop_requested = true
+	_continuous_requested = false
+	if state in [State.WAITING_SUPPLY, State.WAITING_OUTPUT]:
+		_enter_awaiting_release()
+	return SystemResult.success("制作批次停止请求已经受理。")
+
+
+# 在补足真实 input/catalyst 后恢复当前制作批次下一轮。
+# craft_order_id：必须与当前控制 owner 完全一致。
+func try_resume_craft_batch(craft_order_id: StringName) -> SystemResult:
+	if not is_controlled_by_craft_order(craft_order_id):
+		return SystemResult.failure("制作订单不是当前加工控制者。")
+	if state not in [State.WAITING_SUPPLY, State.WAITING_OUTPUT]:
+		return SystemResult.failure("制作批次当前不在供给等待状态。")
+	if _craft_stop_requested:
+		_enter_awaiting_release()
+		return SystemResult.success("制作批次已经进入收尾。")
+	_try_start_next_cycle()
+	return SystemResult.success("已经重新检查制作批次供给。", {"state": state})
+
+
+# 在订单完成 output 收尾后释放制作控制权。
+# craft_order_id：必须与当前控制 owner 完全一致。
+func release_craft_batch(craft_order_id: StringName) -> SystemResult:
+	if not is_controlled_by_craft_order(craft_order_id):
+		return SystemResult.failure("制作订单不是当前加工控制者。")
+	if state != State.AWAITING_RELEASE:
+		return SystemResult.failure("制作批次尚未到达释放边界。")
+	_stop_processing(StopReason.MANUAL)
+	return SystemResult.success("制作批次控制权已经释放。")
+
+
+# 有界取出 BLOCKED_OUTPUT 的 pending 产物，供 CraftWorkCtrl 原子掉地。
+# craft_order_id：必须与当前控制 owner 完全一致。
+func take_blocked_outputs_for_craft_stop(craft_order_id: StringName) -> SystemResult:
+	if not is_controlled_by_craft_order(craft_order_id) or state != State.BLOCKED_OUTPUT:
+		return SystemResult.failure("当前没有可终结的制作 pending 产物。")
+	var outputs := _duplicate_items(_pending_outputs)
+	_clear_cycle_snapshot()
+	_cycles_completed += 1
+	_craft_stop_requested = true
+	_continuous_requested = false
+	_enter_awaiting_release()
+	return SystemResult.success("制作 pending 产物已经移交。", {"outputs": outputs})
+
+
+# 返回 BLOCKED_OUTPUT 强制收尾将移交的独立产物快照，不改变加工状态。
+# craft_order_id：必须与当前控制 owner 完全一致。
+func peek_blocked_outputs_for_craft_stop(craft_order_id: StringName) -> SystemResult:
+	if not is_controlled_by_craft_order(craft_order_id) or state != State.BLOCKED_OUTPUT:
+		return SystemResult.failure("当前没有可预检的制作 pending 产物。")
+	return SystemResult.success("制作 pending 产物可以预检。", {"outputs": _duplicate_items(_pending_outputs)})
+
+
+# 返回当前加工控制者类型。
+# 形参：无。
+func get_control_owner_kind() -> ControlOwnerKind:
+	return _control_owner_kind
+
+
+# 返回当前制作订单 owner ID；玩家和空闲模式返回空。
+# 形参：无。
+func get_control_owner_id() -> StringName:
+	return _control_owner_id
+
+
+# 判断指定订单是否独占当前 ProcessingComp。
+# craft_order_id：准备核对的稳定订单 ID。
+func is_controlled_by_craft_order(craft_order_id: StringName) -> bool:
+	return _control_owner_kind == ControlOwnerKind.CRAFT_BATCH and _control_owner_id == craft_order_id
+
+
+# 返回当前有限制作批次已经真实完成的轮次。
+# 形参：无。
+func get_craft_cycles_completed() -> int:
+	return _cycles_completed
 
 
 # 返回当前加工周期的完成比例。
@@ -207,21 +369,23 @@ func get_save_data() -> Dictionary:
 	match state:
 		State.IDLE:
 			return {"state": "IDLE"}
-		State.WAITING_OUTPUT:
-			return {
-				"state": "WAITING_OUTPUT",
-				"recipe_id": active_recipe_id,
-				"continuous_requested": _continuous_requested,
-			}
+		State.WAITING_OUTPUT, State.WAITING_SUPPLY, State.AWAITING_RELEASE:
+			var waiting_data := _get_control_save_data()
+			waiting_data["state"] = State.keys()[state]
+			waiting_data["recipe_id"] = active_recipe_id
+			waiting_data["continuous_requested"] = _continuous_requested
+			return waiting_data
 		State.RUNNING, State.BLOCKED_OUTPUT:
-			return {
+			var cycle_data := _get_control_save_data()
+			cycle_data.merge({
 				"state": "RUNNING" if state == State.RUNNING else "BLOCKED_OUTPUT",
 				"recipe_id": active_recipe_id,
 				"active_duration": active_duration,
 				"remaining_time": remaining_time,
 				"continuous_requested": _continuous_requested,
 				"pending_outputs": _get_pending_output_save_data(),
-			}
+			})
+			return cycle_data
 
 	GameLog.error(GameLog.FACILITY, "加工组件包含无法保存的未知状态。", {"state": state})
 	assert(false, "ProcessingComp：未知加工状态不能保存。")
@@ -252,7 +416,11 @@ func can_load_save_data(data: Dictionary, facility_level_override: int = -1) -> 
 
 	if level_value <= 0:
 		return SystemResult.failure("未启用设施不能恢复活动加工状态。")
-	if not _has_exact_save_keys(data, ["state", "recipe_id", "continuous_requested"], [
+	var control_keys := [
+		"state", "recipe_id", "continuous_requested", "control_owner_kind", "control_owner_id",
+		"craft_order_id", "cycle_limit", "cycles_completed", "craft_stop_requested",
+	]
+	if not _has_exact_save_keys(data, control_keys, [
 		"active_duration",
 		"remaining_time",
 		"pending_outputs",
@@ -260,6 +428,9 @@ func can_load_save_data(data: Dictionary, facility_level_override: int = -1) -> 
 		return SystemResult.failure("加工存档包含未知字段。")
 	if not _is_saved_positive_integer(data.get("recipe_id")) or not data.get("continuous_requested") is bool:
 		return SystemResult.failure("加工配方或连续意图无效。")
+	var control_validation := _validate_saved_control(data)
+	if not control_validation.succeeded:
+		return control_validation
 
 	var recipe_id := int(data["recipe_id"])
 	var recipe := ConfigDb.recipe.get_recipe(recipe_id)
@@ -269,15 +440,22 @@ func can_load_save_data(data: Dictionary, facility_level_override: int = -1) -> 
 	if recipe.speed <= 0.0 or recipe_info.speed_multi <= 0.0 or recipe_info.batch_size <= 0:
 		return SystemResult.failure("加工配方时间或批量配置无效。")
 
-	if state_name == "WAITING_OUTPUT":
-		if data.size() != 3:
-			return SystemResult.failure("WAITING_OUTPUT 包含当前轮字段。")
-		if not bool(data["continuous_requested"]):
-			return SystemResult.failure("WAITING_OUTPUT 必须保留连续加工意图。")
-		return SystemResult.success("等待输出状态有效。")
+	if state_name in ["WAITING_OUTPUT", "WAITING_SUPPLY", "AWAITING_RELEASE"]:
+		if data.size() != control_keys.size():
+			return SystemResult.failure("加工等待状态包含当前轮字段。")
+		if state_name == "WAITING_SUPPLY" and int(data["control_owner_kind"]) != ControlOwnerKind.CRAFT_BATCH:
+			return SystemResult.failure("WAITING_SUPPLY 只允许制作批次。")
+		if state_name == "AWAITING_RELEASE":
+			if int(data["control_owner_kind"]) != ControlOwnerKind.CRAFT_BATCH:
+				return SystemResult.failure("AWAITING_RELEASE 只允许制作批次。")
+			if bool(data["continuous_requested"]):
+				return SystemResult.failure("AWAITING_RELEASE 不能保留继续加工意图。")
+		return SystemResult.success("加工等待状态有效。")
 	if state_name != "RUNNING" and state_name != "BLOCKED_OUTPUT":
 		return SystemResult.failure("加工存档包含未知状态。")
-	if data.size() != 6 or not data.has_all(["active_duration", "remaining_time", "pending_outputs"]):
+	if data.size() != control_keys.size() + 3 or not data.has_all([
+		"active_duration", "remaining_time", "pending_outputs",
+	]):
 		return SystemResult.failure("加工当前轮字段不完整。")
 	if not _is_saved_positive_number(data["active_duration"]) or not _is_saved_nonnegative_number(data["remaining_time"]):
 		return SystemResult.failure("加工当前轮时间无效。")
@@ -306,13 +484,14 @@ func load_save_data(data: Dictionary) -> SystemResult:
 	active_duration = 0.0
 	remaining_time = 0.0
 	_continuous_requested = false
+	_reset_control_owner()
 	_pending_outputs.clear()
 
 	match state_name:
 		"IDLE":
 			state = State.IDLE
-		"WAITING_OUTPUT":
-			state = State.WAITING_OUTPUT
+		"WAITING_OUTPUT", "WAITING_SUPPLY", "AWAITING_RELEASE":
+			state = State.get(data["state"])
 			active_recipe_id = int(data["recipe_id"])
 			_continuous_requested = bool(data["continuous_requested"])
 		"RUNNING", "BLOCKED_OUTPUT":
@@ -322,9 +501,62 @@ func load_save_data(data: Dictionary) -> SystemResult:
 			remaining_time = float(data["remaining_time"])
 			_continuous_requested = bool(data["continuous_requested"])
 			_pending_outputs = _build_saved_pending_outputs(data["pending_outputs"])
+	if state != State.IDLE:
+		_control_owner_kind = int(data["control_owner_kind"])
+		_control_owner_id = StringName(data["control_owner_id"])
+		_cycle_limit = int(data["cycle_limit"])
+		_cycles_completed = int(data["cycles_completed"])
+		_craft_stop_requested = bool(data["craft_stop_requested"])
 
-	set_process(state != State.IDLE)
+	set_process(state in [State.RUNNING, State.WAITING_OUTPUT, State.BLOCKED_OUTPUT])
 	return SystemResult.success("加工状态已经恢复。")
+
+
+# 导出所有活动加工状态共享的控制者字段。
+# 形参：无。
+func _get_control_save_data() -> Dictionary:
+	var craft_order_id := _control_owner_id if _control_owner_kind == ControlOwnerKind.CRAFT_BATCH else &""
+	return {
+		"control_owner_kind": _control_owner_kind,
+		"control_owner_id": String(_control_owner_id),
+		"craft_order_id": String(craft_order_id),
+		"cycle_limit": _cycle_limit,
+		"cycles_completed": _cycles_completed,
+		"craft_stop_requested": _craft_stop_requested,
+	}
+
+
+# 验证活动加工存档的玩家或制作订单控制者不变量。
+# data：包含共享控制字段的 processing 快照。
+func _validate_saved_control(data: Dictionary) -> SystemResult:
+	if not _is_saved_nonnegative_integer(data.get("control_owner_kind")):
+		return SystemResult.failure("加工控制者类型无效。")
+	if not data.get("control_owner_id") is String or not data.get("craft_order_id") is String:
+		return SystemResult.failure("加工控制者 ID 无效。")
+	if not _is_saved_nonnegative_integer(data.get("cycle_limit")):
+		return SystemResult.failure("加工批次轮次上限无效。")
+	if not _is_saved_nonnegative_integer(data.get("cycles_completed")):
+		return SystemResult.failure("加工批次完成轮次无效。")
+	if not data.get("craft_stop_requested") is bool:
+		return SystemResult.failure("加工批次停止意图无效。")
+	var owner_kind := int(data["control_owner_kind"])
+	var owner_id := String(data["control_owner_id"])
+	var craft_order_id := String(data["craft_order_id"])
+	var cycle_limit := int(data["cycle_limit"])
+	var cycles_completed := int(data["cycles_completed"])
+	if owner_kind == ControlOwnerKind.PLAYER_CONTINUOUS:
+		if not owner_id.is_empty() or not craft_order_id.is_empty():
+			return SystemResult.failure("玩家加工不能保存制作订单 owner。")
+		if cycle_limit != 0 or cycles_completed != 0 or bool(data["craft_stop_requested"]):
+			return SystemResult.failure("玩家加工不能保存有限批次字段。")
+		return SystemResult.success("玩家加工控制者有效。")
+	if owner_kind != ControlOwnerKind.CRAFT_BATCH:
+		return SystemResult.failure("活动加工必须存在玩家或制作订单控制者。")
+	if owner_id.is_empty() or owner_id != craft_order_id:
+		return SystemResult.failure("制作加工 owner 与 craft_order_id 不一致。")
+	if cycle_limit <= 0 or cycles_completed < 0 or cycles_completed > cycle_limit:
+		return SystemResult.failure("制作加工有限轮次无效。")
+	return SystemResult.success("制作加工控制者有效。")
 
 
 # 导出当前轮尚未提交到 output 容器的产物快照。
@@ -381,6 +613,14 @@ func _is_saved_positive_integer(value: Variant) -> bool:
 	return float(value) == floorf(float(value))
 
 
+# 判断存档值是否为大于等于零的有限整数。
+# value：准备检查的 JSON 数字。
+func _is_saved_nonnegative_integer(value: Variant) -> bool:
+	if not _is_saved_nonnegative_number(value):
+		return false
+	return float(value) == floorf(float(value))
+
+
 # 判断存档值是否为大于零的有限数字。
 # value：准备检查的 JSON 数字。
 func _is_saved_positive_number(value: Variant) -> bool:
@@ -411,6 +651,8 @@ func _process(delta: float) -> void:
 			_try_start_next_cycle()
 		State.BLOCKED_OUTPUT:
 			_try_complete_cycle()
+		State.WAITING_SUPPLY, State.AWAITING_RELEASE:
+			pass
 
 
 # 尝试提交当前轮产物，并根据连续加工意图停止或准备下一轮。
@@ -420,12 +662,28 @@ func _try_complete_cycle() -> void:
 		_set_state(State.BLOCKED_OUTPUT)
 		return
 
-	var added := output_container.try_add_items(_pending_outputs)
+	var committed_outputs := _duplicate_items(_pending_outputs)
+	var added := output_container.try_add_items(committed_outputs)
 	assert(added, "ProcessingComp：产出预检通过后写入失败。")
 
 	var completed_recipe_id := active_recipe_id
 	_clear_cycle_snapshot()
+	if _control_owner_kind == ControlOwnerKind.CRAFT_BATCH:
+		_cycles_completed += 1
 	cycle_completed.emit(completed_recipe_id)
+	cycle_committed.emit(
+		completed_recipe_id,
+		_control_owner_kind,
+		_control_owner_id,
+		_duplicate_items(committed_outputs)
+	)
+
+	if _control_owner_kind == ControlOwnerKind.CRAFT_BATCH:
+		if _craft_stop_requested or _cycles_completed >= _cycle_limit:
+			_enter_awaiting_release()
+			return
+		_try_start_next_cycle()
+		return
 
 	if not _continuous_requested:
 		_stop_processing(StopReason.MANUAL)
@@ -443,6 +701,10 @@ func _try_start_next_cycle() -> void:
 		active_recipe_id
 	)
 	if recipe_info == null:
+		if _control_owner_kind == ControlOwnerKind.CRAFT_BATCH:
+			_craft_stop_requested = true
+			_enter_awaiting_release()
+			return
 		_stop_processing(StopReason.RECIPE_UNAVAILABLE)
 		return
 
@@ -454,7 +716,7 @@ func _try_start_next_cycle() -> void:
 	var catalysts := ConfigDb.recipe.get_cycle_catalysts(active_recipe_id)
 	var outputs := _build_items(recipe.outputs, recipe_info.batch_size)
 	if not input_container.can_remove_items(inputs):
-		_stop_processing(StopReason.INPUT_SHORTAGE)
+		_handle_next_cycle_shortage(StopReason.INPUT_SHORTAGE)
 		return
 	var assembly := _validate_catalyst_assembly(facility_comp.level)
 	if not assembly.succeeded:
@@ -463,7 +725,7 @@ func _try_start_next_cycle() -> void:
 		_stop_processing(StopReason.RECIPE_UNAVAILABLE)
 		return
 	if not catalysts.is_empty() and not catalyst_container.can_remove_items(catalysts):
-		_stop_processing(StopReason.CATALYST_SHORTAGE)
+		_handle_next_cycle_shortage(StopReason.CATALYST_SHORTAGE)
 		return
 	if not output_container.can_add_items(outputs):
 		_clear_cycle_snapshot()
@@ -476,6 +738,27 @@ func _try_start_next_cycle() -> void:
 		GameLog.error(GameLog.FACILITY, "下一轮加工联合提交失败。", begin_result.to_dictionary())
 		assert(false, "ProcessingComp：下一轮加工提交违反预检不变量。")
 		_stop_processing(StopReason.RECIPE_UNAVAILABLE)
+
+
+# 根据控制模式处理下一轮 input/catalyst 不足。
+# reason：INPUT_SHORTAGE 或 CATALYST_SHORTAGE。
+func _handle_next_cycle_shortage(reason: StopReason) -> void:
+	if _control_owner_kind == ControlOwnerKind.CRAFT_BATCH:
+		_clear_cycle_snapshot()
+		set_process(false)
+		_set_state(State.WAITING_SUPPLY)
+		return
+	_stop_processing(reason)
+
+
+# 把有限制作批次切换到等待订单收尾的稳定边界。
+# 形参：无。
+func _enter_awaiting_release() -> void:
+	assert(_control_owner_kind == ControlOwnerKind.CRAFT_BATCH, "只有制作批次可以等待释放。")
+	_clear_cycle_snapshot()
+	_continuous_requested = false
+	set_process(false)
+	_set_state(State.AWAITING_RELEASE)
 
 
 # 同步扣除已经通过预检的本轮原料，并保存当前轮快照。
@@ -625,9 +908,20 @@ func _stop_processing(reason: StopReason) -> void:
 	last_stop_reason = reason
 	active_recipe_id = 0
 	_clear_cycle_snapshot()
+	_reset_control_owner()
 	set_process(false)
 	_set_state(State.IDLE)
 	processing_stopped.emit(stopped_recipe_id, reason)
+
+
+# 清理 ProcessingComp 的控制者和有限批次字段。
+# 形参：无。
+func _reset_control_owner() -> void:
+	_control_owner_kind = ControlOwnerKind.NONE
+	_control_owner_id = &""
+	_cycle_limit = 0
+	_cycles_completed = 0
+	_craft_stop_requested = false
 
 
 # 根据批量倍率构建本轮需要消耗或产出的物品堆。
@@ -637,6 +931,15 @@ func _build_items(items: Array[GlobalConfig.ItemPair], batch_size: int) -> Array
 	var result: Array[ItemStack] = []
 	for item: GlobalConfig.ItemPair in items:
 		result.append(ItemStack.new(item.id, item.amount * batch_size))
+	return result
+
+
+# 构建独立 ItemStack 数组，避免信号消费者修改内部快照。
+# items：准备复制的物品堆。
+func _duplicate_items(items: Array[ItemStack]) -> Array[ItemStack]:
+	var result: Array[ItemStack] = []
+	for item: ItemStack in items:
+		result.append(ItemStack.new(item.item_id, item.amount))
 	return result
 
 

@@ -18,6 +18,9 @@ enum ModalUi {
 
 	# 任务布告栏面板。
 	TASK_BOARD,
+
+	# 小人详情面板。
+	TWIGLING_DETAIL,
 }
 
 # 当前模态界面发生变化时发出。
@@ -34,6 +37,9 @@ signal talk_panel_open_requested(ctx: InteractionCtx)
 
 # 请求打开任务布告栏面板时发出。
 signal task_board_open_requested(ctx: InteractionCtx)
+
+# 请求打开小人详情面板时发出。
+signal twigling_detail_open_requested(ctx: InteractionCtx)
 
 # 当前打开的模态界面。
 var active_modal: ModalUi = ModalUi.NONE
@@ -115,6 +121,23 @@ func open_task_board(ctx: InteractionCtx) -> SystemResult:
 	active_modal_changed.emit(previous, active_modal)
 	task_board_open_requested.emit(ctx)
 	return SystemResult.success("打开任务布告栏。")
+
+
+# 请求打开 TWIGLING_DETAIL 模态面板。
+# ctx：包含 Player 和 TwiglingDetailComp 的交互上下文。
+func open_twigling_detail(ctx: InteractionCtx) -> SystemResult:
+	if ctx == null or not ctx.actor is PlayerCtrl or not ctx.action_target is TwiglingDetailComp:
+		return SystemResult.failure("小人详情缺少有效上下文。")
+	if active_modal != ModalUi.NONE:
+		return SystemResult.failure("当前已有模态界面打开。")
+
+	var previous := active_modal
+	active_modal = ModalUi.TWIGLING_DETAIL
+	active_player = ctx.actor as PlayerCtrl
+	active_context = ctx
+	active_modal_changed.emit(previous, active_modal)
+	twigling_detail_open_requested.emit(ctx)
+	return SystemResult.success("打开小人详情。")
 
 
 # 在面板完成安全清理后提交关闭状态。

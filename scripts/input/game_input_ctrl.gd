@@ -31,6 +31,9 @@ const CANCEL_ACTION := &"ui_cancel"
 # 当前场景中的任务布告栏面板控制器。
 @export var task_board_panel: TaskBoardPanelCtrl = null
 
+# 当前场景中的小人详情面板控制器。
+@export var twigling_detail_panel: TwiglingDetailPanelCtrl = null
+
 # 当前是否需要等待物理交互键真正松开后才恢复 held 查询。
 var _interact_suppressed_until_release := false
 
@@ -46,6 +49,8 @@ func _ready() -> void:
 	assert(player_panel != null, "GameInputCtrl：缺少 PlayerPanel。")
 	assert(facility_panel != null, "GameInputCtrl：缺少 FacilityPanel。")
 	assert(talk_panel != null, "GameInputCtrl：缺少 TalkPanel。")
+	assert(task_board_panel != null, "GameInputCtrl：缺少 TaskBoardPanel。")
+	assert(twigling_detail_panel != null, "GameInputCtrl：缺少 TwiglingDetailPanel。")
 
 	player.bind_input_ctrl(self)
 	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
@@ -89,6 +94,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			assert(is_instance_valid(task_board_panel), "GameInputCtrl：TASK_BOARD 状态缺少面板控制器。")
 			if is_instance_valid(task_board_panel):
 				task_board_panel.try_close_panel()
+		elif modal == UiStateService.ModalUi.TWIGLING_DETAIL:
+			twigling_detail_panel.try_close_panel()
 		return
 
 	if event.is_action_pressed(PLAYER_PANEL_ACTION):
@@ -110,6 +117,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			assert(is_instance_valid(task_board_panel), "GameInputCtrl：TASK_BOARD 状态缺少面板控制器。")
 			if is_instance_valid(task_board_panel):
 				task_board_panel.try_cancel_or_close_panel()
+		elif modal == UiStateService.ModalUi.TWIGLING_DETAIL:
+			twigling_detail_panel.try_close_panel()
 		else:
 			facility_panel.try_close_panel()
 

@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/task_board/task_board_view.gd" id="1_view"]
 [ext_resource type="PackedScene" path="res://scenes/ui/task_board/transfer_request_editor_view.tscn" id="2_editor"]
 [ext_resource type="PackedScene" path="res://scenes/ui/task_board/harvest_request_editor_view.tscn" id="3_harvest_editor"]
+[ext_resource type="PackedScene" path="res://scenes/ui/task_board/craft_request_editor_view.tscn" id="4_craft_editor"]
 
 [node name="TaskBoardView" type="Control"]
 custom_minimum_size = Vector2(880, 450)
@@ -15,6 +16,7 @@ grow_vertical = 2
 script = ExtResource("1_view")
 transfer_editor_scene = ExtResource("2_editor")
 harvest_editor_scene = ExtResource("3_harvest_editor")
+craft_editor_scene = ExtResource("4_craft_editor")
 
 [node name="RootVBox" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -49,6 +51,12 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 36)
 layout_mode = 2
 text = "新建采集"
+
+[node name="CraftButton" type="Button" parent="RootVBox/Toolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 36)
+layout_mode = 2
+text = "新建制作"
 
 [node name="Body" type="HSplitContainer" parent="RootVBox"]
 layout_mode = 2

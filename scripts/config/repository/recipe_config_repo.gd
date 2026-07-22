@@ -20,6 +20,31 @@ func get_recipe(recipe_id: int) -> GlobalConfig.CommonRecipe:
 	return _table.get_item(recipe_id)
 
 
+# 返回全部配方稳定 ID，按升序排列。
+# 形参：无。
+func get_recipe_ids() -> Array[int]:
+	var result: Array[int] = []
+	for recipe: GlobalConfig.CommonRecipe in _table.get_data_list():
+		result.append(recipe.id)
+	result.sort()
+	return result
+
+
+# 返回能够产出指定物品的全部配方，按 recipe_id 降序排列。
+# item_id：准备作为制作目标的有效物品 ID。
+func get_recipes_producing(item_id: int) -> Array[GlobalConfig.CommonRecipe]:
+	var result: Array[GlobalConfig.CommonRecipe] = []
+	for recipe: GlobalConfig.CommonRecipe in _table.get_data_list():
+		for output: GlobalConfig.ItemPair in recipe.outputs:
+			if output.id == item_id and output.amount > 0:
+				result.append(recipe)
+				break
+	result.sort_custom(func(left: GlobalConfig.CommonRecipe, right: GlobalConfig.CommonRecipe) -> bool:
+		return left.id > right.id
+	)
+	return result
+
+
 # 按 item_id 汇总并排序指定配方的单轮触媒需求；触媒数量不乘设施 batch_size。
 # recipe_id：需要查询的配方 ID。
 func get_cycle_catalysts(recipe_id: int) -> Array[ItemStack]:

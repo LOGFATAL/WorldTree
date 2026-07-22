@@ -1,0 +1,181 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/task_board/craft_request_editor_view.gd" id="1_editor"]
+
+[node name="CraftRequestEditorView" type="Control"]
+custom_minimum_size = Vector2(360, 520)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_editor")
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_scroll_mode = 0
+
+[node name="EditorVBox" type="VBoxContainer" parent="Scroll"]
+custom_minimum_size = Vector2(340, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "制作需求"
+
+[node name="ModeSegments" type="HBoxContainer" parent="Scroll/EditorVBox"]
+layout_mode = 2
+
+[node name="OneShotButton" type="Button" parent="Scroll/EditorVBox/ModeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "一次性"
+
+[node name="StandingButton" type="Button" parent="Scroll/EditorVBox/ModeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "长期"
+
+[node name="TargetLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "目标物品"
+
+[node name="TargetOption" type="OptionButton" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="RecipeLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "最终配方"
+
+[node name="RecipeSegments" type="HBoxContainer" parent="Scroll/EditorVBox"]
+layout_mode = 2
+
+[node name="AutoRecipeButton" type="Button" parent="Scroll/EditorVBox/RecipeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "自动"
+
+[node name="SpecificRecipeButton" type="Button" parent="Scroll/EditorVBox/RecipeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "指定"
+
+[node name="RecipeOption" type="OptionButton" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="IngredientLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "原料来源"
+
+[node name="IngredientOption" type="OptionButton" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CatalystSection" type="VBoxContainer" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CatalystLabel" type="Label" parent="Scroll/EditorVBox/CatalystSection"]
+layout_mode = 2
+text = "触媒来源"
+
+[node name="CatalystOption" type="OptionButton" parent="Scroll/EditorVBox/CatalystSection"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FacilityLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "加工设施"
+
+[node name="FacilityOption" type="OptionButton" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="DestinationLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "成品仓库"
+
+[node name="DestinationOption" type="OptionButton" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="AmountSpin" type="SpinBox" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 1.0
+max_value = 99999.0
+value = 1.0
+prefix = "数量 "
+
+[node name="BatchSpin" type="SpinBox" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 1.0
+max_value = 99999.0
+value = 1.0
+prefix = "单批 "
+
+[node name="WorkerSpin" type="SpinBox" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 1.0
+max_value = 99.0
+value = 1.0
+prefix = "小人数 "
+
+[node name="AssigneeSegments" type="HBoxContainer" parent="Scroll/EditorVBox"]
+layout_mode = 2
+
+[node name="AnyButton" type="Button" parent="Scroll/EditorVBox/AssigneeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "自动安排"
+
+[node name="SpecificButton" type="Button" parent="Scroll/EditorVBox/AssigneeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "指定小人"
+
+[node name="TwiglingList" type="ItemList" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+select_mode = 1
+
+[node name="ActionRow" type="HBoxContainer" parent="Scroll/EditorVBox"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 8
+
+[node name="CancelButton" type="Button" parent="Scroll/EditorVBox/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "取消"
+
+[node name="SubmitButton" type="Button" parent="Scroll/EditorVBox/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "发布"

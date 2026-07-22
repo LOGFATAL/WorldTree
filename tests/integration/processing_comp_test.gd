@@ -301,6 +301,16 @@ func _test_save_round_trip_states() -> bool:
 			"pending_outputs": pending_outputs,
 		},
 	]
+	var player_control := {
+		"control_owner_kind": ProcessingComp.ControlOwnerKind.PLAYER_CONTINUOUS,
+		"control_owner_id": "",
+		"craft_order_id": "",
+		"cycle_limit": 0,
+		"cycles_completed": 0,
+		"craft_stop_requested": false,
+	}
+	for index: int in range(1, cases.size()):
+		cases[index].merge(player_control)
 
 	for save_data: Dictionary in cases:
 		var fixture := _make_fixture()

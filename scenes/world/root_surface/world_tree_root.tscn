@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" uid="uid://bb4rfvwvji7hu" path="res://scenes/ui/facility/world_tree_view.tscn" id="7_yhk6h"]
 [ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="8_jwuqv"]
 [ext_resource type="Script" uid="uid://crslifpgto2bn" path="res://scripts/components/processing_comp.gd" id="9_processing"]
+[ext_resource type="Script" path="res://scripts/components/work_point_comp.gd" id="10_work_point"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
 radius = 64.0
@@ -32,16 +33,23 @@ metadata/_custom_type_script = "uid://cpqxeiestr44v"
 [node name="InputContainer" type="Node" parent="."]
 script = ExtResource("3_khigt")
 
-[node name="WaterStorageBinder" type="Node" parent="." unique_id=1333683551 node_paths=PackedStringArray("facility_comp", "container")]
+[node name="FacilityWorkPoint" type="Node2D" parent="."]
+position = Vector2(0, 24)
+script = ExtResource("10_work_point")
+waiting_capacity = 2
+
+[node name="WaterStorageBinder" type="Node" parent="." unique_id=1333683551 node_paths=PackedStringArray("facility_comp", "work_point", "container")]
 script = ExtResource("4_lxl1x")
 facility_comp = NodePath("../FacilityComp")
 storage_key = &"water"
+work_point = NodePath("../FacilityWorkPoint")
 container = NodePath("../WaterContainer")
 
-[node name="InputStorageBinder" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "container")]
+[node name="InputStorageBinder" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "work_point", "container")]
 script = ExtResource("4_lxl1x")
 facility_comp = NodePath("../FacilityComp")
 storage_key = &"input"
+work_point = NodePath("../FacilityWorkPoint")
 container = NodePath("../InputContainer")
 
 [node name="ProcessingComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "input_container", "output_container")]

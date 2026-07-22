@@ -20,6 +20,16 @@ func get_item(item_id: int) -> GlobalConfig.CommonItem:
 	return _table.get_item(item_id)
 
 
+# 按 item_id 升序返回完整有效物品目录。
+# 形参：无。
+func get_items() -> Array[GlobalConfig.CommonItem]:
+	var result := _table.get_data_list().duplicate()
+	result.sort_custom(func(left: GlobalConfig.CommonItem, right: GlobalConfig.CommonItem) -> bool:
+		return left.id < right.id
+	)
+	return result
+
+
 # 根据物品 ID 查询当前使用的显示名称。
 # item_id：物品配置 ID。
 func get_display_name(item_id: int) -> String:

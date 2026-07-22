@@ -185,12 +185,156 @@ func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	var domain_validation := _validate_adjusted_snapshot(adjusted_snapshot)
 	if not domain_validation.succeeded:
 		return domain_validation
+	var craft_owner_validation := _validate_craft_processing_owners(adjusted_snapshot)
+	if not craft_owner_validation.succeeded:
+		return craft_owner_validation
 	return SystemResult.success("完整隐藏恢复计划已经建立。", {
 		"snapshot": adjusted_snapshot,
 		"drop_plans": drop_plans,
 		"removed_audit": removed_audit,
 		"overflow_total": _sum_nested_amounts(overflow_by_region),
 	})
+
+
+# 交叉验证 CraftOrder 与世界树/普通设施 ProcessingComp 的稳定 owner 一一对应。
+# snapshot：已经通过全部分区基础验证的 schema v11 候选。
+func _validate_craft_processing_owners(snapshot: Dictionary) -> SystemResult:
+	var tasks := snapshot["twigling_tasks"] as Dictionary
+	var craft_orders: Dictionary[String, Dictionary] = {}
+	for raw_order: Variant in tasks["active_orders"] as Array:
+		if not raw_order is Dictionary:
+			continue
+		var order := raw_order as Dictionary
+		if int(order.get("order_kind", -1)) != TwiglingWorkOrder.OrderKind.CRAFT:
+			continue
+		craft_orders[String(order["order_id"])] = order
+	var processing_owners: Dictionary[String, Dictionary] = {}
+	var world_tree := snapshot["world_tree"] as Dictionary
+	var world_tree_processing := world_tree.get("processing") as Dictionary
+	var world_tree_result := _record_craft_processing_owner(
+		processing_owners,
+		world_tree_processing,
+		&"root_surface",
+		world_tree_ctrl.facility_comp.instance_id
+	)
+	if not world_tree_result.succeeded:
+		return world_tree_result
+	var regions := snapshot["regions"] as Dictionary
+	for raw_region_id: Variant in regions:
+		var region_data := regions[raw_region_id] as Dictionary
+		var facilities := region_data.get("facilities") as Dictionary
+		if facilities == null:
+			continue
+		for raw_instance_id: Variant in facilities:
+			var facility := facilities[raw_instance_id] as Dictionary
+			if facility == null or not facility.get("processing") is Dictionary:
+				continue
+			var result := _record_craft_processing_owner(
+				processing_owners,
+				facility["processing"] as Dictionary,
+				StringName(raw_region_id),
+				StringName(raw_instance_id)
+			)
+			if not result.succeeded:
+				return result
+	for order_id: String in craft_orders:
+		var order := craft_orders[order_id]
+		var processing_required := int(order["phase"]) == TwiglingCraftOrder.Phase.PROCESSING
+		if processing_required != processing_owners.has(order_id):
+			return SystemResult.failure("制作订单与 ProcessingComp owner 数量不一致。")
+		if not processing_required:
+			continue
+		var owner := processing_owners[order_id]
+		var selector := order["facility_selector"] as Dictionary
+		if StringName(selector.get("region_id", "")) != owner["region_id"]:
+			return SystemResult.failure("制作订单与 ProcessingComp 所属区域不一致。")
+		if StringName(selector.get("facility_instance_id", "")) != owner["facility_instance_id"]:
+			return SystemResult.failure("制作订单与 ProcessingComp 设施身份不一致。")
+		if int(order["current_recipe_id"]) != int(owner["recipe_id"]):
+			return SystemResult.failure("制作订单与 ProcessingComp 配方不一致。")
+		var output_result := _get_saved_craft_output_amounts(snapshot, owner)
+		if not output_result.succeeded:
+			return output_result
+		var output_amounts := output_result.changes["amounts"] as Dictionary
+		for raw_item_id: Variant in order["output_credit"] as Dictionary:
+			if int(order["output_credit"][raw_item_id]) > int(output_amounts.get(String(raw_item_id), 0)):
+				return SystemResult.failure("制作订单 output_credit 超过设施 output 实际库存。")
+	for owner_id: String in processing_owners:
+		if not craft_orders.has(owner_id):
+			return SystemResult.failure("ProcessingComp 指向不存在的 CraftOrder。")
+	return SystemResult.success("制作订单与加工 owner 交叉验证通过。")
+
+
+func _record_craft_processing_owner(
+	owners: Dictionary[String, Dictionary],
+	processing: Dictionary,
+	region_id: StringName,
+	facility_instance_id: StringName
+) -> SystemResult:
+	if processing == null or processing.get("state") == "IDLE":
+		return SystemResult.success()
+	if int(processing.get("control_owner_kind", 0)) != ProcessingComp.ControlOwnerKind.CRAFT_BATCH:
+		return SystemResult.success()
+	var owner_id := String(processing.get("control_owner_id", ""))
+	if owner_id.is_empty() or owners.has(owner_id):
+		return SystemResult.failure("制作 ProcessingComp owner 为空或重复。")
+	owners[owner_id] = {
+		"region_id": region_id,
+		"facility_instance_id": facility_instance_id,
+		"recipe_id": int(processing.get("recipe_id", 0)),
+	}
+	return SystemResult.success()
+
+
+func _get_saved_craft_output_amounts(snapshot: Dictionary, owner: Dictionary) -> SystemResult:
+	var region_id := owner["region_id"] as StringName
+	var instance_id := owner["facility_instance_id"] as StringName
+	if instance_id == world_tree_ctrl.facility_comp.instance_id:
+		return SystemResult.success("世界树制作 output 已定位。", {
+			"amounts": _sum_saved_slots((snapshot["world_tree"] as Dictionary)["water_slots"] as Array),
+		})
+	var region := region_host_ctrl.get_registered_region(region_id)
+	var runtime_facility: FacilitySaveComp = null
+	if is_instance_valid(region) and is_instance_valid(region.region_save_ctrl):
+		for facility: FacilitySaveComp in region.region_save_ctrl.facilities:
+			if facility.get_facility_instance_id() == instance_id:
+				runtime_facility = facility
+				break
+	if not is_instance_valid(runtime_facility) or not is_instance_valid(runtime_facility.processing_comp):
+		return SystemResult.failure("制作订单 output 所属设施不存在。")
+	var output_binder: FacilityStorageBinder = null
+	for binder: FacilityStorageBinder in runtime_facility.storage_binders:
+		if binder.container == runtime_facility.processing_comp.output_container:
+			output_binder = binder
+			break
+	if not is_instance_valid(output_binder):
+		return SystemResult.failure("制作订单设施缺少 output Binder。")
+	var region_data := (snapshot["regions"] as Dictionary).get(String(region_id)) as Dictionary
+	if region_data == null or not region_data.get("facilities") is Dictionary:
+		return SystemResult.failure("制作订单候选存档缺少所属区域设施。")
+	var facilities := region_data["facilities"] as Dictionary
+	if not facilities.get(String(instance_id)) is Dictionary:
+		return SystemResult.failure("制作订单候选存档缺少所属设施。")
+	var facility_data := facilities[String(instance_id)] as Dictionary
+	var containers := facility_data.get("containers") as Dictionary
+	if containers == null or not containers.get(String(output_binder.storage_key)) is Array:
+		return SystemResult.failure("制作订单候选存档缺少设施 output 容器。")
+	return SystemResult.success("制作设施 output 已定位。", {
+		"amounts": _sum_saved_slots(containers[String(output_binder.storage_key)] as Array),
+	})
+
+
+func _sum_saved_slots(slots: Array) -> Dictionary:
+	var result := {}
+	for raw_slot: Variant in slots:
+		if not raw_slot is Dictionary:
+			continue
+		var slot := raw_slot as Dictionary
+		var item_id := int(slot.get("item_id", 0))
+		var amount := int(slot.get("amount", 0))
+		if item_id > 0 and amount > 0:
+			result[str(item_id)] = int(result.get(str(item_id), 0)) + amount
+	return result
 
 
 # 验证已经完成容器重装和地面规划的领域快照。

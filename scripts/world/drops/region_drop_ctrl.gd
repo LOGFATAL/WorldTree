@@ -171,6 +171,27 @@ func try_distribute_items(target: ItemContainerComp, origin: Vector2, items: Arr
 	return _build_distribution_success(items, target, plan_result.changes)
 
 
+# 无副作用地验证一批物品能否完整落到区域地面。
+# origin/items：运行时来源坐标和必须完整落地的物品堆。
+func can_drop_items(origin: Vector2, items: Array[ItemStack]) -> SystemResult:
+	if _transaction_locked or not is_runtime_ready() or not _is_finite_vector(origin):
+		return SystemResult.failure("当前不能建立地面物品计划。")
+	return _build_runtime_ground_plan(region_ctrl.to_local(origin), items)
+
+
+# 把一批不属于任何容器的物品完整提交到区域地面。
+# origin/items：运行时来源坐标和必须完整落地的物品堆。
+func try_drop_items(origin: Vector2, items: Array[ItemStack]) -> SystemResult:
+	var plan_result := can_drop_items(origin, items)
+	if not plan_result.succeeded:
+		return plan_result
+	_transaction_locked = true
+	var new_drops := _commit_ground_plan(plan_result.changes, false)
+	_enable_new_drops(new_drops)
+	_transaction_locked = false
+	return SystemResult.success("物品已经完整放到区域地面。")
+
+
 # 尝试把一个掉落的可接收部分转移到指定容器。
 # drop_id：准备拾取的稳定地面 ID。
 # target：接收物品的目标容器。
