@@ -1,0 +1,991 @@
+extends Node
+class_name TwiglingTransferWorkCtrl
+
+# 搬运执行控制器：只负责端点解析、导航、取货、交货、退回和掉落。
+# 需求发布、全局排序、执行者归属和订单存档由父级 TwiglingTaskCtrl 独占。
+
+# 端点在当前搬运步骤中的物流用途。
+enum EndpointAccess {
+	ANY,
+	PICKUP,
+	DELIVERY,
+}
+
+# 当前 Main 的永久区域宿主。
+@export var region_host_ctrl: RegionHostCtrl = null
+
+# 当前 Main 的唯一嫩枝名册。
+@export var twigling_roster_ctrl: TwiglingRosterCtrl = null
+
+# 每张活动订单的临时到达目标；不是存档、WorkPoint 票据或设施占用。
+var _arrival_targets: Dictionary[StringName, Node2D] = {}
+
+# 已经绑定导航回调的嫩枝稳定 ID。
+var _connected_twigling_ids: Dictionary[StringName, bool] = {}
+
+# Main 整体退出期间不再处理导航回调和掉落恢复。
+var _shutting_down: bool = false
+
+
+# 子节点就绪时验证永久依赖并绑定当前名册中的嫩枝导航信号。
+# 形参：无。
+func _ready() -> void:
+	assert(is_instance_valid(region_host_ctrl), "TwiglingTransferWorkCtrl：缺少 RegionHostCtrl。")
+	assert(is_instance_valid(twigling_roster_ctrl), "TwiglingTransferWorkCtrl：缺少 TwiglingRosterCtrl。")
+	assert(get_parent() != null, "TwiglingTransferWorkCtrl：缺少父级任务控制器。")
+	twigling_roster_ctrl.twigling_created.connect(_on_twigling_created)
+	for twigling: TwiglingCtrl in twigling_roster_ctrl.get_twiglings():
+		_connect_twigling(twigling)
+
+
+# Main 整体销毁时清理临时导航目标，不触发订单业务终结。
+# 形参：无。
+func _exit_tree() -> void:
+	_shutting_down = true
+	_arrival_targets.clear()
+
+
+# 根据精确稳定端点解析当前区域、设施存档组件和容器。
+# endpoint：region_id/facility_instance_id/storage_key 三元组；access：本次物流用途。
+func resolve_endpoint(endpoint: Dictionary, access: EndpointAccess = EndpointAccess.ANY) -> SystemResult:
+	if not TwiglingTransferRequest.is_endpoint_valid(endpoint):
+		return SystemResult.failure("搬运端点格式无效。")
+	var region_id := StringName(endpoint["region_id"])
+	var region := region_host_ctrl.get_registered_region(region_id)
+	if not is_instance_valid(region):
+		return SystemResult.failure("搬运端点所属区域尚未准备。", {"reason": &"REGION_INACTIVE"})
+	var facility := _find_facility(region, StringName(endpoint["facility_instance_id"]))
+	if not is_instance_valid(facility) or not is_instance_valid(facility.facility_comp):
+		return SystemResult.failure("搬运端点设施不存在。", {"reason": &"SOURCE_INVALID"})
+	var binder := _find_binder(facility, StringName(endpoint["storage_key"]))
+	if not is_instance_valid(binder) or not binder.is_storage_available():
+		return SystemResult.failure("搬运端点存储当前不可用。", {"reason": &"SOURCE_INVALID"})
+	var access_validation := _validate_binder_access(binder, access)
+	if not access_validation.succeeded:
+		return access_validation
+	var anchor := _find_facility_anchor(facility.facility_comp)
+	if not is_instance_valid(anchor):
+		return SystemResult.failure("搬运端点缺少导航锚点。", {"reason": &"TARGET_INVALID"})
+	return SystemResult.success("搬运端点有效。", {
+		"region": region,
+		"facility": facility,
+		"binder": binder,
+		"anchor": anchor,
+	})
+
+
+# 验证搬运需求的两个端点允许当前物流方向。
+# request：待发布或更新的搬运需求。
+func validate_request_endpoints(request: TwiglingTransferRequest) -> SystemResult:
+	if not is_instance_valid(request):
+		return SystemResult.failure("搬运需求无效。")
+	if not request.validate_request(not request.request_id.is_empty()).succeeded:
+		return SystemResult.failure("搬运需求字段无效。")
+	var source_result := _find_endpoint_binder(request.source_selector)
+	if not source_result.succeeded:
+		return source_result
+	var source_access := _validate_binder_access(
+		source_result.changes["binder"] as FacilityStorageBinder, EndpointAccess.PICKUP
+	)
+	if not source_access.succeeded:
+		return source_access
+	var target_result := _find_endpoint_binder(request.destination_selector)
+	if not target_result.succeeded:
+		return target_result
+	var target_access := _validate_binder_access(
+		target_result.changes["binder"] as FacilityStorageBinder, EndpointAccess.DELIVERY
+	)
+	if not target_access.succeeded:
+		return target_access
+	return SystemResult.success("搬运需求端点权限有效。")
+
+
+# 计算某份需求在当前世界和已有订单承诺下可生成的最大搬运量。
+# request：候选或活动 TransferRequest；orders：当前全部活动订单；exclude_order_id：可选排除订单。
+func calculate_assignable_amount(
+	request: TwiglingTransferRequest,
+	orders: Array[TwiglingTransferOrder],
+	exclude_order_id: StringName = &""
+) -> int:
+	var require_identity := not request.request_id.is_empty() if is_instance_valid(request) else false
+	if not is_instance_valid(request) or not request.validate_request(require_identity).succeeded:
+		return 0
+	var source_result := resolve_endpoint(request.source_selector, EndpointAccess.PICKUP)
+	var target_result := resolve_endpoint(request.destination_selector, EndpointAccess.DELIVERY)
+	if not source_result.succeeded or not target_result.succeeded:
+		return 0
+	var source_region := source_result.changes["region"] as RegionCtrl
+	var target_region := target_result.changes["region"] as RegionCtrl
+	if source_region != target_region or not source_region.is_region_active():
+		return 0
+	var source := (source_result.changes["binder"] as FacilityStorageBinder).container
+	var target := (target_result.changes["binder"] as FacilityStorageBinder).container
+	var source_reserved := _get_source_reserved(request.source_selector, request.item_id, orders, exclude_order_id)
+	var target_reserved := _get_target_reserved_stacks(request.destination_selector, orders, exclude_order_id)
+	var source_available := maxi(source.get_amount(request.item_id) - source_reserved, 0)
+	var target_gap := _get_target_gap(request, target, target_reserved)
+	var maximum := mini(mini(source_available, target_gap), request.batch_limit)
+	return _get_target_capacity(target, request.item_id, maximum, target_reserved)
+
+
+# 验证一个待分配订单和候选嫩枝能够在当前区域建立来源导航。
+# order：PENDING 搬运订单；twigling：候选执行者。
+func can_assign_order(order: TwiglingTransferOrder, twigling: TwiglingCtrl) -> SystemResult:
+	if not is_instance_valid(order) or not is_instance_valid(twigling):
+		return SystemResult.failure("搬运订单或执行者无效。")
+	var request := _get_task_ctrl().get_request(order.request_id) as TwiglingTransferRequest
+	if not is_instance_valid(request):
+		return SystemResult.failure("搬运订单所属需求不存在。")
+	if not request.accepts_assignee(twigling.actor_instance_id):
+		return SystemResult.failure("执行者不在需求指定集合内。")
+	var source_result := resolve_endpoint(order.source_endpoint, EndpointAccess.PICKUP)
+	var target_result := resolve_endpoint(order.target_endpoint, EndpointAccess.DELIVERY)
+	if not source_result.succeeded or not target_result.succeeded:
+		return SystemResult.failure("搬运订单端点当前不可用。")
+	var region := source_result.changes["region"] as RegionCtrl
+	if region != target_result.changes["region"] or twigling.get_region_ctrl() != region:
+		return SystemResult.failure("搬运订单和执行者必须属于同一区域。")
+	if not region.is_region_active() or twigling.inventory.get_total_amount() != 0 or twigling.nav_ctrl.is_navigating():
+		return SystemResult.failure("执行者当前不能领取搬运订单。")
+	var target_result_position := _get_arrival_target(order, order.source_endpoint, "source", EndpointAccess.PICKUP)
+	if not target_result_position.succeeded:
+		return target_result_position
+	var path_result := region.region_navigation_ctrl.build_path(
+		twigling, target_result_position.changes["target"] as Node2D
+	)
+	return path_result if not path_result.succeeded else SystemResult.success("搬运订单可以分配。", {
+		"distance": _calculate_path_distance(twigling.global_position, path_result.changes["path"]),
+	})
+
+
+# 从订单当前阶段开始或重新开始导航；不修改订单公共归属。
+# order：已经由 TaskCtrl 分配执行者的活动订单。
+func start_order_navigation(order: TwiglingTransferOrder) -> SystemResult:
+	if not is_instance_valid(order) or order.assigned_twigling_id.is_empty():
+		return SystemResult.failure("搬运订单缺少执行者。")
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	if not is_instance_valid(twigling):
+		return SystemResult.failure("搬运订单执行者不存在。")
+	var endpoint := order.source_endpoint if order.phase in [
+		TwiglingTransferOrder.Phase.TO_SOURCE,
+		TwiglingTransferOrder.Phase.RETURN_TO_SOURCE,
+	] else order.target_endpoint
+	var access := EndpointAccess.PICKUP
+	if order.phase != TwiglingTransferOrder.Phase.TO_SOURCE:
+		access = EndpointAccess.DELIVERY
+	var role := "source" if order.phase in [
+		TwiglingTransferOrder.Phase.TO_SOURCE,
+		TwiglingTransferOrder.Phase.RETURN_TO_SOURCE,
+	] else "target"
+	var target_result := _get_arrival_target(order, endpoint, role, access)
+	if not target_result.succeeded:
+		return target_result
+	var navigation_result := twigling.nav_ctrl.try_navigate_to(target_result.changes["target"] as Node2D)
+	if not navigation_result.succeeded:
+		return SystemResult.failure("搬运订单导航未能开始。", {"reason": &"NO_PATH"})
+	return navigation_result
+
+
+# 请求取消订单；携货订单只尝试一次交付，失败后退回来源或掉落。
+# order：需要安全终结的活动订单。
+func request_cancel_order(order: TwiglingTransferOrder) -> SystemResult:
+	if not is_instance_valid(order):
+		return SystemResult.success("搬运订单已经终结。")
+	if order.cargo_amount <= 0:
+		return _finish_unloaded_order(order)
+	if order.phase == TwiglingTransferOrder.Phase.TO_TARGET:
+		var target_result := resolve_endpoint(order.target_endpoint, EndpointAccess.DELIVERY)
+		var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+		if target_result.succeeded and order.status == TwiglingWorkOrder.Status.ACTIVE:
+			if is_instance_valid(twigling) and twigling.nav_ctrl.is_navigating():
+				return SystemResult.success("携货订单将在目标提交边界安全停止。")
+			var navigation_result := start_order_navigation(order)
+			if navigation_result.succeeded:
+				return navigation_result
+	if order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
+		var returning_twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+		if is_instance_valid(returning_twigling) and returning_twigling.nav_ctrl.is_navigating():
+			return SystemResult.success("携货订单正在退回来源。")
+	return _start_return_flow(order)
+
+
+# 尝试恢复一个 WAITING 订单；停止中的需求不会重新等待无限条件。
+# order：当前 WAITING 订单。
+func resume_waiting_order(order: TwiglingTransferOrder) -> SystemResult:
+	if not is_instance_valid(order) or order.status != TwiglingWorkOrder.Status.WAITING:
+		return SystemResult.success()
+	if order.phase == TwiglingTransferOrder.Phase.TO_TARGET:
+		var target_result := resolve_endpoint(order.target_endpoint, EndpointAccess.DELIVERY)
+		if target_result.succeeded:
+			var target := (target_result.changes["binder"] as FacilityStorageBinder).container
+			if target.can_add_item(order.item_id, order.cargo_amount):
+				return _restart_active_navigation(order)
+			return _start_return_flow(order) if _is_stopping(order) else SystemResult.success()
+		return _start_return_flow(order)
+	if order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
+		var source_result := resolve_endpoint(order.source_endpoint, EndpointAccess.DELIVERY)
+		if source_result.succeeded:
+			var source := (source_result.changes["binder"] as FacilityStorageBinder).container
+			if source.can_add_item(order.item_id, order.cargo_amount):
+				return _restart_active_navigation(order)
+		return _drop_order_cargo(order)
+	return SystemResult.failure("等待中的搬运订单阶段无效。")
+
+
+# 验证当前订单执行者的 Inventory 与保存阶段一致。
+# order：候选恢复订单；twigling_save_data：可选的完整名册快照。
+func validate_saved_order_actor(order: TwiglingTransferOrder, twigling_save_data: Dictionary = {}) -> SystemResult:
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	if not twigling_save_data.is_empty():
+		var units_value: Variant = twigling_save_data.get("units")
+		if not units_value is Dictionary:
+			return SystemResult.failure("搬运订单候选嫩枝名册无效。")
+		var units := units_value as Dictionary
+		if not units.get(String(order.assigned_twigling_id)) is Dictionary:
+			return SystemResult.failure("搬运订单执行者不在候选嫩枝名册中。")
+		var unit := units[String(order.assigned_twigling_id)] as Dictionary
+		if not unit.get("inventory_slots") is Array:
+			return SystemResult.failure("搬运订单执行者 Inventory 存档无效。")
+		return _validate_inventory_slot_data(order, unit["inventory_slots"] as Array)
+	if not is_instance_valid(twigling):
+		return SystemResult.failure("搬运订单执行者不存在。")
+	var total_amount := twigling.inventory.get_total_amount()
+	var cargo_amount := twigling.inventory.get_amount(order.item_id)
+	if order.phase == TwiglingTransferOrder.Phase.TO_SOURCE and total_amount != 0:
+		return SystemResult.failure("前往来源阶段执行者 Inventory 必须为空。")
+	if order.phase != TwiglingTransferOrder.Phase.TO_SOURCE \
+		and (cargo_amount != order.cargo_amount or total_amount != order.cargo_amount):
+		return SystemResult.failure("搬运订单 cargo 与执行者 Inventory 不一致。")
+	return SystemResult.success()
+
+
+# 联合验证全部非 PENDING 搬运订单的来源数量和目标容量承诺。
+# orders：候选活动订单；regions_save_data：空字典验证当前运行时，否则验证候选 regions 快照。
+func validate_order_reservations(
+	orders: Array[TwiglingTransferOrder],
+	regions_save_data: Dictionary = {}
+) -> SystemResult:
+	var source_groups: Dictionary[String, Dictionary] = {}
+	var target_groups: Dictionary[String, Dictionary] = {}
+	for order: TwiglingTransferOrder in orders:
+		if order.status == TwiglingWorkOrder.Status.PENDING:
+			continue
+		if order.phase == TwiglingTransferOrder.Phase.TO_SOURCE:
+			_add_reservation(source_groups, order.source_endpoint, order.item_id, order.planned_amount)
+			_add_reservation(target_groups, order.target_endpoint, order.item_id, order.planned_amount)
+		elif order.phase == TwiglingTransferOrder.Phase.TO_TARGET:
+			_add_reservation(target_groups, order.target_endpoint, order.item_id, order.cargo_amount)
+	var source_validation := _validate_source_reservation_groups(source_groups, regions_save_data)
+	if not source_validation.succeeded:
+		return source_validation
+	return _validate_target_reservation_groups(target_groups, regions_save_data)
+
+
+# 导航完成后根据订单阶段提交取货、交货或退回。
+# target：导航完成的临时到达目标；twigling_id：发送事件的小人 ID。
+func _on_navigation_completed(target: Node2D, twigling_id: StringName) -> void:
+	if _shutting_down:
+		return
+	var task_ctrl := _get_task_ctrl()
+	var order_id: StringName = task_ctrl.get_twigling_order_id(twigling_id)
+	var order := task_ctrl.get_order(order_id) as TwiglingTransferOrder
+	if not is_instance_valid(order) or not _is_expected_target(order, target):
+		return
+	if not task_ctrl.begin_transfer_transaction(order.order_id):
+		_on_navigation_completed.call_deferred(target, twigling_id)
+		return
+	match order.phase:
+		TwiglingTransferOrder.Phase.TO_SOURCE:
+			_pickup_order(order)
+		TwiglingTransferOrder.Phase.TO_TARGET:
+			_deliver_order(order)
+		TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
+			_return_order_to_source(order)
+	if task_ctrl.is_transaction_locked():
+		task_ctrl.end_transfer_transaction()
+
+
+# 导航失败后释放未取货订单，或继续携货恢复流程。
+# _target：失败目标；reason：导航层失败原因；twigling_id：发送事件的小人 ID。
+func _on_navigation_failed(_target: Variant, reason: StringName, twigling_id: StringName) -> void:
+	if _shutting_down:
+		return
+	var task_ctrl := _get_task_ctrl()
+	var order_id: StringName = task_ctrl.get_twigling_order_id(twigling_id)
+	var order := task_ctrl.get_order(order_id) as TwiglingTransferOrder
+	if not is_instance_valid(order):
+		return
+	if not task_ctrl.begin_transfer_transaction(order.order_id):
+		_on_navigation_failed.call_deferred(_target, reason, twigling_id)
+		return
+	if order.phase == TwiglingTransferOrder.Phase.TO_SOURCE:
+		task_ctrl.release_transfer_order(order, TwiglingTransferOrder.WaitReason.NO_PATH)
+	elif order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
+		_drop_order_cargo(order)
+	elif _is_stopping(order):
+		_start_return_flow(order)
+	else:
+		task_ctrl.set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.NO_PATH)
+	GameLog.debug(GameLog.SYSTEM, "嫩枝搬运导航暂时失败。", {
+		"order_id": order.order_id,
+		"reason": reason,
+	})
+	task_ctrl.end_transfer_transaction()
+
+
+# 把非业务主动取消按普通导航失败处理。
+# target：取消目标；reason：稳定取消原因；twigling_id：发送事件的小人 ID。
+func _on_navigation_cancelled(target: Variant, reason: StringName, twigling_id: StringName) -> void:
+	_on_navigation_failed(target, reason, twigling_id)
+
+
+# 到达来源后原子把实际可搬数量转入嫩枝 Inventory。
+# order：TO_SOURCE 活动订单。
+func _pickup_order(order: TwiglingTransferOrder) -> void:
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	var source_result := resolve_endpoint(order.source_endpoint, EndpointAccess.PICKUP)
+	var target_request := _get_task_ctrl().get_request(order.request_id) as TwiglingTransferRequest
+	if not is_instance_valid(twigling) or not source_result.succeeded or not is_instance_valid(target_request):
+		_get_task_ctrl().release_transfer_order(order, TwiglingTransferOrder.WaitReason.SOURCE_INVALID)
+		return
+	if twigling.inventory.get_total_amount() != 0:
+		_get_task_ctrl().release_transfer_order(order, TwiglingTransferOrder.WaitReason.SOURCE_INVALID)
+		return
+	var source_binder := source_result.changes["binder"] as FacilityStorageBinder
+	var available_amount := mini(order.planned_amount, source_binder.container.get_amount(order.item_id))
+	available_amount = mini(
+		available_amount,
+		calculate_assignable_amount(target_request, _get_task_ctrl().get_orders(), order.order_id)
+	)
+	if available_amount <= 0:
+		_get_task_ctrl().release_transfer_order(order, TwiglingTransferOrder.WaitReason.SOURCE_EMPTY)
+		return
+	var source := (source_result.changes["binder"] as FacilityStorageBinder).container
+	var items: Array[ItemStack] = [ItemStack.new(order.item_id, available_amount)]
+	var plan_result := source.build_transfer_plan(twigling.inventory, items)
+	if not plan_result.succeeded:
+		_get_task_ctrl().release_transfer_order(order, TwiglingTransferOrder.WaitReason.SOURCE_EMPTY)
+		return
+	var source_plan := plan_result.changes["source_plan"] as Dictionary
+	var inventory_plan := plan_result.changes["target_plan"] as Dictionary
+	if not source.commit_slot_plan(source_plan, false):
+		_get_task_ctrl().release_transfer_order(order, TwiglingTransferOrder.WaitReason.SOURCE_EMPTY)
+		return
+	if not twigling.inventory.commit_slot_plan(inventory_plan, false):
+		source.rollback_slot_plan(source_plan)
+		_get_task_ctrl().release_transfer_order(order, TwiglingTransferOrder.WaitReason.SOURCE_EMPTY)
+		return
+	order.planned_amount = available_amount
+	order.cargo_amount = available_amount
+	order.phase = TwiglingTransferOrder.Phase.TO_TARGET
+	order.status = TwiglingWorkOrder.Status.ACTIVE
+	order.wait_reason = TwiglingTransferOrder.WaitReason.NONE
+	source.publish_slot_plan(source_plan)
+	twigling.inventory.publish_slot_plan(inventory_plan)
+	_get_task_ctrl().notify_transfer_order_changed(order.order_id)
+	var navigation_result := start_order_navigation(order)
+	if not navigation_result.succeeded:
+		_start_return_flow(order)
+
+
+# 到达目标后原子交货；目标满时，活动需求等待，停止需求立即退回。
+# order：TO_TARGET 携货订单。
+func _deliver_order(order: TwiglingTransferOrder) -> void:
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	var target_result := resolve_endpoint(order.target_endpoint, EndpointAccess.DELIVERY)
+	if not is_instance_valid(twigling):
+		return
+	if not target_result.succeeded:
+		_start_return_flow(order)
+		return
+	var target := (target_result.changes["binder"] as FacilityStorageBinder).container
+	var items: Array[ItemStack] = [ItemStack.new(order.item_id, order.cargo_amount)]
+	var plan_result := twigling.inventory.build_transfer_plan(target, items)
+	if not plan_result.succeeded:
+		if _is_stopping(order):
+			_start_return_flow(order)
+		else:
+			_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.TARGET_FULL)
+		return
+	var source_plan := plan_result.changes["source_plan"] as Dictionary
+	var target_plan := plan_result.changes["target_plan"] as Dictionary
+	if not twigling.inventory.commit_slot_plan(source_plan, false):
+		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.TARGET_FULL)
+		return
+	if not target.commit_slot_plan(target_plan, false):
+		twigling.inventory.rollback_slot_plan(source_plan)
+		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.TARGET_FULL)
+		return
+	var delivered_amount := order.cargo_amount
+	twigling.inventory.publish_slot_plan(source_plan)
+	target.publish_slot_plan(target_plan)
+	_get_task_ctrl().finish_transfer_order(order, TwiglingWorkOrder.Status.COMPLETED, delivered_amount)
+
+
+# 开始携货退回来源；容量或路径不足时直接进入本订单 cargo 掉地流程。
+# order：已经携货的活动订单。
+func _start_return_flow(order: TwiglingTransferOrder) -> SystemResult:
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	var source_result := resolve_endpoint(order.source_endpoint, EndpointAccess.DELIVERY)
+	if not is_instance_valid(twigling) or not source_result.succeeded:
+		return _drop_order_cargo(order)
+	var source := (source_result.changes["binder"] as FacilityStorageBinder).container
+	if not source.can_add_item(order.item_id, order.cargo_amount):
+		return _drop_order_cargo(order)
+	order.phase = TwiglingTransferOrder.Phase.RETURN_TO_SOURCE
+	order.status = TwiglingWorkOrder.Status.ACTIVE
+	order.wait_reason = TwiglingTransferOrder.WaitReason.NONE
+	_get_task_ctrl().notify_transfer_order_changed(order.order_id)
+	var navigation_result := start_order_navigation(order)
+	if navigation_result.succeeded:
+		return navigation_result
+	return _drop_order_cargo(order)
+
+
+# 到达来源后原子退回订单 cargo 并以取消终态结束。
+# order：RETURN_TO_SOURCE 携货订单。
+func _return_order_to_source(order: TwiglingTransferOrder) -> void:
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	var source_result := resolve_endpoint(order.source_endpoint, EndpointAccess.DELIVERY)
+	if not is_instance_valid(twigling) or not source_result.succeeded:
+		_drop_order_cargo(order)
+		return
+	var source := (source_result.changes["binder"] as FacilityStorageBinder).container
+	var items: Array[ItemStack] = [ItemStack.new(order.item_id, order.cargo_amount)]
+	var plan_result := twigling.inventory.build_transfer_plan(source, items)
+	if not plan_result.succeeded:
+		_drop_order_cargo(order)
+		return
+	var source_plan := plan_result.changes["source_plan"] as Dictionary
+	var target_plan := plan_result.changes["target_plan"] as Dictionary
+	if not twigling.inventory.commit_slot_plan(source_plan, false):
+		_drop_order_cargo(order)
+		return
+	if not source.commit_slot_plan(target_plan, false):
+		twigling.inventory.rollback_slot_plan(source_plan)
+		_drop_order_cargo(order)
+		return
+	twigling.inventory.publish_slot_plan(source_plan)
+	source.publish_slot_plan(target_plan)
+	_get_task_ctrl().finish_transfer_order(order, TwiglingWorkOrder.Status.CANCELLED, 0)
+
+
+# 把订单 cargo 从嫩枝 Inventory 原子投放到所属区域地面并取消订单。
+# order：已经携货且无法交货或退回的订单。
+func _drop_order_cargo(order: TwiglingTransferOrder) -> SystemResult:
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	if not is_instance_valid(twigling) or order.cargo_amount <= 0:
+		return SystemResult.failure("搬运订单 cargo 无法定位。")
+	var region := twigling.get_region_ctrl()
+	if not is_instance_valid(region) or not region.is_region_active():
+		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.REGION_INACTIVE)
+		return SystemResult.failure("订单所属区域当前未激活。")
+	var items: Array[ItemStack] = [ItemStack.new(order.item_id, order.cargo_amount)]
+	var plan_result := region.region_drop_ctrl.build_container_drop_plan(
+		twigling.inventory, twigling.global_position, items
+	)
+	if not plan_result.succeeded:
+		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.SOURCE_INVALID)
+		return plan_result
+	var plan := plan_result.changes
+	if not region.region_drop_ctrl.commit_container_drop_plan(plan):
+		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.SOURCE_INVALID)
+		return SystemResult.failure("搬运订单 cargo 掉落提交失败。")
+	region.region_drop_ctrl.publish_container_drop_plan(plan)
+	_get_task_ctrl().finish_transfer_order(order, TwiglingWorkOrder.Status.CANCELLED, 0)
+	return SystemResult.success("搬运订单 cargo 已经掉落。")
+
+
+# 终结未取货订单并释放执行者。
+# order：PENDING 或 TO_SOURCE 订单。
+func _finish_unloaded_order(order: TwiglingTransferOrder) -> SystemResult:
+	_get_task_ctrl().finish_transfer_order(order, TwiglingWorkOrder.Status.CANCELLED, 0)
+	return SystemResult.success("未取货搬运订单已经取消。")
+
+
+# 将 WAITING 订单切换回 ACTIVE 并重新下达导航。
+# order：当前等待订单。
+func _restart_active_navigation(order: TwiglingTransferOrder) -> SystemResult:
+	order.status = TwiglingWorkOrder.Status.ACTIVE
+	order.wait_reason = TwiglingTransferOrder.WaitReason.NONE
+	_get_task_ctrl().notify_transfer_order_changed(order.order_id)
+	var result := start_order_navigation(order)
+	if result.succeeded:
+		return result
+	if order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
+		return _drop_order_cargo(order)
+	_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.NO_PATH)
+	return result
+
+
+# 返回当前需求是否正在暂停或删除。
+# order：准备判断的活动搬运订单。
+func _is_stopping(order: TwiglingTransferOrder) -> bool:
+	var request := _get_task_ctrl().get_request(order.request_id) as TwiglingWorkRequest
+	if _get_task_ctrl().has_handoff_for_order(order.order_id):
+		return true
+	return is_instance_valid(request) and request.lifecycle in [
+		TwiglingWorkRequest.Lifecycle.PAUSING,
+		TwiglingWorkRequest.Lifecycle.CANCELLING,
+	]
+
+
+# 判断导航完成目标是否仍是该订单当前阶段的目标。
+# order：活动订单；target：导航层报告的目标节点。
+func _is_expected_target(order: TwiglingTransferOrder, target: Node2D) -> bool:
+	var role := "source" if order.phase in [
+		TwiglingTransferOrder.Phase.TO_SOURCE,
+		TwiglingTransferOrder.Phase.RETURN_TO_SOURCE,
+	] else "target"
+	return _arrival_targets.get(_target_key(order.order_id, role)) == target
+
+
+# 为端点创建临时、可走且不占用 WorkPoint 的到达目标。
+# order：活动订单；endpoint：目标端点；role：source/target；access：本次物流用途。
+func _get_arrival_target(
+	order: TwiglingTransferOrder,
+	endpoint: Dictionary,
+	role: String,
+	access: EndpointAccess
+) -> SystemResult:
+	var key := _target_key(order.order_id, role)
+	var existing := _arrival_targets.get(key) as Node2D
+	if is_instance_valid(existing):
+		return SystemResult.success("搬运到达目标已经存在。", {"target": existing})
+	var endpoint_result := resolve_endpoint(endpoint, access)
+	if not endpoint_result.succeeded:
+		return endpoint_result
+	var region := endpoint_result.changes["region"] as RegionCtrl
+	var anchor := endpoint_result.changes["anchor"] as Node2D
+	var search_centers: Array[Vector2] = [
+		anchor.global_position + Vector2(0, 64),
+		anchor.global_position + Vector2(0, -64),
+		anchor.global_position + Vector2(-64, 0),
+		anchor.global_position + Vector2(64, 0),
+	]
+	var position_result := SystemResult.failure("附近没有可走到达位置。")
+	for search_center: Vector2 in search_centers:
+		position_result = region.region_navigation_ctrl.find_available_position(search_center, {}, 2)
+		if position_result.succeeded:
+			break
+	if not position_result.succeeded:
+		position_result = region.region_navigation_ctrl.find_available_position(anchor.global_position, {}, -1)
+	if not position_result.succeeded:
+		return position_result
+	var target := Marker2D.new()
+	target.name = "Wt083Arrival_%s_%s" % [String(order.order_id), role]
+	region.add_child(target)
+	target.global_position = position_result.changes["position"] as Vector2
+	_arrival_targets[key] = target
+	return SystemResult.success("搬运到达目标已经建立。", {"target": target})
+
+
+# 绑定单只嫩枝的导航完成、失败、取消和退出事件。
+# twigling：已经登记到名册的正式嫩枝。
+func _connect_twigling(twigling: TwiglingCtrl) -> void:
+	if not is_instance_valid(twigling) or _connected_twigling_ids.has(twigling.actor_instance_id):
+		return
+	var twigling_id := twigling.actor_instance_id
+	_connected_twigling_ids[twigling_id] = true
+	twigling.nav_ctrl.navigation_completed.connect(_on_navigation_completed.bind(twigling_id))
+	twigling.nav_ctrl.navigation_failed.connect(_on_navigation_failed.bind(twigling_id))
+	twigling.nav_ctrl.navigation_cancelled.connect(_on_navigation_cancelled.bind(twigling_id))
+	twigling.tree_exiting.connect(_on_twigling_exiting.bind(twigling_id), CONNECT_ONE_SHOT)
+
+
+# 新嫩枝加入名册后绑定导航回调。
+# twigling：刚完成正式登记的小人。
+func _on_twigling_created(twigling: TwiglingCtrl) -> void:
+	_connect_twigling(twigling)
+
+
+# 供 TaskCtrl 在读档登记小人后显式绑定导航回调。
+# twigling：已经挂入名册的正式嫩枝。
+func bind_twigling(twigling: TwiglingCtrl) -> void:
+	_connect_twigling(twigling)
+
+
+# 嫩枝退出时只清理导航连接索引；订单恢复由父级统一处理。
+# twigling_id：即将退出的小人稳定 ID。
+func _on_twigling_exiting(twigling_id: StringName) -> void:
+	_connected_twigling_ids.erase(twigling_id)
+# 删除某张订单的临时导航目标。
+# order_id：订单稳定 ID。
+func clear_order_runtime(order_id: StringName) -> void:
+	var prefix := String(order_id) + "|"
+	var keys: Array[StringName] = []
+	for key: StringName in _arrival_targets:
+		if String(key).begins_with(prefix):
+			keys.append(key)
+	for key: StringName in keys:
+		var target := _arrival_targets[key]
+		if is_instance_valid(target):
+			target.queue_free()
+		_arrival_targets.erase(key)
+# 返回父级任务控制器；使用 Node 避免两个领域控制器形成脚本加载环。
+# 形参：无。
+func _get_task_ctrl() -> Node:
+	return get_parent()
+
+
+# 构造订单和端点角色的临时目标键。
+# order_id：稳定订单 ID；role：source 或 target。
+func _target_key(order_id: StringName, role: String) -> StringName:
+	return StringName("%s|%s" % [String(order_id), role])
+
+
+# 按设施稳定 instance_id 查询区域存档组件。
+# region：所属区域；instance_id：设施稳定 ID。
+func _find_facility(region: RegionCtrl, instance_id: StringName) -> FacilitySaveComp:
+	for facility: FacilitySaveComp in region.region_save_ctrl.facilities:
+		if is_instance_valid(facility) and facility.get_facility_instance_id() == instance_id:
+			return facility
+	return null
+
+
+# 按 storage_key 查询设施存储装配器。
+# facility：区域存档组件；storage_key：稳定存储键。
+func _find_binder(facility: FacilitySaveComp, storage_key: StringName) -> FacilityStorageBinder:
+	for binder: FacilityStorageBinder in facility.storage_binders:
+		if is_instance_valid(binder) and binder.storage_key == storage_key:
+			return binder
+	return null
+
+
+# 按稳定身份找到端点 Binder，不检查当前等级、库存或容量。
+# endpoint：region_id/facility_instance_id/storage_key 三元组。
+func _find_endpoint_binder(endpoint: Dictionary) -> SystemResult:
+	if not TwiglingTransferRequest.is_endpoint_valid(endpoint):
+		return SystemResult.failure("搬运端点格式无效。")
+	var region := region_host_ctrl.get_registered_region(StringName(endpoint["region_id"]))
+	if not is_instance_valid(region):
+		return SystemResult.failure("搬运端点所属区域尚未准备。")
+	var facility := _find_facility(region, StringName(endpoint["facility_instance_id"]))
+	if not is_instance_valid(facility):
+		return SystemResult.failure("搬运端点设施不存在。")
+	var binder := _find_binder(facility, StringName(endpoint["storage_key"]))
+	if not is_instance_valid(binder):
+		return SystemResult.failure("搬运端点存储组不存在。")
+	return SystemResult.success("搬运端点 Binder 有效。", {
+		"region": region,
+		"facility": facility,
+		"binder": binder,
+	})
+
+
+# 验证 Binder 是否允许当前物流用途。
+# binder：端点存储组；access：取出、交付或不限定用途。
+func _validate_binder_access(binder: FacilityStorageBinder, access: EndpointAccess) -> SystemResult:
+	if access == EndpointAccess.PICKUP and not binder.can_transfer_pickup():
+		return SystemResult.failure("搬运来源端点不允许 pickup。", {"reason": &"PICKUP_FORBIDDEN"})
+	if access == EndpointAccess.DELIVERY and not binder.can_transfer_delivery():
+		return SystemResult.failure("搬运目标端点不允许 delivery。", {"reason": &"DELIVERY_FORBIDDEN"})
+	return SystemResult.success()
+
+
+# 找到设施根节点作为导航锚点；不把设施根写入任务存档。
+# facility_comp：设施身份组件。
+func _find_facility_anchor(facility_comp: FacilityComp) -> Node2D:
+	var cursor := facility_comp.get_parent()
+	while cursor != null:
+		if cursor is Node2D:
+			return cursor as Node2D
+		cursor = cursor.get_parent()
+	return null
+
+
+# 计算已有路径的实际像素距离。
+# origin：执行者起点；path：导航控制器返回的压缩路径。
+func _calculate_path_distance(origin: Vector2, path: PackedVector2Array) -> float:
+	var total := 0.0
+	var previous := origin
+	for point: Vector2 in path:
+		total += previous.distance_to(point)
+		previous = point
+	return total
+
+
+# 汇总指定来源端点和物品当前由 TO_SOURCE 订单承诺的数量。
+# endpoint/item_id：查询键；orders：当前活动订单；exclude_order_id：可选排除订单。
+func _get_source_reserved(
+	endpoint: Dictionary,
+	item_id_value: int,
+	orders: Array[TwiglingTransferOrder],
+	exclude_order_id: StringName
+) -> int:
+	var total := 0
+	for order: TwiglingTransferOrder in orders:
+		if order.order_id == exclude_order_id or order.source_endpoint != endpoint or order.item_id != item_id_value:
+			continue
+		if order.status in [TwiglingWorkOrder.Status.ACTIVE, TwiglingWorkOrder.Status.WAITING] \
+			and order.phase == TwiglingTransferOrder.Phase.TO_SOURCE:
+			total += order.planned_amount
+	return total
+
+
+# 汇总目标端点全部未交付订单的容量预留。
+# endpoint：目标端点；orders：当前活动订单；exclude_order_id：可选排除订单。
+func _get_target_reserved_stacks(
+	endpoint: Dictionary,
+	orders: Array[TwiglingTransferOrder],
+	exclude_order_id: StringName
+) -> Array[ItemStack]:
+	var totals: Dictionary[int, int] = {}
+	for order: TwiglingTransferOrder in orders:
+		if order.order_id == exclude_order_id or order.target_endpoint != endpoint:
+			continue
+		if order.status not in [TwiglingWorkOrder.Status.ACTIVE, TwiglingWorkOrder.Status.WAITING]:
+			continue
+		var amount := 0
+		if order.phase == TwiglingTransferOrder.Phase.TO_SOURCE:
+			amount = order.planned_amount
+		elif order.phase == TwiglingTransferOrder.Phase.TO_TARGET:
+			amount = order.cargo_amount
+		if amount > 0:
+			totals[order.item_id] = totals.get(order.item_id, 0) + amount
+	var item_ids: Array[int] = []
+	for reserved_item_id: int in totals:
+		item_ids.append(reserved_item_id)
+	item_ids.sort()
+	var result: Array[ItemStack] = []
+	for reserved_item_id: int in item_ids:
+		result.append(ItemStack.new(reserved_item_id, totals[reserved_item_id]))
+	return result
+
+
+# 计算需求当前仍需承诺的数量。
+# request：目标需求；target：目标容器；reservations：其他订单的容量承诺。
+func _get_target_gap(
+	request: TwiglingTransferRequest,
+	target: ItemContainerComp,
+	reservations: Array[ItemStack]
+) -> int:
+	var reserved_amount := 0
+	for stack: ItemStack in reservations:
+		if stack.item_id == request.item_id:
+			reserved_amount += stack.amount
+	if request.mode == TwiglingWorkRequest.Mode.ONE_SHOT:
+		return maxi(request.requested_amount - request.delivered_amount - reserved_amount, 0)
+	return maxi(request.maintain_amount - target.get_amount(request.item_id) - reserved_amount, 0)
+
+
+# 用目标真实槽位模拟指定物品还能接收的最大数量。
+# target/item_id_value/maximum/reservations：容量查询输入。
+func _get_target_capacity(
+	target: ItemContainerComp,
+	item_id_value: int,
+	maximum: int,
+	reservations: Array[ItemStack]
+) -> int:
+	if maximum <= 0:
+		return 0
+	var low := 0
+	var high := maximum
+	while low < high:
+		var middle := (low + high + 1) / 2
+		var items := _copy_stacks(reservations)
+		items.append(ItemStack.new(item_id_value, middle))
+		var plan := target.build_partial_add_plan(items)
+		if plan.succeeded and (plan.changes.get("overflow", []) as Array).is_empty():
+			low = middle
+		else:
+			high = middle - 1
+	return low
+
+
+# 复制 ItemStack 数组，避免外部修改容量模拟输入。
+# source：准备复制的物品堆。
+func _copy_stacks(source: Array[ItemStack]) -> Array[ItemStack]:
+	var result: Array[ItemStack] = []
+	for stack: ItemStack in source:
+		result.append(stack.copy())
+	return result
+
+
+# 按稳定端点和 item_id 汇总一个派生承诺。
+# groups：端点分组；endpoint/item_id_value/amount：准备加入的承诺。
+func _add_reservation(
+	groups: Dictionary[String, Dictionary],
+	endpoint: Dictionary,
+	item_id_value: int,
+	amount: int
+) -> void:
+	if amount <= 0:
+		return
+	var key := _endpoint_key(endpoint)
+	var group: Dictionary = groups.get(key, {"endpoint": endpoint.duplicate(true), "amounts": {}})
+	var amounts := group["amounts"] as Dictionary
+	amounts[item_id_value] = int(amounts.get(item_id_value, 0)) + amount
+	groups[key] = group
+
+
+# 验证每个来源端点的联合数量承诺不超过候选容器真实数量。
+# groups：来源分组；regions_save_data：可选候选 regions 快照。
+func _validate_source_reservation_groups(
+	groups: Dictionary[String, Dictionary],
+	regions_save_data: Dictionary
+) -> SystemResult:
+	for key: String in groups:
+		var group := groups[key]
+		var endpoint := group["endpoint"] as Dictionary
+		var amounts := group["amounts"] as Dictionary
+		if regions_save_data.is_empty():
+			var endpoint_result := resolve_endpoint(endpoint, EndpointAccess.PICKUP)
+			if not endpoint_result.succeeded:
+				return SystemResult.failure("活动搬运订单来源端点当前不可用。")
+			var container := (endpoint_result.changes["binder"] as FacilityStorageBinder).container
+			for item_id_value: int in amounts:
+				if int(amounts[item_id_value]) > container.get_amount(item_id_value):
+					return SystemResult.failure("活动搬运订单来源数量承诺超过真实库存。")
+			continue
+		var saved_result := _build_saved_endpoint_slots(endpoint, regions_save_data, EndpointAccess.PICKUP)
+		if not saved_result.succeeded:
+			return saved_result
+		var slots := saved_result.changes["slots"] as Array[ItemSlot]
+		for item_id_value: int in amounts:
+			var available := 0
+			for slot: ItemSlot in slots:
+				available += slot.get_amount(item_id_value)
+			if int(amounts[item_id_value]) > available:
+				return SystemResult.failure("存档搬运订单来源数量承诺超过候选库存。")
+	return SystemResult.success()
+
+
+# 验证每个目标端点的联合容量承诺能够同时装入候选容器。
+# groups：目标分组；regions_save_data：可选候选 regions 快照。
+func _validate_target_reservation_groups(
+	groups: Dictionary[String, Dictionary],
+	regions_save_data: Dictionary
+) -> SystemResult:
+	for key: String in groups:
+		var group := groups[key]
+		var endpoint := group["endpoint"] as Dictionary
+		var stacks := _amounts_to_stacks(group["amounts"] as Dictionary)
+		if regions_save_data.is_empty():
+			var endpoint_result := resolve_endpoint(endpoint, EndpointAccess.DELIVERY)
+			if not endpoint_result.succeeded:
+				return SystemResult.failure("活动搬运订单目标端点当前不可用。")
+			var container := (endpoint_result.changes["binder"] as FacilityStorageBinder).container
+			var plan := container.build_partial_add_plan(stacks)
+			if not plan.succeeded or not (plan.changes.get("overflow", []) as Array).is_empty():
+				return SystemResult.failure("活动搬运订单目标容量承诺超过真实容量。")
+			continue
+		var saved_result := _build_saved_endpoint_slots(endpoint, regions_save_data, EndpointAccess.DELIVERY)
+		if not saved_result.succeeded:
+			return saved_result
+		var slots := saved_result.changes["slots"] as Array[ItemSlot]
+		for stack: ItemStack in stacks:
+			var remaining := stack.amount
+			for slot: ItemSlot in slots:
+				remaining -= slot.add_item(stack.item_id, remaining)
+				if remaining <= 0:
+					break
+			if remaining > 0:
+				return SystemResult.failure("存档搬运订单目标容量承诺超过候选容量。")
+	return SystemResult.success()
+
+
+# 从候选 regions 分区建立一个精确设施存储端点的配置化槽位副本。
+# endpoint：稳定端点；regions_save_data：MainSaveCtrl 已完成容器重装的候选快照。
+# access：候选订单在该端点上的物流用途。
+func _build_saved_endpoint_slots(
+	endpoint: Dictionary,
+	regions_save_data: Dictionary,
+	access: EndpointAccess
+) -> SystemResult:
+	var access_result := _validate_saved_endpoint_access(endpoint, access)
+	if not access_result.succeeded:
+		return access_result
+	var region_value: Variant = regions_save_data.get(String(endpoint["region_id"]))
+	if not region_value is Dictionary:
+		return SystemResult.failure("存档搬运端点缺少区域设施分区。")
+	var region_data := region_value as Dictionary
+	if not region_data.get("facilities") is Dictionary:
+		return SystemResult.failure("存档搬运端点缺少区域设施分区。")
+	var facilities := region_data["facilities"] as Dictionary
+	var facility_value: Variant = facilities.get(String(endpoint["facility_instance_id"]))
+	if not facility_value is Dictionary:
+		return SystemResult.failure("存档搬运端点设施不存在。")
+	var facility_data := facility_value as Dictionary
+	if not facility_data.get("containers") is Dictionary:
+		return SystemResult.failure("存档搬运端点设施不存在。")
+	var containers := facility_data["containers"] as Dictionary
+	var storage_key := String(endpoint["storage_key"])
+	if not containers.get(storage_key) is Array:
+		return SystemResult.failure("存档搬运端点 storage_key 不存在。")
+	var facility_id := int(facility_data.get("facility_id", 0))
+	var level := int(facility_data.get("level", 0))
+	if facility_id <= 0 or level <= 0:
+		return SystemResult.failure("存档搬运端点设施等级无效。")
+	var slot_infos := ConfigDb.facility.get_storage_slots(facility_id, level, StringName(storage_key))
+	if slot_infos.is_empty():
+		return SystemResult.failure("存档搬运端点槽位配置不存在。")
+	var slots: Array[ItemSlot] = []
+	for slot_id: int in slot_infos.size():
+		var info := slot_infos[slot_id]
+		if info == null or info.slot_id != slot_id:
+			return SystemResult.failure("存档搬运端点槽位配置不连续。")
+		slots.append(ItemSlot.from_config(info))
+	var occupied_ids: Dictionary[int, bool] = {}
+	for raw_slot: Variant in containers[storage_key] as Array:
+		if not raw_slot is Dictionary:
+			return SystemResult.failure("存档搬运端点槽位内容无效。")
+		var slot_data := raw_slot as Dictionary
+		var slot_id := int(slot_data.get("slot_id", -1))
+		var item_id_value := int(slot_data.get("item_id", 0))
+		var amount := int(slot_data.get("amount", 0))
+		if slot_id < 0 or slot_id >= slots.size() or occupied_ids.has(slot_id):
+			return SystemResult.failure("存档搬运端点槽位 ID 无效或重复。")
+		if item_id_value <= 0 or amount <= 0 or not slots[slot_id].try_set_item(ItemStack.new(item_id_value, amount)):
+			return SystemResult.failure("存档搬运端点槽位物品无效。")
+		occupied_ids[slot_id] = true
+	return SystemResult.success("存档搬运端点槽位有效。", {"slots": slots})
+
+
+# 验证候选存档端点对应的运行时 Binder 仍允许本次物流用途。
+# endpoint：稳定端点；access：候选订单在该端点上的物流用途。
+func _validate_saved_endpoint_access(endpoint: Dictionary, access: EndpointAccess) -> SystemResult:
+	var endpoint_result := _find_endpoint_binder(endpoint)
+	if not endpoint_result.succeeded:
+		return endpoint_result
+	return _validate_binder_access(endpoint_result.changes["binder"] as FacilityStorageBinder, access)
+
+
+# 把 item_id 到数量字典转换成稳定升序的 ItemStack 数组。
+# amounts：当前端点的派生容量承诺。
+func _amounts_to_stacks(amounts: Dictionary) -> Array[ItemStack]:
+	var item_ids: Array[int] = []
+	for item_id_value: int in amounts:
+		item_ids.append(item_id_value)
+	item_ids.sort()
+	var result: Array[ItemStack] = []
+	for item_id_value: int in item_ids:
+		result.append(ItemStack.new(item_id_value, int(amounts[item_id_value])))
+	return result
+
+
+# 构造精确设施存储端点的稳定分组键。
+# endpoint：已经通过格式验证的端点。
+func _endpoint_key(endpoint: Dictionary) -> String:
+	return "%s|%s|%s" % [endpoint["region_id"], endpoint["facility_instance_id"], endpoint["storage_key"]]
+
+
+# 验证保存的 Inventory 槽位与订单阶段的 cargo 约束一致。
+# order：候选订单；raw_slots：小人 Inventory 槽位存档。
+func _validate_inventory_slot_data(order: TwiglingTransferOrder, raw_slots: Array) -> SystemResult:
+	var cargo_amount := 0
+	var total_amount := 0
+	for raw_slot: Variant in raw_slots:
+		if not raw_slot is Dictionary:
+			return SystemResult.failure("搬运订单执行者槽位存档无效。")
+		var slot := raw_slot as Dictionary
+		var amount := int(slot.get("amount", 0))
+		total_amount += amount
+		if int(slot.get("item_id", 0)) == order.item_id:
+			cargo_amount += amount
+	if order.phase == TwiglingTransferOrder.Phase.TO_SOURCE and total_amount != 0:
+		return SystemResult.failure("前往来源阶段 Inventory 必须为空。")
+	if order.phase != TwiglingTransferOrder.Phase.TO_SOURCE \
+		and (cargo_amount != order.cargo_amount or total_amount != order.cargo_amount):
+		return SystemResult.failure("订单 cargo 与 Inventory 存档不一致。")
+	return SystemResult.success()

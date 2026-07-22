@@ -40,6 +40,7 @@ container = NodePath("../InputContainer")
 script = ExtResource("4_vkn6b")
 facility_comp = NodePath("../FacilityComp")
 storage_key = &"output"
+allow_transfer_delivery = false
 container = NodePath("../OutputContainer")
 
 [node name="ProcessingComp" type="Node" parent="." unique_id=1355608451 node_paths=PackedStringArray("facility_comp", "input_container", "output_container")]

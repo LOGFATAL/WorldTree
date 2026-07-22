@@ -1,6 +1,6 @@
 extends Node
 
-# WT-040 搬运订单状态、阶段、稳定端点和存档不变量专项测试。
+# WT-083 搬运订单状态、阶段、稳定端点和存档不变量专项测试。
 
 # 场景就绪后验证合法订单往返和全部关键非法组合。
 # 形参：无。
@@ -8,7 +8,7 @@ func _ready() -> void:
 	var source := _build_endpoint("root_surface", "facility_11002_0001", "storage")
 	var target := _build_endpoint("root_surface", "facility_11000_0001", "input")
 	var order := TwiglingTransferOrder.new().setup(
-		&"twigling_task_000001", &"test_water_transfer", source, target, 1000, 4
+		&"twigling_work_order_1", &"twigling_work_request_1", 1, source, target, 1000, 4
 	)
 	if not _expect(order.validate_invariants().succeeded, "合法 PENDING 订单应该通过不变量验证。"):
 		return
@@ -19,7 +19,7 @@ func _ready() -> void:
 	if not _expect(restored.get_save_data() == order.get_save_data(), "订单存档往返必须保持完全等价。"):
 		return
 
-	order.status = TwiglingTransferOrder.Status.ACTIVE
+	order.status = TwiglingWorkOrder.Status.ACTIVE
 	order.phase = TwiglingTransferOrder.Phase.TO_SOURCE
 	order.assigned_twigling_id = &"twigling_0001"
 	if not _expect(order.validate_invariants().succeeded, "合法 TO_SOURCE 订单应该通过验证。"):
@@ -30,7 +30,7 @@ func _ready() -> void:
 	order.phase = TwiglingTransferOrder.Phase.TO_TARGET
 	if not _expect(order.validate_invariants().succeeded, "合法 TO_TARGET 订单应该通过验证。"):
 		return
-	order.status = TwiglingTransferOrder.Status.WAITING
+	order.status = TwiglingWorkOrder.Status.WAITING
 	if not _expect(not order.validate_invariants().succeeded, "WAITING 订单必须保存等待原因。"):
 		return
 	order.wait_reason = TwiglingTransferOrder.WaitReason.TARGET_FULL
@@ -38,7 +38,7 @@ func _ready() -> void:
 		return
 
 	var terminal_data := order.get_save_data()
-	terminal_data["status"] = TwiglingTransferOrder.Status.COMPLETED
+	terminal_data["status"] = TwiglingWorkOrder.Status.COMPLETED
 	terminal_data["phase"] = TwiglingTransferOrder.Phase.NONE
 	terminal_data["assigned_twigling_id"] = ""
 	terminal_data["cargo_amount"] = 0
@@ -47,7 +47,7 @@ func _ready() -> void:
 		return
 
 	var same_endpoint := TwiglingTransferOrder.new().setup(
-		&"twigling_task_000002", &"same_endpoint", source, source, 1000, 1
+		&"twigling_work_order_2", &"twigling_work_request_2", 2, source, source, 1000, 1
 	)
 	if not _expect(not same_endpoint.validate_invariants().succeeded, "来源和目标相同的订单必须失败。"):
 		return

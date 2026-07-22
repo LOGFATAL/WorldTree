@@ -217,7 +217,9 @@ func _validate_adjusted_snapshot(snapshot: Dictionary) -> SystemResult:
 	var twigling_validation := twigling_roster_ctrl.can_load_save_data(snapshot["twiglings"])
 	if not twigling_validation.succeeded:
 		return twigling_validation
-	var task_validation := twigling_task_ctrl.can_load_save_data(snapshot["twigling_tasks"], snapshot["twiglings"])
+	var task_validation := twigling_task_ctrl.can_load_save_data(
+		snapshot["twigling_tasks"], snapshot["twiglings"], snapshot["regions"]
+	)
 	if not task_validation.succeeded:
 		return task_validation
 	var saved_nest_level := _get_saved_twig_nest_level(snapshot)

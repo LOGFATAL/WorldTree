@@ -43,6 +43,9 @@ var _type_info: GlobalConfig.TwiglingType = null
 # 当前正式运行使用的基础 Lv1 字段缓存。
 var _level_info: GlobalConfig.TwiglingInfo = null
 
+# 从类型配置缓存的稳定工种；不单独进入小人存档。
+var _work_kind: int = 0
+
 # 上层提供的命令移动方向；零向量表示没有命令移动。
 var _move_intent := Vector2.ZERO
 
@@ -121,10 +124,17 @@ func prepare_instance(type_id_value: int, instance_id_value: StringName) -> Syst
 	actor_instance_id = instance_id_value
 	_type_info = type_info
 	_level_info = level_info
+	_work_kind = ConfigDb.twigling.get_work_kind(type_id_value)
 	inventory.initial_slot_count = level_info.slot_count
 	next_shape.radius = type_info.radius
 	space_shape.shape = next_shape
 	return SystemResult.success("嫩枝实例已经准备。")
+
+
+# 返回类型配置决定的稳定工种。
+# 形参：无。
+func get_work_kind() -> int:
+	return _work_kind
 
 
 # 提交一份有限的方向移动意图；实际速度和碰撞移动在物理帧执行。

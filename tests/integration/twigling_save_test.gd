@@ -132,7 +132,8 @@ func _ready() -> void:
 	if not _expect(FeedbackService.get_latest_message().contains("嫩枝小人"), "多个恢复调整应该只包含一条嫩枝回退摘要。"):
 		return
 
-	fallback_main.free()
+	fallback_main.queue_free()
+	await get_tree().process_frame
 	SaveService.clear_active_slot()
 	SaveService.clear_slot(TEST_SLOT)
 	SaveService._save_root_path = SaveService.DEFAULT_SAVE_ROOT_PATH

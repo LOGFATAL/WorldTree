@@ -6,6 +6,15 @@ class_name TwiglingConfigRepo
 # 当前没有小人升级状态，所有正式小人从配置 Lv1 开始。
 const BASE_LEVEL: int = 1
 
+# 当前运行时正式支持的五种小人工种。
+const SUPPORTED_WORK_KINDS: Array[int] = [
+	GlobalConfig.WorkKind.GATHER,
+	GlobalConfig.WorkKind.CRAFT,
+	GlobalConfig.WorkKind.FARM,
+	GlobalConfig.WorkKind.RANCH,
+	GlobalConfig.WorkKind.COMBAT,
+]
+
 # Luban 生成的嫩枝类型表。
 var _table: GlobalConfig.TwiglingTbType
 
@@ -39,6 +48,13 @@ func get_base_level_info(type_id: int) -> GlobalConfig.TwiglingInfo:
 	return get_level_info(type_id, BASE_LEVEL)
 
 
+# 查询类型配置中冻结的稳定工种；类型不存在时返回 0。
+# type_id：稳定嫩枝类型 ID。
+func get_work_kind(type_id: int) -> int:
+	var type_info := get_type(type_id)
+	return type_info.work_kind if type_info != null else 0
+
+
 # 验证全部嫩枝类型配置，并在任一字段非法时阻止启动。
 # 形参：无。
 func validate_catalog() -> SystemResult:
@@ -60,6 +76,8 @@ func validate_type(type_id: int) -> SystemResult:
 		return SystemResult.failure("嫩枝类型配置不存在：%d。" % type_id)
 	if type_info.id <= 0 or type_info.name.is_empty():
 		return SystemResult.failure("嫩枝类型身份字段无效：%d。" % type_id)
+	if type_info.work_kind not in SUPPORTED_WORK_KINDS:
+		return SystemResult.failure("嫩枝类型工种无效：%d。" % type_id)
 	if not _is_finite_positive(type_info.radius):
 		return SystemResult.failure("嫩枝类型个人空间半径必须是正数：%d。" % type_id)
 	if not _is_finite_positive(type_info.idle_settle_speed):

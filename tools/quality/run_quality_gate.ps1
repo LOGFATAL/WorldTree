@@ -335,6 +335,101 @@ function Get-StagedProtectedPaths {
 }
 
 
+# 创建不读取用户 .godot/editor 状态的 Godot 项目视图。
+function New-IsolatedGodotProject {
+    param(
+        [Parameter(Mandatory = $true)][string]$Root,
+        [Parameter(Mandatory = $true)][string]$ViewRoot
+    )
+
+    if (Test-Path -LiteralPath $ViewRoot) {
+        throw "隔离 Godot 项目目录已存在：$ViewRoot"
+    }
+
+    [System.IO.Directory]::CreateDirectory($ViewRoot) | Out-Null
+    $isolatedGodotRoot = Join-Path $ViewRoot ".godot"
+    [System.IO.Directory]::CreateDirectory($isolatedGodotRoot) | Out-Null
+    [System.IO.File]::WriteAllText(
+        (Join-Path $isolatedGodotRoot ".gdignore"),
+        "",
+        [System.Text.UTF8Encoding]::new($false)
+    )
+    Copy-Item -LiteralPath (Join-Path $Root "project.godot") -Destination $ViewRoot
+
+    $resourceDirectories = @("assets", "autoload", "config", "data", "scenes", "scripts", "tests", "tools")
+    foreach ($relativePath in $resourceDirectories) {
+        $sourcePath = Join-Path $Root $relativePath
+        if (-not (Test-Path -LiteralPath $sourcePath -PathType Container)) {
+            throw "隔离 Godot 项目缺少资源目录：$sourcePath"
+        }
+        New-Item -ItemType Junction -Path (Join-Path $ViewRoot $relativePath) -Target $sourcePath | Out-Null
+    }
+
+    $sourceImported = Join-Path $Root ".godot\imported"
+    if (Test-Path -LiteralPath $sourceImported -PathType Container) {
+        $isolatedImported = Join-Path $isolatedGodotRoot "imported"
+        New-Item -ItemType Junction -Path $isolatedImported -Target $sourceImported | Out-Null
+    }
+
+    $sourceUidCache = Join-Path $Root ".godot\uid_cache.bin"
+    if (Test-Path -LiteralPath $sourceUidCache -PathType Leaf) {
+        Copy-Item -LiteralPath $sourceUidCache -Destination $isolatedGodotRoot
+    }
+
+    $sourceClassCache = Join-Path $Root ".godot\global_script_class_cache.cfg"
+    if (Test-Path -LiteralPath $sourceClassCache -PathType Leaf) {
+        Copy-Item -LiteralPath $sourceClassCache -Destination $isolatedGodotRoot
+    }
+}
+
+
+# 仅拆除质量门日志目录中的隔离项目及其 Junction，不递归触碰正式项目目录。
+function Remove-IsolatedGodotProject {
+    param(
+        [Parameter(Mandatory = $true)][string]$ViewRoot,
+        [Parameter(Mandatory = $true)][string]$RequiredParent
+    )
+
+    if (-not (Test-Path -LiteralPath $ViewRoot)) {
+        return
+    }
+
+    $fullViewRoot = [System.IO.Path]::GetFullPath($ViewRoot)
+    $fullRequiredParent = [System.IO.Path]::GetFullPath($RequiredParent).TrimEnd("\") + "\"
+    $isExpectedChild = $fullViewRoot.StartsWith(
+        $fullRequiredParent,
+        [System.StringComparison]::OrdinalIgnoreCase
+    )
+    if (-not $isExpectedChild -or [System.IO.Path]::GetFileName($fullViewRoot) -ne "godot-project") {
+        throw "拒绝清理非质量门隔离目录：$fullViewRoot"
+    }
+
+    $junctions = @(
+        (Join-Path $fullViewRoot ".godot\imported"),
+        (Join-Path $fullViewRoot "assets"),
+        (Join-Path $fullViewRoot "autoload"),
+        (Join-Path $fullViewRoot "config"),
+        (Join-Path $fullViewRoot "data"),
+        (Join-Path $fullViewRoot "scenes"),
+        (Join-Path $fullViewRoot "scripts"),
+        (Join-Path $fullViewRoot "tests"),
+        (Join-Path $fullViewRoot "tools")
+    )
+    foreach ($junction in $junctions) {
+        if (-not (Test-Path -LiteralPath $junction)) {
+            continue
+        }
+        $item = Get-Item -LiteralPath $junction -Force
+        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
+            throw "拒绝把普通目录当作 Junction 清理：$junction"
+        }
+        [System.IO.Directory]::Delete($junction)
+    }
+
+    Remove-Item -LiteralPath $fullViewRoot -Recurse -Force
+}
+
+
 # 执行工作区和暂存区的 Git 空白及冲突标记检查。
 function Invoke-GitDiffCheck {
     param(
@@ -700,6 +795,8 @@ $resultName = "PASS"
 $baselineSnapshot = $null
 $resolvedRoot = ""
 $logDirectory = ""
+$isolatedGodotProjectRoot = ""
+$godotExecutionRoot = ""
 
 try {
     if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
@@ -776,9 +873,18 @@ try {
     }
 
     if ($exitCode -eq 0) {
+        $isolatedGodotProjectRoot = Join-Path $logDirectory "godot-project"
+        New-IsolatedGodotProject -Root $resolvedRoot -ViewRoot $isolatedGodotProjectRoot
+        $godotExecutionRoot = $isolatedGodotProjectRoot
         $testLogDirectory = Join-Path $logDirectory "tests"
         [System.IO.Directory]::CreateDirectory($testLogDirectory) | Out-Null
-        $testResult = Invoke-IntegrationTests -Root $resolvedRoot -GodotExecutable $GodotPath -Glob ([string]$config.testGlob) -Pattern $TestPattern -LogDirectory $testLogDirectory -TimeoutSeconds $integrationTestTimeoutSeconds
+        $testResult = Invoke-IntegrationTests `
+            -Root $godotExecutionRoot `
+            -GodotExecutable $GodotPath `
+            -Glob ([string]$config.testGlob) `
+            -Pattern $TestPattern `
+            -LogDirectory $testLogDirectory `
+            -TimeoutSeconds $integrationTestTimeoutSeconds
         if ($testResult.Passed) {
             $detail = "{0}/{1}" -f $testResult.PassedCount, $testResult.TotalCount
             if ($TestPattern -ne "*") {
@@ -799,7 +905,7 @@ try {
         $editorResult = Invoke-LoggedProcess -FilePath $GodotPath -Arguments @(
             "--headless",
             "--editor",
-            "--path", $resolvedRoot,
+            "--path", $godotExecutionRoot,
             "--quit"
         ) -LogPath $editorLog -TimeoutSeconds $processTimeoutSeconds
         $editorFailed = $editorResult.ExitCode -ne 0 -or (Test-GodotFatalOutput -Lines $editorResult.Output)
@@ -822,7 +928,7 @@ try {
         $smokeLog = Join-Path $logDirectory "boot-smoke.log"
         $smokeResult = Invoke-LoggedProcess -FilePath $GodotPath -Arguments @(
             "--headless",
-            "--path", $resolvedRoot,
+            "--path", $godotExecutionRoot,
             "--scene", ([string]$config.bootScene),
             "--quit-after", ([string]$config.bootQuitAfterSeconds)
         ) -LogPath $smokeLog -TimeoutSeconds $processTimeoutSeconds
@@ -864,6 +970,17 @@ catch {
     $resultName = "ERROR"
 }
 finally {
+    if (-not [string]::IsNullOrWhiteSpace($isolatedGodotProjectRoot)) {
+        try {
+            Remove-IsolatedGodotProject -ViewRoot $isolatedGodotProjectRoot -RequiredParent $logDirectory
+        }
+        catch {
+            Add-StepResult -Name "Isolated Godot project cleanup" -Status "ERROR" -Detail $_.Exception.Message
+            $exitCode = 2
+            $resultName = "ERROR"
+        }
+    }
+
     if ($null -ne $baselineSnapshot -and -not [string]::IsNullOrWhiteSpace($resolvedRoot)) {
         try {
             $protectedPaths = @($config.protectedPaths | ForEach-Object { [string]$_ })

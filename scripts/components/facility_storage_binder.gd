@@ -7,6 +7,12 @@ class_name FacilityStorageBinder
 # 对应 Luban storage 配置中的存储组键，例如 input、output 或 main。
 @export var storage_key: StringName = &""
 
+# 是否允许小人从该存储组取出物品。
+@export var allow_transfer_pickup: bool = true
+
+# 是否允许小人向该存储组交付物品。
+@export var allow_transfer_delivery: bool = true
+
 # 接收并保存该存储组运行时物品的容器。
 @export var container: ItemContainerComp = null
 
@@ -37,6 +43,18 @@ func is_storage_available() -> bool:
 		return false
 	var slot_infos := ConfigDb.facility.get_storage_slots(facility_comp.facility_id, facility_comp.level, storage_key)
 	return not slot_infos.is_empty() and container.get_slot_count() == slot_infos.size()
+
+
+# 返回该存储组是否允许小人取出物品；不代替库存和设施可用性检查。
+# 形参：无。
+func can_transfer_pickup() -> bool:
+	return allow_transfer_pickup
+
+
+# 返回该存储组是否允许小人交付物品；不代替库存和设施可用性检查。
+# 形参：无。
+func can_transfer_delivery() -> bool:
+	return allow_transfer_delivery
 
 
 # 无副作用地建立目标容器应用指定等级配置的槽位计划。

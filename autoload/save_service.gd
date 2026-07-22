@@ -453,15 +453,24 @@ func _validate_twiglings(data: Dictionary) -> SystemResult:
 # 验证嫩枝任务分区的 JSON 基础结构；领域不变量由 TwiglingTaskCtrl 负责。
 # data：twigling_tasks 分区的 JSON 字典。
 func _validate_twigling_tasks(data: Dictionary) -> SystemResult:
-	if not _has_exact_keys(data, ["next_task_index", "active_work_orders"]):
+	var keys: Array[String] = ["next_request_index", "next_order_index", "requests", "active_orders", "handoffs"]
+	if not _has_exact_keys(data, keys):
 		return SystemResult.failure("存档 twigling_tasks 字段无效。")
-	if not _is_positive_integer(data["next_task_index"]):
-		return SystemResult.failure("存档 twigling_tasks.next_task_index 无效。")
-	if not data["active_work_orders"] is Array:
-		return SystemResult.failure("存档 twigling_tasks.active_work_orders 必须是 Array。")
-	for raw_order: Variant in data["active_work_orders"] as Array:
+	if not _is_positive_integer(data["next_request_index"]):
+		return SystemResult.failure("存档 twigling_tasks.next_request_index 无效。")
+	if not _is_positive_integer(data["next_order_index"]):
+		return SystemResult.failure("存档 twigling_tasks.next_order_index 无效。")
+	if not data["requests"] is Array or not data["active_orders"] is Array or not data["handoffs"] is Array:
+		return SystemResult.failure("存档 twigling_tasks 集合字段必须是 Array。")
+	for raw_request: Variant in data["requests"] as Array:
+		if not raw_request is Dictionary:
+			return SystemResult.failure("存档 twigling_tasks 需求必须是 Dictionary。")
+	for raw_order: Variant in data["active_orders"] as Array:
 		if not raw_order is Dictionary:
 			return SystemResult.failure("存档 twigling_tasks 订单必须是 Dictionary。")
+	for raw_handoff: Variant in data["handoffs"] as Array:
+		if not raw_handoff is Dictionary:
+			return SystemResult.failure("存档 twigling_tasks handoff 必须是 Dictionary。")
 	return SystemResult.success()
 
 

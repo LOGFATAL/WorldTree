@@ -19,6 +19,7 @@
 [ext_resource type="PackedScene" path="res://scenes/actors/twiglings/twigling.tscn" id="11_twigling_scene"]
 [ext_resource type="PackedScene" path="res://scenes/ui/talk/talk_panel.tscn" id="12_talk_panel"]
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_task_ctrl.gd" id="13_twigling_task"]
+[ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_transfer_work_ctrl.gd" id="14_transfer_work"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -33,10 +34,16 @@ script = ExtResource("10_twigling_roster")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 twigling_scene = ExtResource("11_twigling_scene")
 
-[node name="TwiglingTaskCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "twigling_roster_ctrl")]
+[node name="TwiglingTaskCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "twigling_roster_ctrl", "transfer_work_ctrl")]
 script = ExtResource("13_twigling_task")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 twigling_roster_ctrl = NodePath("../TwiglingRosterCtrl")
+transfer_work_ctrl = NodePath("TwiglingTransferWorkCtrl")
+
+[node name="TwiglingTransferWorkCtrl" type="Node" parent="ServicesRoot/TwiglingTaskCtrl" node_paths=PackedStringArray("region_host_ctrl", "twigling_roster_ctrl")]
+script = ExtResource("14_transfer_work")
+region_host_ctrl = NodePath("../../../WorldRoot/RegionHost")
+twigling_roster_ctrl = NodePath("../../TwiglingRosterCtrl")
 
 [node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "world_unlock_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "world_root", "ui_root")]
 script = ExtResource("9_save")
