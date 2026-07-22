@@ -20,6 +20,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/talk/talk_panel.tscn" id="12_talk_panel"]
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_task_ctrl.gd" id="13_twigling_task"]
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_transfer_work_ctrl.gd" id="14_transfer_work"]
+[ext_resource type="PackedScene" path="res://scenes/ui/task_board/task_board_panel.tscn" id="15_task_board_panel"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -105,6 +106,9 @@ item_ui_session = NodePath("../ItemUiSession")
 [node name="PlayerPanel" parent="UiRoot" unique_id=1006326823 node_paths=PackedStringArray("item_ui_session") instance=ExtResource("5_laar2")]
 item_ui_session = NodePath("../ItemUiSession")
 
+[node name="TaskBoardPanel" parent="UiRoot" node_paths=PackedStringArray("task_ctrl") instance=ExtResource("15_task_board_panel")]
+task_ctrl = NodePath("../../ServicesRoot/TwiglingTaskCtrl")
+
 [node name="ItemUiSession" parent="UiRoot" unique_id=1972833727 node_paths=PackedStringArray("region_host_ctrl") instance=ExtResource("5_0h4a7")]
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 
@@ -128,13 +132,14 @@ player = NodePath("../../WorldRoot/ActorsRoot/Player")
 region_host = NodePath("../../WorldRoot/RegionHost")
 game_input_ctrl = NodePath("../../GameInputCtrl")
 
-[node name="GameInputCtrl" type="Node" parent="." unique_id=648172959 node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel", "talk_panel")]
+[node name="GameInputCtrl" type="Node" parent="." unique_id=648172959 node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel", "talk_panel", "task_board_panel")]
 script = ExtResource("8_hbcfe")
 player = NodePath("../WorldRoot/ActorsRoot/Player")
 player_interactor = NodePath("../WorldRoot/ActorsRoot/Player/InteractionDetector")
 player_panel = NodePath("../UiRoot/PlayerPanel")
 facility_panel = NodePath("../UiRoot/FacilityPanel")
 talk_panel = NodePath("../UiRoot/TalkPanel")
+task_board_panel = NodePath("../UiRoot/TaskBoardPanel")
 metadata/_custom_type_script = "uid://csl75s8n46ayf"
 
 [editable path="WorldRoot/ActorsRoot/Player"]

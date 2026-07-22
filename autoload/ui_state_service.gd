@@ -15,6 +15,9 @@ enum ModalUi {
 
 	# NPC 交谈面板。
 	TALK,
+
+	# 任务布告栏面板。
+	TASK_BOARD,
 }
 
 # 当前模态界面发生变化时发出。
@@ -28,6 +31,9 @@ signal facility_panel_open_requested(ctx: InteractionCtx)
 
 # 请求打开公共交谈面板时发出。
 signal talk_panel_open_requested(ctx: InteractionCtx)
+
+# 请求打开任务布告栏面板时发出。
+signal task_board_open_requested(ctx: InteractionCtx)
 
 # 当前打开的模态界面。
 var active_modal: ModalUi = ModalUi.NONE
@@ -92,6 +98,23 @@ func open_talk_panel(ctx: InteractionCtx) -> SystemResult:
 	active_modal_changed.emit(previous, active_modal)
 	talk_panel_open_requested.emit(ctx)
 	return SystemResult.success("打开交谈界面。")
+
+
+# 请求打开 TASK_BOARD 模态面板。
+# ctx：包含 Player 和 TaskBoardComp 的交互上下文。
+func open_task_board(ctx: InteractionCtx) -> SystemResult:
+	if ctx == null or not ctx.actor is PlayerCtrl or not ctx.action_target is TaskBoardComp:
+		return SystemResult.failure("任务布告栏缺少有效上下文。")
+	if active_modal != ModalUi.NONE:
+		return SystemResult.failure("当前已有模态界面打开。")
+
+	var previous := active_modal
+	active_modal = ModalUi.TASK_BOARD
+	active_player = ctx.actor as PlayerCtrl
+	active_context = ctx
+	active_modal_changed.emit(previous, active_modal)
+	task_board_open_requested.emit(ctx)
+	return SystemResult.success("打开任务布告栏。")
 
 
 # 在面板完成安全清理后提交关闭状态。

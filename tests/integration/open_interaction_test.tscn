@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://tests/integration/open_interaction_test.gd" id="1_test"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/simple_purifier.tscn" id="2_purifier"]
 [ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/task_board.tscn" id="4_task_board"]
 
 [node name="OpenInteractionTest" type="Node"]
 script = ExtResource("1_test")
@@ -10,3 +11,5 @@ script = ExtResource("1_test")
 [node name="SimplePurifier" parent="." instance=ExtResource("2_purifier")]
 
 [node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="TaskBoard" parent="." instance=ExtResource("4_task_board")]

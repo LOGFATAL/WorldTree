@@ -20,6 +20,9 @@ var _last_reuse_item_session: bool = false
 # 最近收到的设施面板上下文。
 var _opened_context: InteractionCtx = null
 
+# 最近收到的任务布告栏上下文。
+var _opened_task_board_context: InteractionCtx = null
+
 
 # 验证全部模态状态转换和失败原子性。
 func _ready() -> void:
@@ -27,6 +30,7 @@ func _ready() -> void:
 	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
 	UiStateService.player_panel_open_requested.connect(_on_player_panel_open_requested)
 	UiStateService.facility_panel_open_requested.connect(_on_facility_panel_open_requested)
+	UiStateService.task_board_open_requested.connect(_on_task_board_open_requested)
 
 	var source := FacilityComp.new()
 	source.facility_id = 11000
@@ -42,13 +46,19 @@ func _ready() -> void:
 		GlobalConfig.InteractCmd.PRIMARY
 	)
 	var player_opened := UiStateService.open_player_panel(_player)
-	if not _expect(player_opened.succeeded and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL, "NONE 应该能够打开玩家面板。"):
+	if not _expect(
+		player_opened.succeeded and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL,
+		"NONE 应该能够打开玩家面板。"
+	):
 		return
 	if not _expect(UiStateService.active_player == _player and UiStateService.active_context == null, "玩家面板状态引用错误。"):
 		return
 
 	var blocked_facility := UiStateService.open_facility_panel(ctx)
-	if not _expect(not blocked_facility.succeeded and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL, "玩家面板打开时必须拒绝设施面板。"):
+	if not _expect(
+		not blocked_facility.succeeded and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL,
+		"玩家面板打开时必须拒绝设施面板。"
+	):
 		return
 	var wrong_close := UiStateService.commit_close(UiStateService.ModalUi.FACILITY)
 	if not _expect(not wrong_close.succeeded and UiStateService.active_player == _player, "错误类型关闭不能修改当前状态。"):
@@ -57,18 +67,32 @@ func _ready() -> void:
 		return
 
 	var facility_opened := UiStateService.open_facility_panel(ctx)
-	if not _expect(facility_opened.succeeded and UiStateService.active_modal == UiStateService.ModalUi.FACILITY, "NONE 应该能够打开设施面板。"):
+	if not _expect(
+		facility_opened.succeeded and UiStateService.active_modal == UiStateService.ModalUi.FACILITY,
+		"NONE 应该能够打开设施面板。"
+	):
 		return
-	if not _expect(UiStateService.active_player == _player and UiStateService.active_context == ctx and _opened_context == ctx, "设施面板状态引用错误。"):
+	if not _expect(
+		UiStateService.active_player == _player and UiStateService.active_context == ctx and _opened_context == ctx,
+		"设施面板状态引用错误。"
+	):
 		return
 	var blocked_player := UiStateService.open_player_panel(_player)
 	if not _expect(not blocked_player.succeeded and UiStateService.active_context == ctx, "设施面板打开时普通玩家面板请求必须失败。"):
 		return
 
 	var recovered := UiStateService.recover_facility_to_player_panel()
-	if not _expect(recovered.succeeded and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL, "设施面板应该能够进入玩家面板恢复模式。"):
+	if not _expect(
+		recovered.succeeded and UiStateService.active_modal == UiStateService.ModalUi.PLAYER_PANEL,
+		"设施面板应该能够进入玩家面板恢复模式。"
+	):
 		return
-	if not _expect(UiStateService.active_player == _player and UiStateService.active_context == null and _last_reuse_item_session, "恢复模式必须保留玩家并清理设施上下文。"):
+	if not _expect(
+		UiStateService.active_player == _player
+		and UiStateService.active_context == null
+		and _last_reuse_item_session,
+		"恢复模式必须保留玩家并清理设施上下文。"
+	):
 		return
 	if not _expect(UiStateService.commit_close(UiStateService.ModalUi.PLAYER_PANEL).succeeded, "恢复模式玩家面板应该能够关闭。"):
 		return
@@ -76,7 +100,32 @@ func _ready() -> void:
 		return
 	if not _expect(not UiStateService.commit_close(UiStateService.ModalUi.NONE).succeeded, "关闭请求不能使用 NONE。"):
 		return
-	if not _expect(_modal_change_count == 5, "完整测试应该产生五次有效模态状态变化。"):
+
+	var board := TaskBoardComp.new()
+	var board_source := FacilityComp.new()
+	board_source.facility_id = 11003
+	board_source.instance_id = &"facility_11003_test"
+	var board_ctx := InteractionCtx.new(
+		_player,
+		_target,
+		board,
+		board_source,
+		11003,
+		&"facility_11003_test",
+		&"main",
+		GlobalConfig.InteractCmd.PRIMARY
+	)
+	var board_opened := UiStateService.open_task_board(board_ctx)
+	if not _expect(
+		board_opened.succeeded and UiStateService.active_modal == UiStateService.ModalUi.TASK_BOARD,
+		"NONE 应该能够打开任务布告栏。"
+	):
+		return
+	if not _expect(_opened_task_board_context == board_ctx and UiStateService.active_context == board_ctx, "任务布告栏上下文错误。"):
+		return
+	if not _expect(UiStateService.commit_close(UiStateService.ModalUi.TASK_BOARD).succeeded, "任务布告栏应该能够提交关闭。"):
+		return
+	if not _expect(_modal_change_count == 7, "完整测试应该产生七次有效模态状态变化。"):
 		return
 
 	print("[WorldTreeTest] ui state service passed")
@@ -107,6 +156,12 @@ func _on_player_panel_open_requested(_player_value: PlayerCtrl, reuse_item_sessi
 # ctx：当前设施交互上下文。
 func _on_facility_panel_open_requested(ctx: InteractionCtx) -> void:
 	_opened_context = ctx
+
+
+# 记录任务布告栏打开请求携带的上下文。
+# ctx：当前布告栏交互上下文。
+func _on_task_board_open_requested(ctx: InteractionCtx) -> void:
+	_opened_task_board_context = ctx
 
 
 # 验证测试条件，失败时输出错误并结束测试。

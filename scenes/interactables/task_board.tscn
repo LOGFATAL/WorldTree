@@ -1,0 +1,33 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/components/facility_comp.gd" id="1_facility"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/interactables/storage_chest_placeholder_32x32.png" id="2_texture"]
+[ext_resource type="Script" path="res://scripts/components/task_board_comp.gd" id="3_board"]
+[ext_resource type="Script" path="res://scripts/components/interactable_comp.gd" id="4_interactable"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_interaction"]
+radius = 40.0
+
+[node name="TaskBoard" type="Node2D"]
+
+[node name="Visual" type="Sprite2D" parent="."]
+texture = ExtResource("2_texture")
+offset = Vector2(0, -16)
+modulate = Color(0.85, 0.72, 0.42, 1)
+
+[node name="FacilityComp" type="Node" parent="."]
+script = ExtResource("1_facility")
+facility_id = 11003
+instance_id = &"facility_11003_0001"
+
+[node name="TaskBoardComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp")]
+script = ExtResource("3_board")
+facility_comp = NodePath("../FacilityComp")
+
+[node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
+script = ExtResource("4_interactable")
+source_comp = NodePath("../FacilityComp")
+action_target = NodePath("../TaskBoardComp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable"]
+shape = SubResource("CircleShape2D_interaction")

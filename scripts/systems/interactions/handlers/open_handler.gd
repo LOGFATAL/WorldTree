@@ -4,10 +4,9 @@ class_name OpenHandler
 # 检查当前交互是否提供了可打开界面的运行时目标。
 # ctx：已经解析为 OPEN 动作的交互上下文。
 func can_execute(ctx: InteractionCtx) -> SystemResult:
-	if not is_instance_valid(ctx.action_target):
-		return SystemResult.failure("当前设施没有可打开的功能界面。")
-
-	return SystemResult.success()
+	if ctx == null or not ctx.action_target is OpenTargetComp:
+		return SystemResult.failure("OPEN 动作目标没有实现 OpenTargetComp。")
+	return (ctx.action_target as OpenTargetComp).can_open(ctx)
 
 
 # 请求 UI 系统打开当前设施界面。
@@ -17,4 +16,4 @@ func execute(ctx: InteractionCtx) -> SystemResult:
 	if not validation.succeeded:
 		return validation
 
-	return UiStateService.open_facility_panel(ctx)
+	return (ctx.action_target as OpenTargetComp).request_open(ctx)

@@ -5,12 +5,16 @@ extends Node
 # 净水器与玩家测试场景。
 @onready var _purifier: Node2D = $SimplePurifier
 @onready var _player: PlayerCtrl = $Player
+@onready var _task_board: Node2D = $TaskBoard
 
 # 测试期间收到的设施面板打开上下文。
 var _opened_context: InteractionCtx = null
 
 # 测试期间收到的模态状态变化次数。
 var _modal_change_count: int = 0
+
+# 测试期间收到的任务布告栏上下文。
+var _task_board_context: InteractionCtx = null
 
 
 # 执行净水器 OPEN 动作、上下文传递和关闭清理验收。
@@ -21,6 +25,7 @@ func _ready() -> void:
 		assert(reset_result.succeeded, "OpenInteractionTest：测试初始化时清理模态状态失败。")
 	UiStateService.facility_panel_open_requested.connect(_on_facility_panel_open_requested)
 	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
+	UiStateService.task_board_open_requested.connect(_on_task_board_open_requested)
 
 	var interactable := _purifier.get_node("MainInteractable") as InteractableComp
 	var processing := _purifier.get_node("ProcessingComp") as ProcessingComp
@@ -57,6 +62,32 @@ func _ready() -> void:
 	if not _expect(_modal_change_count == 2, "打开和关闭设施面板应该各发出一次模态状态变化。"):
 		return
 
+	var board_interactable := _task_board.get_node("MainInteractable") as InteractableComp
+	var board_comp := _task_board.get_node("TaskBoardComp") as TaskBoardComp
+	var board_result := board_interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
+	if not _expect(board_result.succeeded, "任务布告栏应该通过同一个 OPEN Handler 打开。"):
+		return
+	if not _expect(UiStateService.active_modal == UiStateService.ModalUi.TASK_BOARD, "布告栏 OPEN 应进入 TASK_BOARD 模态。"):
+		return
+	if not _expect(_task_board_context != null and _task_board_context.action_target == board_comp, "布告栏上下文目标错误。"):
+		return
+	if not _expect(UiStateService.commit_close(UiStateService.ModalUi.TASK_BOARD).succeeded, "任务布告栏应该能够关闭。"):
+		return
+	if not _expect(_modal_change_count == 4, "两种 OPEN 目标各自打开和关闭应该产生四次状态变化。"):
+		return
+	var invalid_ctx := InteractionCtx.new(
+		_player,
+		board_interactable,
+		Node.new(),
+		_task_board.get_node("FacilityComp") as FacilityComp,
+		11003,
+		&"facility_11003_0001",
+		&"main",
+		GlobalConfig.InteractCmd.PRIMARY
+	)
+	if not _expect(not OpenHandler.new().can_execute(invalid_ctx).succeeded, "非 OpenTargetComp 必须被统一 OPEN Handler 拒绝。"):
+		return
+
 	print("[WorldTreeTest] open interaction passed")
 	get_tree().quit(0)
 
@@ -65,6 +96,12 @@ func _ready() -> void:
 # ctx：UiStateService 发出的活动交互上下文。
 func _on_facility_panel_open_requested(ctx: InteractionCtx) -> void:
 	_opened_context = ctx
+
+
+# 记录任务布告栏打开请求携带的上下文。
+# ctx：UiStateService 发出的活动交互上下文。
+func _on_task_board_open_requested(ctx: InteractionCtx) -> void:
+	_task_board_context = ctx
 
 
 # 记录模态状态变化次数。

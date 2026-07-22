@@ -9,6 +9,7 @@ extends Node
 @onready var _facility_panel: FacilityPanelCtrl = $FacilityPanel
 @onready var _item_ui_session: ItemUiSessionCtrl = $ItemUiSession
 @onready var _input_ctrl: GameInputCtrl = $GameInputCtrl
+@onready var _task_board_panel: TaskBoardPanelCtrl = $TaskBoardPanel
 
 var _interaction_request_count := 0
 
@@ -23,6 +24,8 @@ func _ready() -> void:
 	if not await _test_close_failure_feedback():
 		return
 	if not await _test_facility_actions():
+		return
+	if not await _test_task_board_actions():
 		return
 	if not await _test_held_interact_suppression():
 		return
@@ -141,6 +144,27 @@ func _test_held_interact_suppression() -> bool:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return true
+
+
+func _test_task_board_actions() -> bool:
+	var source := FacilityComp.new()
+	source.facility_id = 11003
+	source.instance_id = &"facility_11003_test"
+	var board := TaskBoardComp.new()
+	board.facility_comp = source
+	var ctx := InteractionCtx.new(
+		_player, board, board, source, 11003, source.instance_id, &"main", GlobalConfig.InteractCmd.PRIMARY
+	)
+	if not _expect(UiStateService.open_task_board(ctx).succeeded, "世界状态应该能够打开任务布告栏模态。"):
+		return false
+	await _send_action(&"player_panel_toggle")
+	if not _expect(UiStateService.active_modal == UiStateService.ModalUi.TASK_BOARD, "任务布告栏中的 B 应被消费且无动作。"):
+		return false
+	await _send_action(&"interact")
+	return _expect(
+		UiStateService.active_modal == UiStateService.ModalUi.NONE and _task_board_panel.close_count == 1,
+		"任务布告栏中的 E 应路由到唯一面板关闭命令。"
+	)
 
 
 func _send_action(action: StringName) -> void:

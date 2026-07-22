@@ -1,0 +1,129 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/task_board/task_board_view.gd" id="1_view"]
+[ext_resource type="PackedScene" path="res://scenes/ui/task_board/transfer_request_editor_view.tscn" id="2_editor"]
+
+[node name="TaskBoardView" type="Control"]
+custom_minimum_size = Vector2(880, 450)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_view")
+transfer_editor_scene = ExtResource("2_editor")
+
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 10
+
+[node name="Toolbar" type="HBoxContainer" parent="RootVBox"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+
+[node name="FilterTabs" type="TabBar" parent="RootVBox/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tab_count = 3
+tab_0/title = "全部"
+tab_1/title = "一次性"
+tab_2/title = "长期"
+
+[node name="NewButton" type="Button" parent="RootVBox/Toolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 36)
+layout_mode = 2
+text = "新建"
+
+[node name="Body" type="HSplitContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+split_offset = 500
+
+[node name="RequestTree" type="Tree" parent="RootVBox/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(490, 360)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RightHost" type="MarginContainer" parent="RootVBox/Body"]
+custom_minimum_size = Vector2(360, 360)
+layout_mode = 2
+theme_override_constants/margin_left = 12
+
+[node name="EmptyDetail" type="Label" parent="RootVBox/Body/RightHost"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "选择需求查看详情"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DetailBox" type="VBoxContainer" parent="RootVBox/Body/RightHost"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="DetailTitle" type="Label" parent="RootVBox/Body/RightHost/DetailBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "需求详情"
+
+[node name="SummaryLabel" type="Label" parent="RootVBox/Body/RightHost/DetailBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="ProgressLabel" type="Label" parent="RootVBox/Body/RightHost/DetailBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="StateLabel" type="Label" parent="RootVBox/Body/RightHost/DetailBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="DetailSpacer" type="Control" parent="RootVBox/Body/RightHost/DetailBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CommandRow" type="HBoxContainer" parent="RootVBox/Body/RightHost/DetailBox"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 6
+
+[node name="PauseButton" type="Button" parent="RootVBox/Body/RightHost/DetailBox/CommandRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "暂停"
+
+[node name="ResumeButton" type="Button" parent="RootVBox/Body/RightHost/DetailBox/CommandRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "恢复"
+
+[node name="EditButton" type="Button" parent="RootVBox/Body/RightHost/DetailBox/CommandRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "编辑"
+
+[node name="DeleteButton" type="Button" parent="RootVBox/Body/RightHost/DetailBox/CommandRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "删除"
+
+[node name="RequestEditorHost" type="MarginContainer" parent="RootVBox/Body/RightHost"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="FeedbackLabel" type="Label" parent="RootVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+autowrap_mode = 3

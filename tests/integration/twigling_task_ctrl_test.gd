@@ -236,6 +236,23 @@ func _test_request_and_scheduling_contracts(
 	if not task_ctrl.request_pause(editable_id).succeeded:
 		return SystemResult.failure("无活动订单的一次性需求应该立即暂停。")
 	var current := task_ctrl.get_request(editable_id) as TwiglingTransferRequest
+	current.source_selector = _build_endpoint("root_surface", "facility_missing_0001", "storage")
+	var keep_invalid_endpoint := TwiglingTransferRequest.new().setup(
+		TwiglingWorkRequest.Mode.ONE_SHOT,
+		current.source_selector,
+		target_endpoint,
+		1000,
+		4,
+		8
+	)
+	if not task_ctrl.try_update_request(editable_id, keep_invalid_endpoint).succeeded:
+		return SystemResult.failure("保留失效精确端点时，暂停需求仍应该允许保存其他字段。")
+	var restore_endpoint := TwiglingTransferRequest.new().setup(
+		TwiglingWorkRequest.Mode.ONE_SHOT, source_endpoint, target_endpoint, 1000, 4, 8
+	)
+	if not task_ctrl.try_update_request(editable_id, restore_endpoint).succeeded:
+		return SystemResult.failure("替换失效端点时应该重新执行新端点预检。")
+	current = task_ctrl.get_request(editable_id) as TwiglingTransferRequest
 	current.delivered_amount = 4
 	var invalid_amount := TwiglingTransferRequest.new().setup(
 		TwiglingWorkRequest.Mode.ONE_SHOT, source_endpoint, target_endpoint, 1000, 4, 3

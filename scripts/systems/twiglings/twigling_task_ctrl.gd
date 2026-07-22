@@ -19,6 +19,9 @@ signal order_changed(order_id: StringName)
 # order_id：已经终结的稳定订单 ID；outcome：COMPLETED 或 CANCELLED。
 signal order_finished(order_id: StringName, outcome: int)
 
+# 活动需求列表或其派生显示状态完成一次领域提交后发出；同帧重复变化合并。
+signal requests_changed
+
 # 需求与订单使用不同且永久不复用的稳定 ID 命名空间。
 const REQUEST_ID_PREFIX: String = "twigling_work_request_"
 const ORDER_ID_PREFIX: String = "twigling_work_order_"
@@ -67,6 +70,9 @@ var _transaction_locked: bool = false
 # 当前是否已经安排一次 deferred dirty pass。
 var _dirty_pass_scheduled: bool = false
 
+# 当前帧是否已经安排一次面向查询消费者的高层刷新。
+var _requests_changed_scheduled: bool = false
+
 # 隐藏读档期间禁止调度、导航和任务领域信号。
 var _restoring: bool = false
 
@@ -81,6 +87,10 @@ func _ready() -> void:
 	assert(is_instance_valid(twigling_roster_ctrl), "TwiglingTaskCtrl：缺少 TwiglingRosterCtrl。")
 	assert(is_instance_valid(transfer_work_ctrl), "TwiglingTaskCtrl：缺少 TwiglingTransferWorkCtrl。")
 	assert(transfer_work_ctrl.get_parent() == self, "TwiglingTransferWorkCtrl 必须是 TwiglingTaskCtrl 的直接子节点。")
+	request_changed.connect(_on_domain_request_changed)
+	request_finished.connect(_on_domain_request_finished)
+	order_changed.connect(_on_domain_order_changed)
+	order_finished.connect(_on_domain_order_finished)
 	region_host_ctrl.region_registered.connect(_on_region_registered)
 	twigling_roster_ctrl.twigling_created.connect(_on_twigling_created)
 	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
@@ -143,10 +153,19 @@ func can_update_request(request_id: StringName, replacement_candidate: RefCounte
 	var validation := replacement.validate_request(false)
 	if not validation.succeeded:
 		return validation
-	var endpoint_validation: SystemResult = transfer_work_ctrl.validate_request_endpoints(replacement)
-	if not endpoint_validation.succeeded:
-		return endpoint_validation
 	var current_transfer := current as TwiglingTransferRequest
+	if replacement.source_selector != current_transfer.source_selector:
+		var source_validation: SystemResult = transfer_work_ctrl.validate_endpoint_candidate(
+			replacement.source_selector, TwiglingTransferWorkCtrl.EndpointAccess.PICKUP
+		)
+		if not source_validation.succeeded:
+			return source_validation
+	if replacement.destination_selector != current_transfer.destination_selector:
+		var target_validation: SystemResult = transfer_work_ctrl.validate_endpoint_candidate(
+			replacement.destination_selector, TwiglingTransferWorkCtrl.EndpointAccess.DELIVERY
+		)
+		if not target_validation.succeeded:
+			return target_validation
 	if replacement.mode != current.mode or replacement.order_kind != current.order_kind:
 		return SystemResult.failure("更新不能改变需求模式或订单种类。")
 	if current_transfer.delivered_amount > 0 and replacement.item_id != current_transfer.item_id:
@@ -305,6 +324,65 @@ func get_orders() -> Array[TwiglingTransferOrder]:
 # twigling_id：名册中的稳定嫩枝 ID。
 func get_twigling_order_id(twigling_id: StringName) -> StringName:
 	return _twigling_order_ids.get(twigling_id, &"") as StringName
+
+
+# 返回脱离内部可变索引的全部活动需求快照，按模式和 created_index 稳定排序。
+# 形参：无。
+func get_request_snapshots() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for raw_request: RefCounted in get_active_requests():
+		if raw_request is TwiglingTransferRequest:
+			result.append(_build_transfer_request_snapshot(raw_request as TwiglingTransferRequest))
+	result.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		if int(left["mode"]) != int(right["mode"]):
+			return int(left["mode"]) < int(right["mode"])
+		return int(left["created_index"]) < int(right["created_index"])
+	)
+	return result
+
+
+# 按稳定 ID 返回一份脱离内部对象的需求快照；不存在时返回空字典。
+# request_id：活动需求 ID。
+func get_request_snapshot(request_id: StringName) -> Dictionary:
+	var request := get_request(request_id)
+	if request is TwiglingTransferRequest:
+		return _build_transfer_request_snapshot(request as TwiglingTransferRequest)
+	return {}
+
+
+# 返回全部允许搬运取出的稳定端点候选。
+# 形参：无。
+func get_transfer_pickup_candidates() -> Array[Dictionary]:
+	return transfer_work_ctrl.get_endpoint_candidates(TwiglingTransferWorkCtrl.EndpointAccess.PICKUP)
+
+
+# 返回全部允许搬运交付的稳定端点候选。
+# 形参：无。
+func get_transfer_delivery_candidates() -> Array[Dictionary]:
+	return transfer_work_ctrl.get_endpoint_candidates(TwiglingTransferWorkCtrl.EndpointAccess.DELIVERY)
+
+
+# 返回完整有效物品目录，不按当前来源库存裁剪。
+# 形参：无。
+func get_item_candidates() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for item: GlobalConfig.CommonItem in ConfigDb.item.get_items():
+		result.append({"item_id": item.id, "label": item.desc})
+	return result
+
+
+# 返回当前名册中可用于指定分配的稳定小人目录。
+# 形参：无。
+func get_twigling_candidates() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for twigling: TwiglingCtrl in twigling_roster_ctrl.get_twiglings():
+		var info := ConfigDb.twigling.get_type(twigling.type_id)
+		var type_name := info.name if info != null else "小人"
+		result.append({
+			"instance_id": String(twigling.actor_instance_id),
+			"label": "%s / %s" % [type_name, twigling.actor_instance_id],
+		})
+	return result
 
 
 # 返回当前是否持有任务领域事务锁或隐藏恢复锁。
@@ -1228,6 +1306,79 @@ func _on_dependency_level_changed(_previous: int, _current: int, request_id: Str
 # request_id：所属需求。
 func _on_dependency_availability_changed(request_id: StringName) -> void:
 	mark_request_dirty(request_id)
+
+
+# 构造搬运需求及其活动订单派生状态的只读字典快照。
+# request：内部索引中的当前搬运需求。
+func _build_transfer_request_snapshot(request: TwiglingTransferRequest) -> Dictionary:
+	var snapshot := request.get_save_data().duplicate(true)
+	var active_order_count := 0
+	var pending_order_count := 0
+	var waiting_reason := TwiglingTransferOrder.WaitReason.NONE
+	for order: TwiglingTransferOrder in get_orders():
+		if order.request_id != request.request_id:
+			continue
+		active_order_count += 1
+		if order.status == TwiglingWorkOrder.Status.PENDING:
+			pending_order_count += 1
+		elif order.status == TwiglingWorkOrder.Status.WAITING and waiting_reason == TwiglingTransferOrder.WaitReason.NONE:
+			waiting_reason = order.wait_reason
+	var blocked := waiting_reason != TwiglingTransferOrder.WaitReason.NONE
+	if request.lifecycle == TwiglingWorkRequest.Lifecycle.ACTIVE and active_order_count == 0:
+		blocked = transfer_work_ctrl.calculate_assignable_amount(request, get_orders()) <= 0
+	snapshot["active_order_count"] = active_order_count
+	snapshot["pending_order_count"] = pending_order_count
+	snapshot["blocked"] = blocked
+	snapshot["waiting_reason"] = waiting_reason
+	return snapshot
+
+
+# 需求变化后合并安排高层查询刷新。
+# _request_id：发生变化的需求 ID。
+func _on_domain_request_changed(_request_id: StringName) -> void:
+	_queue_requests_changed()
+
+
+# 需求终结后合并安排高层查询刷新。
+# _request_id/cancelled：已经终结的需求身份和结果。
+func _on_domain_request_finished(_request_id: StringName, _cancelled: bool) -> void:
+	_queue_requests_changed()
+
+
+# 订单派生显示状态变化后合并安排高层查询刷新。
+# _order_id：发生变化的订单 ID。
+func _on_domain_order_changed(_order_id: StringName) -> void:
+	_queue_requests_changed()
+
+
+# 订单终结后合并安排高层查询刷新。
+# _order_id/_outcome：已经终结的订单身份和结果。
+func _on_domain_order_finished(_order_id: StringName, _outcome: int) -> void:
+	_queue_requests_changed()
+
+
+# 同帧合并底层需求和订单信号，避免查询消费者观察半提交状态。
+# 形参：无。
+func _queue_requests_changed() -> void:
+	if _restoring or _shutting_down or _requests_changed_scheduled:
+		return
+	_requests_changed_scheduled = true
+	_emit_requests_changed.call_deferred()
+
+
+# 在领域锁释放后发送唯一高层刷新；事务仍忙时继续等待下一帧。
+# 形参：无。
+func _emit_requests_changed() -> void:
+	if not _requests_changed_scheduled:
+		return
+	if _restoring or _shutting_down:
+		_requests_changed_scheduled = false
+		return
+	if _transaction_locked:
+		_emit_requests_changed.call_deferred()
+		return
+	_requests_changed_scheduled = false
+	requests_changed.emit()
 
 
 # 合并安排一次 deferred dirty pass。

@@ -24,6 +24,7 @@
 [ext_resource type="Script" path="res://scripts/world/navigation/region_navigation_ctrl.gd" id="18_navigation"]
 [ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="19_navigation_blocker"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/twig_nest.tscn" id="20_twig_nest"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/task_board.tscn" id="21_task_board"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
 size = Vector2(160, 32)
@@ -136,6 +137,9 @@ position = Vector2(640, 640)
 
 [node name="TwigNest01" parent="Interactables" instance=ExtResource("20_twig_nest")]
 position = Vector2(256, 544)
+
+[node name="TaskBoard01" parent="Interactables" instance=ExtResource("21_task_board")]
+position = Vector2(320, 544)
 
 [node name="TreehouseBed" parent="Interactables" unique_id=236279452 instance=ExtResource("5_bed")]
 position = Vector2(512, 640)

@@ -100,6 +100,55 @@ func validate_request_endpoints(request: TwiglingTransferRequest) -> SystemResul
 	return SystemResult.success("搬运需求端点权限有效。")
 
 
+# 验证一个新选择的稳定端点存在且允许指定物流用途；不检查实时库存、容量或区域 active。
+# endpoint/access：候选端点和 PICKUP/DELIVERY 用途。
+func validate_endpoint_candidate(endpoint: Dictionary, access: EndpointAccess) -> SystemResult:
+	if access not in [EndpointAccess.PICKUP, EndpointAccess.DELIVERY]:
+		return SystemResult.failure("搬运端点用途无效。")
+	var result := _find_endpoint_binder(endpoint)
+	if not result.succeeded:
+		return result
+	return _validate_binder_access(result.changes["binder"] as FacilityStorageBinder, access)
+
+
+# 按稳定身份返回允许指定物流用途的全部已登记设施存储端点。
+# access：必须是 PICKUP 或 DELIVERY；返回值不包含可变容器引用。
+func get_endpoint_candidates(access: EndpointAccess) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if access not in [EndpointAccess.PICKUP, EndpointAccess.DELIVERY]:
+		return result
+	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
+		if not is_instance_valid(region) or not is_instance_valid(region.region_save_ctrl):
+			continue
+		for facility: FacilitySaveComp in region.region_save_ctrl.facilities:
+			if not is_instance_valid(facility) or not is_instance_valid(facility.facility_comp):
+				continue
+			var info := ConfigDb.facility.get_facility(facility.facility_comp.facility_id)
+			if info == null:
+				continue
+			for binder: FacilityStorageBinder in facility.storage_binders:
+				if not is_instance_valid(binder) or not binder.is_storage_available():
+					continue
+				if not _validate_binder_access(binder, access).succeeded:
+					continue
+				var endpoint := {
+					"region_id": String(region.region_id),
+					"facility_instance_id": String(facility.get_facility_instance_id()),
+					"storage_key": String(binder.storage_key),
+				}
+				result.append({
+					"endpoint": endpoint,
+					"label": "%s / %s / %s" % [region.region_id, info.name, binder.storage_key],
+					"sort_key": _endpoint_key(endpoint),
+				})
+	result.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return String(left["sort_key"]) < String(right["sort_key"])
+	)
+	for candidate: Dictionary in result:
+		candidate.erase("sort_key")
+	return result
+
+
 # 计算某份需求在当前世界和已有订单承诺下可生成的最大搬运量。
 # request：候选或活动 TransferRequest；orders：当前全部活动订单；exclude_order_id：可选排除订单。
 func calculate_assignable_amount(
