@@ -122,8 +122,9 @@ func calculate_assignable_amount(
 	var target := (target_result.changes["binder"] as FacilityStorageBinder).container
 	var source_reserved := _get_source_reserved(request.source_selector, request.item_id, orders, exclude_order_id)
 	var target_reserved := _get_target_reserved_stacks(request.destination_selector, orders, exclude_order_id)
+	var request_commitment := _get_request_unfinished_commitment(request.request_id, orders, exclude_order_id)
 	var source_available := maxi(source.get_amount(request.item_id) - source_reserved, 0)
-	var target_gap := _get_target_gap(request, target, target_reserved)
+	var target_gap := _get_target_gap(request, target, request_commitment)
 	var maximum := mini(mini(source_available, target_gap), request.batch_limit)
 	return _get_target_capacity(target, request.item_id, maximum, target_reserved)
 
@@ -753,20 +754,26 @@ func _get_target_reserved_stacks(
 	return result
 
 
-# 计算需求当前仍需承诺的数量。
-# request：目标需求；target：目标容器；reservations：其他订单的容量承诺。
-func _get_target_gap(
-	request: TwiglingTransferRequest,
-	target: ItemContainerComp,
-	reservations: Array[ItemStack]
+# 汇总同一需求全部活动订单尚未完成的逻辑承诺；PENDING 也计入，但不持有物理预留。
+# request_id/orders：查询范围；exclude_order_id：重新计算当前订单时排除自己。
+func _get_request_unfinished_commitment(
+	request_id: StringName,
+	orders: Array[TwiglingTransferOrder],
+	exclude_order_id: StringName
 ) -> int:
-	var reserved_amount := 0
-	for stack: ItemStack in reservations:
-		if stack.item_id == request.item_id:
-			reserved_amount += stack.amount
+	var total := 0
+	for order: TwiglingTransferOrder in orders:
+		if order.order_id != exclude_order_id and order.request_id == request_id:
+			total += order.get_unfinished_commitment_amount()
+	return total
+
+
+# 计算需求扣除当前世界数量和其他活动订单逻辑承诺后仍可继续承诺的数量。
+# request：目标需求；target：目标容器；unfinished_commitment：同需求其他活动订单承诺。
+func _get_target_gap(request: TwiglingTransferRequest, target: ItemContainerComp, unfinished_commitment: int) -> int:
 	if request.mode == TwiglingWorkRequest.Mode.ONE_SHOT:
-		return maxi(request.requested_amount - request.delivered_amount - reserved_amount, 0)
-	return maxi(request.maintain_amount - target.get_amount(request.item_id) - reserved_amount, 0)
+		return maxi(request.get_target_amount() - request.get_completed_amount() - unfinished_commitment, 0)
+	return maxi(request.maintain_amount - target.get_amount(request.item_id) - unfinished_commitment, 0)
 
 
 # 用目标真实槽位模拟指定物品还能接收的最大数量。

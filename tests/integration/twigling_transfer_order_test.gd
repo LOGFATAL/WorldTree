@@ -12,6 +12,10 @@ func _ready() -> void:
 	)
 	if not _expect(order.validate_invariants().succeeded, "合法 PENDING 订单应该通过不变量验证。"):
 		return
+	if not _expect(order.get_unfinished_commitment_amount() == 4, "PENDING 订单必须计入全部计划承诺。"):
+		return
+	if not _expect(not order.is_in_cleanup_phase(), "PENDING 订单不能处于结束清包阶段。"):
+		return
 	var round_trip := TwiglingTransferOrder.from_save_data(order.get_save_data())
 	if not _expect(round_trip.succeeded, "合法 PENDING 订单应该完成存档往返。"):
 		return
@@ -35,6 +39,18 @@ func _ready() -> void:
 		return
 	order.wait_reason = TwiglingTransferOrder.WaitReason.TARGET_FULL
 	if not _expect(order.validate_invariants().succeeded, "目标满的 WAITING 订单应该通过验证。"):
+		return
+	order.status = TwiglingWorkOrder.Status.ACTIVE
+	order.phase = TwiglingTransferOrder.Phase.RETURN_TO_SOURCE
+	order.wait_reason = TwiglingTransferOrder.WaitReason.NONE
+	if not _expect(order.validate_invariants().succeeded, "退回来源的清包订单应该通过验证。"):
+		return
+	if not _expect(order.is_in_cleanup_phase(), "RETURN_TO_SOURCE 必须是搬运订单的结束清包阶段。"):
+		return
+	if not _expect(order.get_unfinished_commitment_amount() == 0, "结束清包不能继续占用目标承诺。"):
+		return
+	var cleanup_round_trip := TwiglingTransferOrder.from_save_data(order.get_save_data())
+	if not _expect(cleanup_round_trip.succeeded, "结束清包订单必须完整往返存档。"):
 		return
 
 	var terminal_data := order.get_save_data()

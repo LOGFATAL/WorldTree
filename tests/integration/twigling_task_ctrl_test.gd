@@ -266,6 +266,34 @@ func _test_request_and_scheduling_contracts(
 	var twiglings := roster.get_twiglings()
 	var gather_id := twiglings[0].actor_instance_id
 	var craft_id := twiglings[1].actor_instance_id
+	var capped := TwiglingTransferRequest.new().setup(
+		TwiglingWorkRequest.Mode.ONE_SHOT,
+		source_endpoint,
+		target_endpoint,
+		1000,
+		4,
+		6,
+		3,
+		TwiglingWorkRequest.AssigneeMode.SPECIFIC,
+		[gather_id]
+	)
+	var capped_post := task_ctrl.try_post_request(capped)
+	if not capped_post.succeeded or not task_ctrl.refresh_now().succeeded or not task_ctrl.refresh_now().succeeded:
+		return SystemResult.failure("一次性承诺上限测试需求应该能够连续调度。")
+	var capped_id := capped_post.changes["request_id"] as StringName
+	var capped_order_count := 0
+	var capped_commitment := 0
+	for order: TwiglingTransferOrder in task_ctrl.get_orders():
+		if order.request_id == capped_id:
+			capped_order_count += 1
+			capped_commitment += order.get_unfinished_commitment_amount()
+	if capped_order_count != 2 or capped_commitment != 6:
+		return SystemResult.failure("ACTIVE 与 PENDING 订单的总承诺必须精确限制为一次性目标量。")
+	if not task_ctrl.request_cancel(capped_id).succeeded or not task_ctrl.get_orders().is_empty():
+		return SystemResult.failure("取消需求必须释放全部未完成承诺。")
+	if not _test_invalid_progress_commitment_snapshot(task_ctrl, source_endpoint, target_endpoint):
+		return SystemResult.failure("完成量与活动承诺超过目标的存档必须失败。")
+
 	var first_standing := TwiglingTransferRequest.new().setup(
 		TwiglingWorkRequest.Mode.STANDING, source_endpoint, target_endpoint, 1000, 4, 8
 	)
@@ -331,6 +359,37 @@ func _test_request_and_scheduling_contracts(
 	if not task_ctrl.can_load_save_data(wide_data).succeeded:
 		return SystemResult.failure("无固定宽度的七位需求 ID 应该通过存档预检。")
 	return SystemResult.success("需求和调度合同有效。")
+
+
+# 构造已完成量与 PENDING 订单承诺共同超过目标的候选任务分区。
+# task_ctrl/source_endpoint/target_endpoint：当前正式端点和存档验证入口。
+func _test_invalid_progress_commitment_snapshot(
+	task_ctrl: TwiglingTaskCtrl,
+	source_endpoint: Dictionary,
+	target_endpoint: Dictionary
+) -> bool:
+	var request := TwiglingTransferRequest.new().setup(
+		TwiglingWorkRequest.Mode.ONE_SHOT, source_endpoint, target_endpoint, 1000, 4, 6
+	)
+	request.assign_identity(&"twigling_work_request_1000000", 1000000)
+	request.delivered_amount = 4
+	var order := TwiglingTransferOrder.new().setup(
+		&"twigling_work_order_1000000",
+		request.request_id,
+		1000000,
+		source_endpoint,
+		target_endpoint,
+		1000,
+		3
+	)
+	var data := {
+		"next_request_index": 1000001,
+		"next_order_index": 1000001,
+		"requests": [request.get_save_data()],
+		"active_orders": [order.get_save_data()],
+		"handoffs": [],
+	}
+	return not task_ctrl.can_load_save_data(data).succeeded
 
 
 # 统计需求变化信号，验证幂等更新不会重复发布。

@@ -102,6 +102,18 @@ func get_remaining_amount() -> int:
 	return maxi(requested_amount - delivered_amount, 0) if mode == Mode.ONE_SHOT else 0
 
 
+# 返回该具体需求定义的一次性目标总量；长期需求没有有限目标。
+# 形参：无。
+func get_target_amount() -> int:
+	return requested_amount if mode == Mode.ONE_SHOT else 0
+
+
+# 返回该具体需求已经完成的领域进度；搬运以成功放入目标容器的数量为准。
+# 形参：无。
+func get_completed_amount() -> int:
+	return delivered_amount if mode == Mode.ONE_SHOT else 0
+
+
 # 返回全部字段的 JSON 安全存档。
 # 形参：无。
 func get_save_data() -> Dictionary:

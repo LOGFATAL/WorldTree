@@ -467,6 +467,9 @@ func can_load_save_data(
 		var order_count := int(request_order_counts.get(request.request_id, 0))
 		if request.lifecycle == TwiglingWorkRequest.Lifecycle.PAUSED and order_count > 0:
 			return SystemResult.failure("PAUSED 工作需求不能保存活动订单。")
+	var commitment_validation := _validate_request_commitments(parsed_requests, parsed_orders)
+	if not commitment_validation.succeeded:
+		return commitment_validation
 	var parsed_order_list: Array[TwiglingTransferOrder] = []
 	for order: TwiglingTransferOrder in parsed_orders.values():
 		parsed_order_list.append(order)
@@ -709,6 +712,8 @@ func _schedule_one_shot_requests() -> void:
 			continue
 		if request.mode != TwiglingWorkRequest.Mode.ONE_SHOT:
 			continue
+		if _is_request_target_reached(request):
+			continue
 		while _count_orders_for_request(request.request_id) < request.worker_limit:
 			var order := _create_transfer_order(request as TwiglingTransferRequest)
 			if not is_instance_valid(order):
@@ -940,14 +945,17 @@ func _cancel_request_orders(request_id: StringName) -> void:
 # 订单终结后完成一次性进度、PAUSING、CANCELLING 或普通重新调度。
 # request：仍在活动索引中的需求。
 func _finish_or_refresh_request(request: TwiglingTransferRequest) -> void:
+	if _is_request_target_reached(request):
+		if _count_orders_for_request(request.request_id) == 0 and not _request_has_handoff(request.request_id):
+			_remove_request(request.request_id, false)
+		else:
+			request_changed.emit(request.request_id)
+		return
 	if request.lifecycle in [
 		TwiglingWorkRequest.Lifecycle.PAUSING,
 		TwiglingWorkRequest.Lifecycle.CANCELLING,
 	]:
 		_maybe_finalize_stopping_request(request)
-		return
-	if request.mode == TwiglingWorkRequest.Mode.ONE_SHOT and request.delivered_amount >= request.requested_amount:
-		_remove_request(request.request_id, false)
 		return
 	request_changed.emit(request.request_id)
 	mark_request_dirty(request.request_id)
@@ -958,7 +966,9 @@ func _finish_or_refresh_request(request: TwiglingTransferRequest) -> void:
 func _maybe_finalize_stopping_request(request: TwiglingTransferRequest) -> void:
 	if _count_orders_for_request(request.request_id) > 0 or _request_has_handoff(request.request_id):
 		return
-	if request.lifecycle == TwiglingWorkRequest.Lifecycle.PAUSING:
+	if _is_request_target_reached(request):
+		_remove_request(request.request_id, false)
+	elif request.lifecycle == TwiglingWorkRequest.Lifecycle.PAUSING:
 		request.lifecycle = TwiglingWorkRequest.Lifecycle.PAUSED
 		request_changed.emit(request.request_id)
 	elif request.lifecycle == TwiglingWorkRequest.Lifecycle.CANCELLING:
@@ -1087,6 +1097,9 @@ func _validate_runtime_state() -> SystemResult:
 		var order := get_order(_twigling_order_ids[twigling_id])
 		if not is_instance_valid(order) or order.assigned_twigling_id != twigling_id:
 			return SystemResult.failure("小人订单归属索引包含悬空引用。")
+	var commitment_validation := _validate_request_commitments(_requests, _orders)
+	if not commitment_validation.succeeded:
+		return commitment_validation
 	var handoff_ids: Dictionary[StringName, bool] = {}
 	for handoff: Dictionary in _handoffs.values():
 		var validation := _validate_saved_handoff(handoff, _requests, _orders, handoff_ids)
@@ -1096,6 +1109,39 @@ func _validate_runtime_state() -> SystemResult:
 	if not reservation_validation.succeeded:
 		return reservation_validation
 	return SystemResult.success("小人任务运行时状态有效。")
+
+
+# 验证一次性需求的具体完成量与全部活动订单未完成承诺不会共同超过目标。
+# requests/orders：当前运行时索引或候选存档解析索引。
+func _validate_request_commitments(requests: Dictionary, orders: Dictionary) -> SystemResult:
+	var commitments: Dictionary[StringName, int] = {}
+	for raw_order: RefCounted in orders.values():
+		if not raw_order is TwiglingTransferOrder:
+			return SystemResult.failure("任务承诺校验遇到未知订单类型。")
+		var order := raw_order as TwiglingTransferOrder
+		if order.is_in_cleanup_phase() and order.assigned_twigling_id.is_empty():
+			return SystemResult.failure("结束清包阶段的订单必须继续持有原执行者。")
+		commitments[order.request_id] = commitments.get(order.request_id, 0) + order.get_unfinished_commitment_amount()
+	for raw_request: RefCounted in requests.values():
+		if not raw_request is TwiglingTransferRequest:
+			return SystemResult.failure("任务承诺校验遇到未知需求类型。")
+		var request := raw_request as TwiglingTransferRequest
+		if request.mode != TwiglingWorkRequest.Mode.ONE_SHOT:
+			continue
+		var total := request.get_completed_amount() + int(commitments.get(request.request_id, 0))
+		if total > request.get_target_amount():
+			return SystemResult.failure("一次性需求已完成量与活动未完成承诺超过目标总量。")
+	return SystemResult.success()
+
+
+# 返回具体一次性需求是否已经达到自己的领域目标；长期需求永不由该查询自动完成。
+# request：当前具体需求。
+func _is_request_target_reached(request: RefCounted) -> bool:
+	if request is TwiglingTransferRequest:
+		var transfer_request := request as TwiglingTransferRequest
+		return transfer_request.mode == TwiglingWorkRequest.Mode.ONE_SHOT \
+			and transfer_request.get_completed_amount() >= transfer_request.get_target_amount()
+	return false
 
 
 # 验证一条 handoff 三元组及其来源订单、目标需求和执行者关系。

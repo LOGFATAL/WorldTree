@@ -96,6 +96,20 @@ func get_save_data() -> Dictionary:
 	return data
 
 
+# 返回该具体订单仍占用的一次性目标承诺；退回来源时已经不再承诺交付目标。
+# 形参：无。
+func get_unfinished_commitment_amount() -> int:
+	if status in [Status.COMPLETED, Status.CANCELLED] or phase == Phase.RETURN_TO_SOURCE:
+		return 0
+	return planned_amount
+
+
+# 返回搬运订单是否正在清空订单货物；该阶段仍持有原执行者，但不再增加需求进度。
+# 形参：无。
+func is_in_cleanup_phase() -> bool:
+	return phase == Phase.RETURN_TO_SOURCE
+
+
 # 从严格 JSON 字典建立并验证搬运订单对象。
 # data：active_orders 数组中的一条候选订单。
 static func from_save_data(data: Dictionary) -> SystemResult:
