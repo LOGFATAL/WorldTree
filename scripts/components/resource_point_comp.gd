@@ -22,6 +22,9 @@ signal depleted(resource_point: ResourcePointComp)
 # 当前资源点类型配置 ID。
 @export var resource_point_id: int = 0
 
+# AI 采集使用的通用空间操作点；玩家采集不占用该队列。
+@export var work_point: WorkPointComp = null
+
 # 当前实例已经成功完成的采集轮数。
 var harvests_used: int = 0
 
@@ -104,6 +107,11 @@ func bind_region_runtime(region_resource_ctrl: RegionResourceCtrl, placement_rul
 	_region_resource_ctrl = region_resource_ctrl
 	_placement_rule_id = placement_rule_id
 	_slot_id = slot_id
+
+
+# 返回 AI 采集使用的空间操作点。
+func get_work_point() -> WorkPointComp:
+	return work_point if is_instance_valid(work_point) else null
 
 
 # 在进入场景树前恢复已使用次数。

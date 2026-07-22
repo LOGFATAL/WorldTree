@@ -1,0 +1,160 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/task_board/harvest_request_editor_view.gd" id="1_editor"]
+
+[node name="HarvestRequestEditorView" type="Control"]
+custom_minimum_size = Vector2(360, 420)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_editor")
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_scroll_mode = 0
+
+[node name="EditorVBox" type="VBoxContainer" parent="Scroll"]
+custom_minimum_size = Vector2(340, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "采集需求"
+
+[node name="ModeLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "需求模式"
+
+[node name="ModeSegments" type="HBoxContainer" parent="Scroll/EditorVBox"]
+layout_mode = 2
+
+[node name="OneShotButton" type="Button" parent="Scroll/EditorVBox/ModeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "一次性"
+
+[node name="StandingButton" type="Button" parent="Scroll/EditorVBox/ModeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "长期"
+
+[node name="RegionLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "来源区域"
+
+[node name="RegionOption" type="OptionButton" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ResourceLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "资源类型"
+
+[node name="ResourceOption" type="OptionButton" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ProgressLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "计数产物"
+
+[node name="ProgressOption" type="OptionButton" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TargetLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "目标仓库"
+
+[node name="TargetOption" type="OptionButton" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="AmountRow" type="HBoxContainer" parent="Scroll/EditorVBox"]
+layout_mode = 2
+
+[node name="AmountLabel" type="Label" parent="Scroll/EditorVBox/AmountRow"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+text = "总量 / 保持量"
+
+[node name="AmountSpin" type="SpinBox" parent="Scroll/EditorVBox/AmountRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 99999.0
+value = 1.0
+
+[node name="WorkerRow" type="HBoxContainer" parent="Scroll/EditorVBox"]
+layout_mode = 2
+
+[node name="WorkerLabel" type="Label" parent="Scroll/EditorVBox/WorkerRow"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+text = "最多小人数"
+
+[node name="WorkerSpin" type="SpinBox" parent="Scroll/EditorVBox/WorkerRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 99.0
+value = 1.0
+
+[node name="AssigneeLabel" type="Label" parent="Scroll/EditorVBox"]
+layout_mode = 2
+text = "分配方式"
+
+[node name="AssigneeSegments" type="HBoxContainer" parent="Scroll/EditorVBox"]
+layout_mode = 2
+
+[node name="AnyButton" type="Button" parent="Scroll/EditorVBox/AssigneeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "自动安排"
+
+[node name="SpecificButton" type="Button" parent="Scroll/EditorVBox/AssigneeSegments"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "指定小人"
+
+[node name="TwiglingList" type="ItemList" parent="Scroll/EditorVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 112)
+layout_mode = 2
+select_mode = 1
+
+[node name="ActionRow" type="HBoxContainer" parent="Scroll/EditorVBox"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 8
+
+[node name="CancelButton" type="Button" parent="Scroll/EditorVBox/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "取消"
+
+[node name="SubmitButton" type="Button" parent="Scroll/EditorVBox/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "发布"

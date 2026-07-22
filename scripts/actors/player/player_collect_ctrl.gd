@@ -1,7 +1,7 @@
 extends Node
 class_name PlayerCollectCtrl
 
-# 玩家采集控制器：负责单轮计时、目标锁定、取消、产物分配和连续采集。
+# 玩家采集控制器：负责目标锁定、取消、产物分配和连续采集。
 # 它不读取原始输入、不解析交互配置，也不负责绘制采集进度条。
 
 # 采集控制器的长期状态。
@@ -41,17 +41,8 @@ var _ctx: InteractionCtx = null
 # 当前轮锁定的原始交互目标。
 var _locked_target: Area2D = null
 
-# 当前轮按物品 ID 汇总并排序后的稳定产物快照。
-var _outputs_snapshot: Array[ItemStack] = []
-
-# 当前轮总耗时，单位为秒。
-var _duration := 0.0
-
-# 当前轮已经经过的时间，单位为秒。
-var _elapsed := 0.0
-
-# 当前轮持有采集预留的资源点。
-var _resource_point: ResourcePointComp = null
+# 当前轮唯一计时和资源预留所有者。
+var _round: HarvestRound = null
 
 # 当前活动区域负责产物分配和 overflow 的掉落控制器。
 var _region_drop_ctrl: RegionDropCtrl = null
@@ -97,7 +88,7 @@ func can_start(ctx: InteractionCtx, info: GlobalConfig.ResourcePoint) -> SystemR
 	if info == null:
 		return SystemResult.failure("找不到资源点采集配置。")
 
-	var outputs := _make_output_snapshot(info.outputs)
+	var outputs := HarvestRound.build_output_snapshot(info.outputs)
 	return _validate_start(ctx, info, outputs)
 
 
@@ -108,25 +99,22 @@ func try_start(ctx: InteractionCtx, info: GlobalConfig.ResourcePoint) -> SystemR
 	if info == null:
 		return SystemResult.failure("找不到资源点采集配置。")
 
-	var outputs := _make_output_snapshot(info.outputs)
+	var outputs := HarvestRound.build_output_snapshot(info.outputs)
 	var validation := _validate_start(ctx, info, outputs)
 	if not validation.succeeded:
 		return validation
-	var resource_point := ctx.action_target as ResourcePointComp
-	var reservation := resource_point.try_reserve_harvest(_player)
-	if not reservation.succeeded:
-		return reservation
+	var round := HarvestRound.new()
+	var started := round.try_start(ctx.action_target as ResourcePointComp, _player, outputs, info.time_cost)
+	if not started.succeeded:
+		return started
 
 	_ctx = ctx
-	_resource_point = resource_point
 	_locked_target = ctx.target as Area2D
-	_outputs_snapshot = outputs
-	_duration = info.time_cost
-	_elapsed = 0.0
+	_round = round
 	state = State.COLLECTING
 	set_physics_process(true)
 
-	collection_started.emit(_ctx, _duration)
+	collection_started.emit(_ctx, _round.duration)
 	collection_progress_changed.emit(0.0)
 	return SystemResult.success("采集已开始。")
 
@@ -176,22 +164,6 @@ func _validate_start(
 
 # 汇总相同物品并按 item_id 升序生成当前轮产物快照。
 # outputs：Luban 生成的采集产出配置。
-func _make_output_snapshot(outputs: Array[GlobalConfig.ItemPair]) -> Array[ItemStack]:
-	var totals: Dictionary[int, int] = {}
-	for output: GlobalConfig.ItemPair in outputs:
-		totals[output.id] = totals.get(output.id, 0) + output.amount
-
-	var item_ids: Array[int] = []
-	for item_id: int in totals:
-		item_ids.append(item_id)
-	item_ids.sort()
-
-	var snapshot: Array[ItemStack] = []
-	for item_id: int in item_ids:
-		snapshot.append(ItemStack.new(item_id, totals[item_id]))
-	return snapshot
-
-
 # 每个物理帧检查取消条件、推进时间并尝试完成当前轮。
 # delta：当前物理帧经过的秒数。
 func _physics_process(delta: float) -> void:
@@ -207,10 +179,12 @@ func _physics_process(delta: float) -> void:
 		_cancel_round("采集目标已失效。")
 		return
 
-	_elapsed = minf(_elapsed + delta, _duration)
-	collection_progress_changed.emit(clampf(_elapsed / _duration, 0.0, 1.0))
-
-	if _elapsed >= _duration:
+	if not is_instance_valid(_round):
+		_cancel_round("采集目标已失效。")
+		return
+	var ready := _round.advance(delta)
+	collection_progress_changed.emit(_round.get_progress())
+	if ready:
 		_complete_round()
 
 
@@ -251,10 +225,10 @@ func _complete_round() -> void:
 		GameLog.error(GameLog.COLLECTION, "采集完成时活动 RegionDropCtrl 已失效。")
 		_cancel_round("采集目标所在区域已失效。")
 		return
-	if not is_instance_valid(_resource_point):
+	if not is_instance_valid(_round) or not is_instance_valid(_round.resource_point):
 		_cancel_round("采集目标已失效。")
 		return
-	var distribution := _resource_point.try_complete_harvest(_player, Callable(self, "_commit_outputs"))
+	var distribution := _round.try_complete(Callable(self, "_commit_outputs"))
 	if not distribution.succeeded:
 		_cancel_round("采集产物提交失败。")
 		return
@@ -267,7 +241,7 @@ func _complete_round() -> void:
 		"object_kind": completed_ctx.get_object_kind(),
 		"object_id": completed_ctx.object_id,
 		"instance_id": String(completed_ctx.instance_id),
-		"time_cost": _duration,
+		"time_cost": _round.duration,
 	}, true)
 	var result := SystemResult.success("采集完成。", changes)
 
@@ -286,8 +260,8 @@ func _cancel_round(reason: String, notify_player: bool = true) -> void:
 		return
 
 	var cancelled_ctx := _ctx
-	if is_instance_valid(_resource_point):
-		_resource_point.cancel_harvest(_player)
+	if is_instance_valid(_round):
+		_round.cancel(reason)
 	_clear_round()
 
 	if notify_player and is_instance_valid(_player):
@@ -304,10 +278,7 @@ func _clear_round() -> void:
 	set_physics_process(false)
 	_ctx = null
 	_locked_target = null
-	_outputs_snapshot = []
-	_resource_point = null
-	_duration = 0.0
-	_elapsed = 0.0
+	_round = null
 
 
 # 下一帧重新对原锁定目标发起完整交互请求。
@@ -354,5 +325,5 @@ func _commit_outputs() -> SystemResult:
 	return _region_drop_ctrl.try_distribute_items(
 		_player.item_container,
 		_player.global_position,
-		_outputs_snapshot
+		_round.output_snapshot
 	)

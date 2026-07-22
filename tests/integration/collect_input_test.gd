@@ -19,7 +19,7 @@ const ROOT_SURFACE_SCENE: PackedScene = preload("res://scenes/world/root_surface
 @onready var _collect_ctrl: PlayerCollectCtrl = $Player/PlayerCollectCtrl
 
 # 当前玩家头顶的采集进度条。
-@onready var _progress_view: CollectProgressView = $Player/CollectProgressView
+@onready var _progress_view: HarvestProgressView = $Player/HarvestProgressView
 
 # 当前测试使用的污水池交互区域。
 @onready var _interactable: InteractableComp = $PollutedPool/MainInteractable

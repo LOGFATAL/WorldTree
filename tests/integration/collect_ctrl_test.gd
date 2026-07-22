@@ -66,7 +66,7 @@ func _test_movement_cancellation() -> bool:
 	var player := fixture["player"] as PlayerCtrl
 	var container := fixture["container"] as ItemContainerComp
 	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
-	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
+	var progress_view := player.get_node("HarvestProgressView") as HarvestProgressView
 	var output_item_id: int = fixture["output_item_id"]
 
 	if not _expect(_start_collection(fixture).succeeded, "移动取消测试应该成功开始采集。"):
@@ -89,7 +89,7 @@ func _test_modal_cancellation() -> bool:
 	var fixture := _create_fixture()
 	var player := fixture["player"] as PlayerCtrl
 	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
-	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
+	var progress_view := player.get_node("HarvestProgressView") as HarvestProgressView
 
 	if not _expect(_start_collection(fixture).succeeded, "模态取消测试应该成功开始采集。"):
 		return false
@@ -114,7 +114,7 @@ func _test_target_invalidation() -> bool:
 	var interactor := fixture["interactor"] as PlayerInteractor
 	var collect_ctrl := fixture["collect_ctrl"] as PlayerCollectCtrl
 	var player := fixture["player"] as PlayerCtrl
-	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
+	var progress_view := player.get_node("HarvestProgressView") as HarvestProgressView
 
 	if not _expect(_start_collection(fixture).succeeded, "目标失效测试应该成功开始采集。"):
 		return false

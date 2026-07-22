@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://db6rx87lukrnl" path="res://assets/art/placeholder/interactables/polluted_pool_placeholder_64x64.png" id="2_texture"]
 [ext_resource type="Script" path="res://scripts/components/resource_point_comp.gd" id="4_resource_point"]
 [ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="5_navigation_blocker"]
+[ext_resource type="Script" path="res://scripts/components/work_point_comp.gd" id="6_work_point"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
 radius = 32.0
@@ -16,10 +17,17 @@ radius = 32.0
 position = Vector2(0, -32)
 texture = ExtResource("2_texture")
 
-[node name="ResourcePointComp" type="Node" parent="." unique_id=35412590]
+[node name="ResourcePointComp" type="Node" parent="." unique_id=35412590 node_paths=PackedStringArray("work_point")]
 script = ExtResource("4_resource_point")
 instance_id_mode = 1
 resource_point_id = 40000
+work_point = NodePath("../WorkPoint")
+
+[node name="WorkPoint" type="Node2D" parent="."]
+position = Vector2(0, 48)
+script = ExtResource("6_work_point")
+access_capacity = 2
+waiting_capacity = 2
 
 [node name="NavigationBlockerComp" type="Node" parent="."]
 script = ExtResource("5_navigation_blocker")

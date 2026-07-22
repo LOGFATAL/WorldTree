@@ -38,6 +38,9 @@ const INACTIVE_STEP_SECONDS := 0.5
 # 当前唯一搬运执行控制器。
 @export var transfer_work_ctrl: Node = null
 
+# 当前唯一采集执行控制器。
+@export var harvest_work_ctrl: Node = null
+
 # request_id 到活动需求的唯一索引；具体类型在业务入口收窄。
 var _requests: Dictionary[StringName, RefCounted] = {}
 
@@ -92,7 +95,9 @@ func _ready() -> void:
 	assert(is_instance_valid(region_host_ctrl), "TwiglingTaskCtrl：缺少 RegionHostCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "TwiglingTaskCtrl：缺少 TwiglingRosterCtrl。")
 	assert(is_instance_valid(transfer_work_ctrl), "TwiglingTaskCtrl：缺少 TwiglingTransferWorkCtrl。")
+	assert(is_instance_valid(harvest_work_ctrl), "TwiglingTaskCtrl：缺少 TwiglingHarvestWorkCtrl。")
 	assert(transfer_work_ctrl.get_parent() == self, "TwiglingTransferWorkCtrl 必须是 TwiglingTaskCtrl 的直接子节点。")
+	assert(harvest_work_ctrl.get_parent() == self, "TwiglingHarvestWorkCtrl 必须是 TwiglingTaskCtrl 的直接子节点。")
 	request_changed.connect(_on_domain_request_changed)
 	request_finished.connect(_on_domain_request_finished)
 	order_changed.connect(_on_domain_order_changed)
@@ -173,27 +178,42 @@ func _advance_inactive_orders(step_seconds: float) -> void:
 			set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.LOCAL_ROUTE_BLOCKED)
 		if is_transaction_locked():
 			end_transfer_transaction()
+	for order: TwiglingHarvestOrder in get_harvest_orders():
+		var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+		if not is_instance_valid(twigling) or twigling.is_high_fidelity_active():
+			continue
+		if order.status == TwiglingWorkOrder.Status.WAITING:
+			if begin_order_transaction(order.order_id):
+				harvest_work_ctrl.resume_waiting_order(order)
+				end_order_transaction()
+			continue
+		if order.status != TwiglingWorkOrder.Status.ACTIVE:
+			continue
+		var result: SystemResult = harvest_work_ctrl.advance_inactive_order(order, step_seconds)
+		if not result.succeeded and begin_order_transaction(order.order_id):
+			set_harvest_order_waiting(order, TwiglingHarvestOrder.WaitReason.NO_PATH)
+			end_order_transaction()
 
 
 # 发布一份尚无稳定 ID 的具体需求候选。
-# candidate_request：当前只接受合法 TwiglingTransferRequest，未来具体类型复用同一入口。
+# candidate_request：合法的具体工作需求候选。
 func try_post_request(candidate_request: RefCounted) -> SystemResult:
 	if is_transaction_locked():
 		return SystemResult.failure("小人任务系统正忙。")
-	if not candidate_request is TwiglingTransferRequest:
+	if not candidate_request is TwiglingTransferRequest and not candidate_request is TwiglingHarvestRequest:
 		return SystemResult.failure("当前不支持该工作需求类型。")
-	var candidate := candidate_request as TwiglingTransferRequest
-	var validation := candidate.validate_request(false)
+	var candidate := candidate_request as TwiglingWorkRequest
+	var validation := candidate.call("validate_request", false) as SystemResult
 	if not validation.succeeded:
 		return validation
-	var endpoint_validation: SystemResult = transfer_work_ctrl.validate_request_endpoints(candidate)
-	if not endpoint_validation.succeeded:
-		return endpoint_validation
+	var domain_validation := _validate_request_domain(candidate)
+	if not domain_validation.succeeded:
+		return domain_validation
 	if _next_request_index <= 0 or _next_request_index == 9223372036854775807:
 		return SystemResult.failure("小人工作需求 ID 已耗尽。")
 
 	_transaction_locked = true
-	var request := candidate.duplicate_request()
+	var request := candidate.call("duplicate_request") as TwiglingWorkRequest
 	var request_id := _build_request_id(_next_request_index)
 	request.assign_identity(request_id, _next_request_index)
 	_requests[request_id] = request
@@ -210,38 +230,28 @@ func try_post_request(candidate_request: RefCounted) -> SystemResult:
 func can_update_request(request_id: StringName, replacement_candidate: RefCounted) -> SystemResult:
 	if is_transaction_locked():
 		return SystemResult.failure("小人任务系统正忙。")
-	var current := get_request(request_id) as TwiglingTransferRequest
+	var current := get_request(request_id) as TwiglingWorkRequest
 	if not is_instance_valid(current):
 		return SystemResult.failure("工作需求不存在。")
 	if current.lifecycle != TwiglingWorkRequest.Lifecycle.PAUSED:
 		return SystemResult.failure("只有 PAUSED 工作需求可以更新。")
 	if _count_orders_for_request(request_id) > 0 or _request_has_handoff(request_id):
 		return SystemResult.failure("存在活动订单或交接的工作需求不能更新。")
-	if not replacement_candidate is TwiglingTransferRequest:
+	if replacement_candidate == null or replacement_candidate.get_script() != current.get_script():
 		return SystemResult.failure("工作需求具体类型不匹配。")
-	var replacement := replacement_candidate as TwiglingTransferRequest
-	var validation := replacement.validate_request(false)
+	var replacement := replacement_candidate as TwiglingWorkRequest
+	var validation := replacement.call("validate_request", false) as SystemResult
 	if not validation.succeeded:
 		return validation
-	var current_transfer := current as TwiglingTransferRequest
-	if replacement.source_selector != current_transfer.source_selector:
-		var source_validation: SystemResult = transfer_work_ctrl.validate_endpoint_candidate(
-			replacement.source_selector, TwiglingTransferWorkCtrl.EndpointAccess.PICKUP
-		)
-		if not source_validation.succeeded:
-			return source_validation
-	if replacement.destination_selector != current_transfer.destination_selector:
-		var target_validation: SystemResult = transfer_work_ctrl.validate_endpoint_candidate(
-			replacement.destination_selector, TwiglingTransferWorkCtrl.EndpointAccess.DELIVERY
-		)
-		if not target_validation.succeeded:
-			return target_validation
+	var domain_validation := _validate_request_update_domain(current, replacement)
+	if not domain_validation.succeeded:
+		return domain_validation
 	if replacement.mode != current.mode or replacement.order_kind != current.order_kind:
 		return SystemResult.failure("更新不能改变需求模式或订单种类。")
-	if current_transfer.delivered_amount > 0 and replacement.item_id != current_transfer.item_id:
-		return SystemResult.failure("已有完成进度后不能改变搬运物品。")
+	if int(current.get("delivered_amount")) > 0 and _get_progress_item_id(replacement) != _get_progress_item_id(current):
+		return SystemResult.failure("已有完成进度后不能改变计数物品。")
 	if replacement.mode == TwiglingWorkRequest.Mode.ONE_SHOT:
-		if replacement.requested_amount < current_transfer.delivered_amount:
+		if int(replacement.get("requested_amount")) < int(current.get("delivered_amount")):
 			return SystemResult.failure("一次性需求新总量不能低于已完成量。")
 	return SystemResult.success("工作需求可以更新。")
 
@@ -252,18 +262,18 @@ func try_update_request(request_id: StringName, replacement_candidate: RefCounte
 	var validation := can_update_request(request_id, replacement_candidate)
 	if not validation.succeeded:
 		return validation
-	var current := get_request(request_id) as TwiglingTransferRequest
-	var replacement := (replacement_candidate as TwiglingTransferRequest).duplicate_request()
+	var current := get_request(request_id) as TwiglingWorkRequest
+	var replacement := replacement_candidate.call("duplicate_request") as TwiglingWorkRequest
 	replacement.request_id = current.request_id
 	replacement.created_index = current.created_index
 	replacement.mode = current.mode
 	replacement.order_kind = current.order_kind
 	replacement.lifecycle = current.lifecycle
-	replacement.delivered_amount = current.delivered_amount
-	var replacement_validation := replacement.validate_request(true)
+	replacement.set("delivered_amount", current.get("delivered_amount"))
+	var replacement_validation := replacement.call("validate_request", true) as SystemResult
 	if not replacement_validation.succeeded:
 		return replacement_validation
-	if current.is_equivalent_to(replacement):
+	if bool(current.call("is_equivalent_to", replacement)):
 		return SystemResult.success("工作需求内容没有变化。", {"request_id": request_id})
 
 	_transaction_locked = true
@@ -279,7 +289,7 @@ func try_update_request(request_id: StringName, replacement_candidate: RefCounte
 func request_pause(request_id: StringName) -> SystemResult:
 	if is_transaction_locked():
 		return SystemResult.failure("小人任务系统正忙。")
-	var request := get_request(request_id) as TwiglingTransferRequest
+	var request := get_request(request_id) as TwiglingWorkRequest
 	if not is_instance_valid(request):
 		return SystemResult.failure("工作需求不存在。")
 	if request.lifecycle == TwiglingWorkRequest.Lifecycle.PAUSED:
@@ -305,7 +315,7 @@ func request_pause(request_id: StringName) -> SystemResult:
 func request_resume(request_id: StringName) -> SystemResult:
 	if is_transaction_locked():
 		return SystemResult.failure("小人任务系统正忙。")
-	var request := get_request(request_id) as TwiglingTransferRequest
+	var request := get_request(request_id) as TwiglingWorkRequest
 	if not is_instance_valid(request):
 		return SystemResult.failure("工作需求不存在。")
 	if request.lifecycle != TwiglingWorkRequest.Lifecycle.PAUSED:
@@ -323,7 +333,7 @@ func request_resume(request_id: StringName) -> SystemResult:
 func request_cancel(request_id: StringName) -> SystemResult:
 	if is_transaction_locked():
 		return SystemResult.failure("小人任务系统正忙。")
-	var request := get_request(request_id) as TwiglingTransferRequest
+	var request := get_request(request_id) as TwiglingWorkRequest
 	if not is_instance_valid(request):
 		return SystemResult.success("工作需求已经不存在。")
 	if request.lifecycle == TwiglingWorkRequest.Lifecycle.CANCELLING:
@@ -390,6 +400,27 @@ func get_orders() -> Array[TwiglingTransferOrder]:
 	return result
 
 
+# 返回全部活动采集订单。
+func get_harvest_orders() -> Array[TwiglingHarvestOrder]:
+	var result: Array[TwiglingHarvestOrder] = []
+	for order: RefCounted in get_active_orders():
+		if order is TwiglingHarvestOrder:
+			result.append(order as TwiglingHarvestOrder)
+	return result
+
+
+# 返回指定区域内由合法 HARVESTING 订单证明的资源预留计数。
+func get_harvest_reservation_counts(region_id: StringName) -> Dictionary:
+	var result: Dictionary[String, int] = {}
+	for order: TwiglingHarvestOrder in get_harvest_orders():
+		if order.source_region_id != region_id or order.phase != TwiglingHarvestOrder.Phase.HARVESTING:
+			continue
+		if order.status not in [TwiglingWorkOrder.Status.ACTIVE, TwiglingWorkOrder.Status.WAITING]:
+			continue
+		result[String(order.selected_resource_instance_id)] = result.get(String(order.selected_resource_instance_id), 0) + 1
+	return result
+
+
 # 返回指定嫩枝当前持有的唯一订单 ID；空闲时为空。
 # twigling_id：名册中的稳定嫩枝 ID。
 func get_twigling_order_id(twigling_id: StringName) -> StringName:
@@ -403,6 +434,8 @@ func get_request_snapshots() -> Array[Dictionary]:
 	for raw_request: RefCounted in get_active_requests():
 		if raw_request is TwiglingTransferRequest:
 			result.append(_build_transfer_request_snapshot(raw_request as TwiglingTransferRequest))
+		elif raw_request is TwiglingHarvestRequest:
+			result.append(_build_harvest_request_snapshot(raw_request as TwiglingHarvestRequest))
 	result.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		if int(left["mode"]) != int(right["mode"]):
 			return int(left["mode"]) < int(right["mode"])
@@ -417,6 +450,8 @@ func get_request_snapshot(request_id: StringName) -> Dictionary:
 	var request := get_request(request_id)
 	if request is TwiglingTransferRequest:
 		return _build_transfer_request_snapshot(request as TwiglingTransferRequest)
+	if request is TwiglingHarvestRequest:
+		return _build_harvest_request_snapshot(request as TwiglingHarvestRequest)
 	return {}
 
 
@@ -432,6 +467,24 @@ func get_transfer_delivery_candidates() -> Array[Dictionary]:
 	return transfer_work_ctrl.get_endpoint_candidates(TwiglingTransferWorkCtrl.EndpointAccess.DELIVERY)
 
 
+# 返回当前已访问区域的稳定候选。
+func get_harvest_region_candidates() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
+		if is_instance_valid(region) and region.region_resource_ctrl.is_initialized():
+			result.append({"region_id": String(region.region_id), "label": String(region.region_id)})
+	return result
+
+
+# 返回至少存在一个有效产物的资源点类型候选。
+func get_resource_point_candidates() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for info: GlobalConfig.ResourcePoint in ConfigDb.resource_point.get_points():
+		if not info.outputs.is_empty():
+			result.append({"resource_point_id": info.id, "label": info.display_name})
+	return result
+
+
 # 返回完整有效物品目录，不按当前来源库存裁剪。
 # 形参：无。
 func get_item_candidates() -> Array[Dictionary]:
@@ -443,9 +496,11 @@ func get_item_candidates() -> Array[Dictionary]:
 
 # 返回当前名册中可用于指定分配的稳定小人目录。
 # 形参：无。
-func get_twigling_candidates() -> Array[Dictionary]:
+func get_twigling_candidates(work_kind: int = -1) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for twigling: TwiglingCtrl in twigling_roster_ctrl.get_twiglings():
+		if work_kind >= 0 and twigling.get_work_kind() != work_kind:
+			continue
 		var info := ConfigDb.twigling.get_type(twigling.type_id)
 		var type_name := info.name if info != null else "小人"
 		result.append({
@@ -511,10 +566,10 @@ func can_build_save_data() -> SystemResult:
 func get_save_data() -> Dictionary:
 	var requests: Array[Dictionary] = []
 	for request: RefCounted in get_active_requests():
-		requests.append((request as TwiglingTransferRequest).get_save_data())
+		requests.append(request.call("get_save_data") as Dictionary)
 	var active_orders: Array[Dictionary] = []
-	for order: TwiglingTransferOrder in get_orders():
-		active_orders.append(order.get_save_data())
+	for order: RefCounted in get_active_orders():
+		active_orders.append(order.call("get_save_data") as Dictionary)
 	var handoffs: Array[Dictionary] = []
 	var twigling_ids: Array[StringName] = []
 	for twigling_id: StringName in _handoffs:
@@ -548,18 +603,18 @@ func can_load_save_data(
 	if not data["requests"] is Array or not data["active_orders"] is Array or not data["handoffs"] is Array:
 		return SystemResult.failure("小人任务集合字段必须是 Array。")
 
-	var parsed_requests: Dictionary[StringName, TwiglingTransferRequest] = {}
+	var parsed_requests: Dictionary[StringName, RefCounted] = {}
 	var max_request_index := 0
 	for raw_request: Variant in data["requests"] as Array:
 		if not raw_request is Dictionary:
 			return SystemResult.failure("小人工作需求存档必须是 Dictionary。")
-		var result := TwiglingTransferRequest.from_save_data(raw_request as Dictionary)
+		var result := _parse_request_save_data(raw_request as Dictionary)
 		if not result.succeeded:
 			return result
-		var request := result.changes["request"] as TwiglingTransferRequest
-		var endpoint_validation: SystemResult = transfer_work_ctrl.validate_request_endpoints(request)
-		if not endpoint_validation.succeeded:
-			return endpoint_validation
+		var request := result.changes["request"] as TwiglingWorkRequest
+		var domain_validation := _validate_saved_request_domain(request, regions_save_data)
+		if not domain_validation.succeeded:
+			return domain_validation
 		var index := _parse_stable_index(request.request_id, REQUEST_ID_PREFIX)
 		if index <= 0 or parsed_requests.has(request.request_id):
 			return SystemResult.failure("小人任务包含重复或非法 request_id。")
@@ -570,29 +625,29 @@ func can_load_save_data(
 	if int(data["next_request_index"]) <= max_request_index:
 		return SystemResult.failure("next_request_index 必须大于历史需求编号。")
 
-	var parsed_orders: Dictionary[StringName, TwiglingTransferOrder] = {}
+	var parsed_orders: Dictionary[StringName, RefCounted] = {}
 	var assigned_twiglings: Dictionary[StringName, bool] = {}
 	var request_order_counts: Dictionary[StringName, int] = {}
 	var max_order_index := 0
 	for raw_order: Variant in data["active_orders"] as Array:
 		if not raw_order is Dictionary:
 			return SystemResult.failure("小人工作订单存档必须是 Dictionary。")
-		var result := TwiglingTransferOrder.from_save_data(raw_order as Dictionary)
+		var result := _parse_order_save_data(raw_order as Dictionary)
 		if not result.succeeded:
 			return result
-		var order := result.changes["order"] as TwiglingTransferOrder
+		var order := result.changes["order"] as TwiglingWorkOrder
 		var index := _parse_stable_index(order.order_id, ORDER_ID_PREFIX)
 		if index <= 0 or parsed_orders.has(order.order_id):
 			return SystemResult.failure("小人任务包含重复或非法 order_id。")
 		if order.created_index != index:
 			return SystemResult.failure("工作订单 created_index 与稳定 ID 不一致。")
-		var request := parsed_requests.get(order.request_id) as TwiglingTransferRequest
+		var request := parsed_requests.get(order.request_id) as TwiglingWorkRequest
 		if not is_instance_valid(request) or not _order_matches_request(order, request):
-			return SystemResult.failure("搬运订单引用的需求不存在或字段不一致。")
+			return SystemResult.failure("工作订单引用的需求不存在或字段不一致。")
 		if not order.assigned_twigling_id.is_empty():
 			if assigned_twiglings.has(order.assigned_twigling_id):
 				return SystemResult.failure("一只小人不能恢复多张活动订单。")
-			var actor_validation: SystemResult = transfer_work_ctrl.validate_saved_order_actor(order, twigling_save_data)
+			var actor_validation := _validate_saved_order_actor(order, twigling_save_data)
 			if not actor_validation.succeeded:
 				return actor_validation
 			assigned_twiglings[order.assigned_twigling_id] = true
@@ -611,18 +666,19 @@ func can_load_save_data(
 		)
 		if not handoff_validation.succeeded:
 			return handoff_validation
-	for request: TwiglingTransferRequest in parsed_requests.values():
+	for request: TwiglingWorkRequest in parsed_requests.values():
 		var order_count := int(request_order_counts.get(request.request_id, 0))
 		if request.lifecycle == TwiglingWorkRequest.Lifecycle.PAUSED and order_count > 0:
 			return SystemResult.failure("PAUSED 工作需求不能保存活动订单。")
 	var commitment_validation := _validate_request_commitments(parsed_requests, parsed_orders)
 	if not commitment_validation.succeeded:
 		return commitment_validation
-	var parsed_order_list: Array[TwiglingTransferOrder] = []
-	for order: TwiglingTransferOrder in parsed_orders.values():
-		parsed_order_list.append(order)
+	var transfer_orders: Array[TwiglingTransferOrder] = []
+	for order: RefCounted in parsed_orders.values():
+		if order is TwiglingTransferOrder:
+			transfer_orders.append(order as TwiglingTransferOrder)
 	var reservation_validation: SystemResult = transfer_work_ctrl.validate_order_reservations(
-		parsed_order_list, regions_save_data
+		transfer_orders, regions_save_data
 	)
 	if not reservation_validation.succeeded:
 		return reservation_validation
@@ -641,13 +697,13 @@ func load_save_data(data: Dictionary) -> SystemResult:
 	_next_request_index = int(data["next_request_index"])
 	_next_order_index = int(data["next_order_index"])
 	for raw_request: Variant in data["requests"] as Array:
-		var result := TwiglingTransferRequest.from_save_data(raw_request as Dictionary)
-		var request := result.changes["request"] as TwiglingTransferRequest
+		var result := _parse_request_save_data(raw_request as Dictionary)
+		var request := result.changes["request"] as TwiglingWorkRequest
 		_requests[request.request_id] = request
 		_connect_request_dependencies(request)
 	for raw_order: Variant in data["active_orders"] as Array:
-		var result := TwiglingTransferOrder.from_save_data(raw_order as Dictionary)
-		var order := result.changes["order"] as TwiglingTransferOrder
+		var result := _parse_order_save_data(raw_order as Dictionary)
+		var order := result.changes["order"] as TwiglingWorkOrder
 		_orders[order.order_id] = order
 		if not order.assigned_twigling_id.is_empty():
 			_twigling_order_ids[order.assigned_twigling_id] = order.order_id
@@ -667,24 +723,37 @@ func finish_restore() -> void:
 	_restoring = false
 	_inactive_accumulator = 0.0
 	_transaction_locked = true
-	var restore_orders := get_orders()
-	restore_orders.sort_custom(func(left: TwiglingTransferOrder, right: TwiglingTransferOrder) -> bool:
+	var restore_orders := get_active_orders()
+	restore_orders.sort_custom(func(left: RefCounted, right: RefCounted) -> bool:
 		var left_request := get_request(left.request_id)
 		var right_request := get_request(right.request_id)
 		if left_request.created_index != right_request.created_index:
 			return left_request.created_index < right_request.created_index
 		return left.created_index < right.created_index
 	)
-	for order: TwiglingTransferOrder in restore_orders:
-		if order.status == TwiglingWorkOrder.Status.ACTIVE:
-			var result: SystemResult = transfer_work_ctrl.claim_order_work_point(order)
-			if result.succeeded:
-				result = transfer_work_ctrl.start_order_navigation(order)
-			if not result.succeeded:
-				order.status = TwiglingWorkOrder.Status.WAITING
-				order.wait_reason = _get_work_point_wait_reason(result)
-		elif order.status == TwiglingWorkOrder.Status.WAITING:
-			transfer_work_ctrl.resume_waiting_order(order)
+	for raw_order: RefCounted in restore_orders:
+		if raw_order is TwiglingTransferOrder:
+			var transfer_order := raw_order as TwiglingTransferOrder
+			if transfer_order.status == TwiglingWorkOrder.Status.ACTIVE:
+				var result: SystemResult = transfer_work_ctrl.claim_order_work_point(transfer_order)
+				if result.succeeded:
+					result = transfer_work_ctrl.start_order_navigation(transfer_order)
+				if not result.succeeded:
+					transfer_order.status = TwiglingWorkOrder.Status.WAITING
+					transfer_order.wait_reason = _get_work_point_wait_reason(result)
+			elif transfer_order.status == TwiglingWorkOrder.Status.WAITING:
+				transfer_work_ctrl.resume_waiting_order(transfer_order)
+		elif raw_order is TwiglingHarvestOrder:
+			var harvest_order := raw_order as TwiglingHarvestOrder
+			var restore_result: SystemResult = harvest_work_ctrl.restore_order_runtime(harvest_order)
+			if not restore_result.succeeded:
+				harvest_order.status = TwiglingWorkOrder.Status.WAITING
+				harvest_order.wait_reason = TwiglingHarvestOrder.WaitReason.RESOURCE_INVALID
+			elif harvest_order.status == TwiglingWorkOrder.Status.ACTIVE \
+				and harvest_order.phase != TwiglingHarvestOrder.Phase.HARVESTING:
+				harvest_work_ctrl.start_order_navigation(harvest_order)
+			elif harvest_order.status == TwiglingWorkOrder.Status.WAITING:
+				harvest_work_ctrl.resume_waiting_order(harvest_order)
 	_transaction_locked = false
 	mark_all_requests_dirty()
 
@@ -692,15 +761,25 @@ func finish_restore() -> void:
 # WorkCtrl 导航回调进入任务领域前取得唯一全局锁。
 # order_id：仍应存在的活动订单 ID。
 func begin_transfer_transaction(order_id: StringName) -> bool:
+	return begin_order_transaction(order_id)
+
+
+# WorkCtrl 完成一个同步步骤后释放唯一全局锁并安排 dirty pass。
+# 形参：无。
+func end_transfer_transaction() -> void:
+	end_order_transaction()
+
+
+# 具体 WorkCtrl 导航或计时回调进入任务领域前取得唯一全局锁。
+func begin_order_transaction(order_id: StringName) -> bool:
 	if is_transaction_locked() or not _orders.has(order_id):
 		return false
 	_transaction_locked = true
 	return true
 
 
-# WorkCtrl 完成一个同步步骤后释放唯一全局锁并安排 dirty pass。
-# 形参：无。
-func end_transfer_transaction() -> void:
+# 具体 WorkCtrl 完成同步步骤后释放唯一全局锁并安排调度。
+func end_order_transaction() -> void:
 	if not _transaction_locked or _restoring:
 		return
 	_transaction_locked = false
@@ -782,10 +861,81 @@ func finish_transfer_order(order: TwiglingTransferOrder, outcome: int, delivered
 		_finish_or_refresh_request(request)
 
 
+# HarvestWorkCtrl 完整提交阶段后发布订单变化信号。
+func notify_harvest_order_changed(order: TwiglingHarvestOrder) -> void:
+	if _transaction_locked and _orders.has(order.order_id):
+		order_changed.emit(order.order_id)
+
+
+# 让采集订单保留执行者和当前阶段进入等待。
+func set_harvest_order_waiting(order: TwiglingHarvestOrder, reason: TwiglingHarvestOrder.WaitReason) -> void:
+	if not _transaction_locked or not _orders.has(order.order_id):
+		return
+	order.status = TwiglingWorkOrder.Status.WAITING
+	order.wait_reason = reason
+	order_changed.emit(order.order_id)
+	mark_request_dirty(order.request_id)
+
+
+# 释放尚未开始采集的订单，使其恢复为零占用 PENDING。
+func release_harvest_order(order: TwiglingHarvestOrder, reason: Variant) -> void:
+	if not _transaction_locked or not _orders.has(order.order_id):
+		return
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	_clear_order_assignment(order)
+	order.phase = TwiglingHarvestOrder.Phase.NONE
+	order.status = TwiglingWorkOrder.Status.PENDING
+	order.selected_resource_instance_id = &""
+	order.round_remaining_time = 0.0
+	order.cargo_manifest.clear()
+	order.wait_reason = TwiglingHarvestOrder.WaitReason.NONE
+	harvest_work_ctrl.clear_order_runtime(order.order_id)
+	if is_instance_valid(twigling) and twigling.nav_ctrl.is_navigating():
+		twigling.nav_ctrl.cancel_navigation(&"ORDER_RELEASED")
+	order_changed.emit(order.order_id)
+	GameLog.debug(GameLog.SYSTEM, "采集订单已经释放为 PENDING。", {"order_id": order.order_id, "reason": reason})
+	mark_request_dirty(order.request_id)
+
+
+# 终结采集订单并原子更新需求进度、执行者归属和活动索引。
+func finish_harvest_order(order: TwiglingHarvestOrder, outcome: int, delivered_amount: int) -> void:
+	if not _transaction_locked or not _orders.has(order.order_id):
+		return
+	if outcome not in [TwiglingWorkOrder.Status.COMPLETED, TwiglingWorkOrder.Status.CANCELLED]:
+		return
+	var order_id := order.order_id
+	var request_id := order.request_id
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	_clear_order_assignment(order)
+	order.phase = TwiglingHarvestOrder.Phase.NONE
+	order.status = outcome
+	order.selected_resource_instance_id = &""
+	order.round_remaining_time = 0.0
+	order.cargo_manifest.clear()
+	order.wait_reason = TwiglingHarvestOrder.WaitReason.NONE
+	_orders.erase(order_id)
+	harvest_work_ctrl.clear_order_runtime(order_id)
+	if is_instance_valid(twigling) and twigling.nav_ctrl.is_navigating():
+		twigling.nav_ctrl.cancel_navigation(&"ORDER_FINISHED")
+	var request := get_request(request_id)
+	if outcome == TwiglingWorkOrder.Status.COMPLETED and request is TwiglingHarvestRequest:
+		var harvest_request := request as TwiglingHarvestRequest
+		if harvest_request.mode == TwiglingWorkRequest.Mode.ONE_SHOT:
+			harvest_request.delivered_amount += delivered_amount
+	order_finished.emit(order_id, outcome)
+	if is_instance_valid(request):
+		_finish_or_refresh_request(request)
+
+
 # 连接需求当前精确端点的容器和设施变化信号；旧连接仅产生无害 dirty 标记。
-# request：刚发布、更新或恢复的搬运需求。
-func _connect_request_dependencies(request: TwiglingTransferRequest) -> void:
-	for endpoint: Dictionary in [request.source_selector, request.destination_selector]:
+# request：刚发布、更新或恢复的具体需求。
+func _connect_request_dependencies(request: TwiglingWorkRequest) -> void:
+	var endpoints: Array[Dictionary] = []
+	if request is TwiglingTransferRequest:
+		endpoints = [request.source_selector, request.destination_selector]
+	elif request is TwiglingHarvestRequest:
+		endpoints = [request.destination_selector]
+	for endpoint: Dictionary in endpoints:
 		var result: SystemResult = transfer_work_ctrl.resolve_endpoint(endpoint)
 		if not result.succeeded:
 			continue
@@ -812,9 +962,12 @@ func _on_region_registered(region: RegionCtrl) -> void:
 	_connected_region_ids[region.region_id] = true
 	region.region_active_changed.connect(_on_region_active_changed.bind(region.region_id))
 	region.region_navigation_ctrl.grid_changed.connect(_on_navigation_grid_changed.bind(region.region_id))
+	region.region_resource_ctrl.resource_availability_changed.connect(
+		_on_resource_availability_changed.bind(region.region_id)
+	)
 	for request: RefCounted in _requests.values():
-		if request is TwiglingTransferRequest:
-			_connect_request_dependencies(request as TwiglingTransferRequest)
+		if request is TwiglingWorkRequest:
+			_connect_request_dependencies(request as TwiglingWorkRequest)
 	mark_all_requests_dirty()
 
 
@@ -827,6 +980,7 @@ func _connect_twigling(twigling: TwiglingCtrl) -> void:
 	_connected_twigling_ids[twigling_id] = true
 	twigling.tree_exiting.connect(_on_twigling_exiting.bind(twigling_id), CONNECT_ONE_SHOT)
 	transfer_work_ctrl.bind_twigling(twigling)
+	harvest_work_ctrl.bind_twigling(twigling)
 
 
 # 新嫩枝进入名册后参与下一轮调度。
@@ -854,7 +1008,7 @@ func _flush_dirty_requests() -> void:
 	_schedule_standing_requests()
 	_assign_pending_orders()
 	for request: RefCounted in get_active_requests():
-		_maybe_finalize_stopping_request(request as TwiglingTransferRequest)
+		_maybe_finalize_stopping_request(request as TwiglingWorkRequest)
 	_transaction_locked = false
 	if not _dirty_request_ids.is_empty():
 		_schedule_dirty_pass()
@@ -864,9 +1018,9 @@ func _flush_dirty_requests() -> void:
 # 形参：无。
 func _schedule_one_shot_requests() -> void:
 	for raw_request: RefCounted in get_active_requests():
-		if not raw_request is TwiglingTransferRequest:
+		if not raw_request is TwiglingWorkRequest:
 			continue
-		var request := raw_request as TwiglingTransferRequest
+		var request := raw_request as TwiglingWorkRequest
 		if request.lifecycle != TwiglingWorkRequest.Lifecycle.ACTIVE:
 			continue
 		if request.mode != TwiglingWorkRequest.Mode.ONE_SHOT:
@@ -874,16 +1028,18 @@ func _schedule_one_shot_requests() -> void:
 		if _is_request_target_reached(request):
 			continue
 		while _count_orders_for_request(request.request_id) < request.worker_limit:
-			var order := _create_transfer_order(request as TwiglingTransferRequest)
-			if not is_instance_valid(order):
+			var order := _create_order(request)
+			if not is_instance_valid(order) and request is TwiglingTransferRequest:
 				_preempt_unloaded_standing_orders(request as TwiglingTransferRequest)
-				order = _create_transfer_order(request as TwiglingTransferRequest)
+				order = _create_order(request)
 			if not is_instance_valid(order):
-				_prepare_cargo_handoff(request)
+				if request is TwiglingTransferRequest:
+					_prepare_cargo_handoff(request as TwiglingTransferRequest)
 				break
 			_try_assign_order(order)
 			if order.status == TwiglingWorkOrder.Status.PENDING:
-				_maybe_prepare_handoff(request, order)
+				if request is TwiglingTransferRequest and order is TwiglingTransferOrder:
+					_maybe_prepare_handoff(request as TwiglingTransferRequest, order as TwiglingTransferOrder)
 				break
 
 
@@ -929,10 +1085,10 @@ func _prepare_cargo_handoff(request: TwiglingTransferRequest) -> void:
 # 长期需求按轮转顺序每轮最多先获得一张订单，再进入下一轮。
 # 形参：无。
 func _schedule_standing_requests() -> void:
-	var requests: Array[TwiglingTransferRequest] = []
+	var requests: Array[TwiglingWorkRequest] = []
 	for raw_request: RefCounted in get_active_requests():
-		if raw_request is TwiglingTransferRequest:
-			var request := raw_request as TwiglingTransferRequest
+		if raw_request is TwiglingWorkRequest:
+			var request := raw_request as TwiglingWorkRequest
 			if request.lifecycle == TwiglingWorkRequest.Lifecycle.ACTIVE \
 				and request.mode == TwiglingWorkRequest.Mode.STANDING:
 				requests.append(request)
@@ -948,7 +1104,7 @@ func _schedule_standing_requests() -> void:
 			var request := requests[index]
 			if _count_orders_for_request(request.request_id) >= request.worker_limit:
 				continue
-			var order := _create_transfer_order(request)
+			var order := _create_order(request)
 			if not is_instance_valid(order):
 				continue
 			_try_assign_order(order)
@@ -956,6 +1112,15 @@ func _schedule_standing_requests() -> void:
 		_standing_cursor = (_standing_cursor + 1) % requests.size()
 		if not made_progress:
 			break
+
+
+# 按具体需求类型创建一张零占用 PENDING 订单。
+func _create_order(request: TwiglingWorkRequest) -> TwiglingWorkOrder:
+	if request is TwiglingTransferRequest:
+		return _create_transfer_order(request as TwiglingTransferRequest)
+	if request is TwiglingHarvestRequest:
+		return _create_harvest_order(request as TwiglingHarvestRequest)
+	return null
 
 
 # 为有真实缺口的搬运需求创建一张零占用 PENDING 订单。
@@ -983,11 +1148,31 @@ func _create_transfer_order(request: TwiglingTransferRequest) -> TwiglingTransfe
 	return order
 
 
+# 为有真实缺口的采集需求创建一张完整单轮采集订单。
+func _create_harvest_order(request: TwiglingHarvestRequest) -> TwiglingHarvestOrder:
+	if _next_order_index <= 0 or _next_order_index == 9223372036854775807:
+		GameLog.error(GameLog.SYSTEM, "小人工作订单 ID 已耗尽。")
+		return null
+	var amount: int = harvest_work_ctrl.calculate_assignable_progress(request, get_active_orders())
+	if amount <= 0:
+		return null
+	var info := ConfigDb.resource_point.get_point(request.resource_point_id)
+	var outputs := HarvestRound.build_output_snapshot(info.outputs)
+	var order_id := _build_order_id(_next_order_index)
+	var order := TwiglingHarvestOrder.new().setup(
+		order_id, request.request_id, _next_order_index, request, outputs, amount
+	)
+	_orders[order_id] = order
+	_next_order_index += 1
+	order_changed.emit(order_id)
+	return order
+
+
 # 按需求等级和订单 created_index 尝试认领全部 PENDING 订单。
 # 形参：无。
 func _assign_pending_orders() -> void:
-	var orders := get_orders()
-	orders.sort_custom(func(left: TwiglingTransferOrder, right: TwiglingTransferOrder) -> bool:
+	var orders := get_active_orders()
+	orders.sort_custom(func(left: RefCounted, right: RefCounted) -> bool:
 		var left_request := get_request(left.request_id)
 		var right_request := get_request(right.request_id)
 		if left_request.mode != right_request.mode:
@@ -996,40 +1181,43 @@ func _assign_pending_orders() -> void:
 			return left_request.created_index < right_request.created_index
 		return left.created_index < right.created_index
 	)
-	for order: TwiglingTransferOrder in orders:
+	for order: TwiglingWorkOrder in orders:
 		if order.status == TwiglingWorkOrder.Status.PENDING:
 			_try_assign_order(order)
 
 
 # 选择最近可达的合格空闲小人，并原子建立唯一归属和来源导航。
-# order：当前 PENDING 搬运订单。
-func _try_assign_order(order: TwiglingTransferOrder) -> bool:
+# order：当前 PENDING 具体订单。
+func _try_assign_order(order: TwiglingWorkOrder) -> bool:
 	var request := get_request(order.request_id)
 	if not is_instance_valid(request) or request.lifecycle != TwiglingWorkRequest.Lifecycle.ACTIVE:
 		return false
-	var amount: int = transfer_work_ctrl.calculate_assignable_amount(
-		request as TwiglingTransferRequest, get_orders(), order.order_id
-	)
+	var amount := _calculate_assignable_amount(request, order.order_id)
 	if amount <= 0:
 		return false
 	var candidate := _select_twigling(request, order)
 	if not is_instance_valid(candidate):
 		return false
-	order.planned_amount = amount
 	order.status = TwiglingWorkOrder.Status.ACTIVE
-	order.phase = TwiglingTransferOrder.Phase.TO_SOURCE
 	order.assigned_twigling_id = candidate.actor_instance_id
-	order.wait_reason = TwiglingTransferOrder.WaitReason.NONE
+	if order is TwiglingTransferOrder:
+		order.planned_amount = amount
+		order.phase = TwiglingTransferOrder.Phase.TO_SOURCE
+		order.wait_reason = TwiglingTransferOrder.WaitReason.NONE
+	elif order is TwiglingHarvestOrder:
+		order.planned_progress_amount = amount
+		order.phase = TwiglingHarvestOrder.Phase.TO_SOURCE
+		order.wait_reason = TwiglingHarvestOrder.WaitReason.NONE
 	_twigling_order_ids[candidate.actor_instance_id] = order.order_id
-	var navigation_result: SystemResult = transfer_work_ctrl.claim_order_work_point(order)
-	if navigation_result.succeeded:
-		navigation_result = transfer_work_ctrl.start_order_navigation(order)
+	var navigation_result := _claim_and_start_order(order)
 	if not navigation_result.succeeded:
 		_twigling_order_ids.erase(candidate.actor_instance_id)
 		order.status = TwiglingWorkOrder.Status.PENDING
-		order.phase = TwiglingTransferOrder.Phase.NONE
+		order.set("phase", 0)
+		if order is TwiglingHarvestOrder:
+			(order as TwiglingHarvestOrder).selected_resource_instance_id = &""
 		order.assigned_twigling_id = &""
-		transfer_work_ctrl.clear_order_runtime(order.order_id)
+		_clear_order_runtime(order)
 		return false
 	order_changed.emit(order.order_id)
 	return true
@@ -1044,15 +1232,15 @@ func _get_work_point_wait_reason(result: SystemResult) -> TwiglingTransferOrder.
 
 
 # 从全部合格空闲小人中按路径距离和稳定 ID 选择执行者。
-# request：订单所属需求；order：准备分配的搬运订单。
-func _select_twigling(request: TwiglingTransferRequest, order: TwiglingTransferOrder) -> TwiglingCtrl:
+# request：订单所属需求；order：准备分配的具体订单。
+func _select_twigling(request: TwiglingWorkRequest, order: TwiglingWorkOrder) -> TwiglingCtrl:
 	var candidates: Array[Dictionary] = []
 	for twigling: TwiglingCtrl in twigling_roster_ctrl.get_twiglings():
 		if _twigling_order_ids.has(twigling.actor_instance_id) or _handoffs.has(twigling.actor_instance_id):
 			continue
 		if not _is_twigling_qualified(request, twigling):
 			continue
-		var result: SystemResult = transfer_work_ctrl.can_assign_order(order, twigling)
+		var result := _can_assign_order(order, twigling)
 		if result.succeeded:
 			candidates.append({"twigling": twigling, "distance": float(result.changes["distance"])})
 	candidates.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
@@ -1101,6 +1289,9 @@ func _resume_waiting_orders() -> void:
 	for order: TwiglingTransferOrder in get_orders():
 		if order.status == TwiglingWorkOrder.Status.WAITING:
 			transfer_work_ctrl.resume_waiting_order(order)
+	for order: TwiglingHarvestOrder in get_harvest_orders():
+		if order.status == TwiglingWorkOrder.Status.WAITING:
+			harvest_work_ctrl.resume_waiting_order(order)
 
 
 # 暂停或删除需求时让全部订单进入有界安全终结。
@@ -1109,11 +1300,14 @@ func _cancel_request_orders(request_id: StringName) -> void:
 	for order: TwiglingTransferOrder in get_orders():
 		if order.request_id == request_id:
 			transfer_work_ctrl.request_cancel_order(order)
+	for order: TwiglingHarvestOrder in get_harvest_orders():
+		if order.request_id == request_id:
+			harvest_work_ctrl.request_cancel_order(order)
 
 
 # 订单终结后完成一次性进度、PAUSING、CANCELLING 或普通重新调度。
 # request：仍在活动索引中的需求。
-func _finish_or_refresh_request(request: TwiglingTransferRequest) -> void:
+func _finish_or_refresh_request(request: TwiglingWorkRequest) -> void:
 	if _is_request_target_reached(request):
 		if _count_orders_for_request(request.request_id) == 0 and not _request_has_handoff(request.request_id):
 			_remove_request(request.request_id, false)
@@ -1132,7 +1326,7 @@ func _finish_or_refresh_request(request: TwiglingTransferRequest) -> void:
 
 # 没有活动订单后把 PAUSING 转为 PAUSED，或把 CANCELLING 需求删除。
 # request：当前停止中的活动需求。
-func _maybe_finalize_stopping_request(request: TwiglingTransferRequest) -> void:
+func _maybe_finalize_stopping_request(request: TwiglingWorkRequest) -> void:
 	if _count_orders_for_request(request.request_id) > 0 or _request_has_handoff(request.request_id):
 		return
 	if _is_request_target_reached(request):
@@ -1208,7 +1402,7 @@ func _count_orders_for_request(request_id: StringName) -> int:
 
 # 返回小人是否满足需求的指定集合和订单工种资格。
 # request：目标需求；twigling：候选执行者。
-func _is_twigling_qualified(request: TwiglingTransferRequest, twigling: TwiglingCtrl) -> bool:
+func _is_twigling_qualified(request: TwiglingWorkRequest, twigling: TwiglingCtrl) -> bool:
 	if not is_instance_valid(twigling) or not request.accepts_assignee(twigling.actor_instance_id):
 		return false
 	match request.order_kind:
@@ -1223,15 +1417,22 @@ func _is_twigling_qualified(request: TwiglingTransferRequest, twigling: Twigling
 
 # 验证订单端点、物品和种类与所属具体需求完全一致。
 # order/request：候选恢复对象。
-func _order_matches_request(order: TwiglingTransferOrder, request: TwiglingTransferRequest) -> bool:
-	return order.order_kind == request.order_kind and order.item_id == request.item_id \
-		and order.source_endpoint == request.source_selector \
-		and order.target_endpoint == request.destination_selector
+func _order_matches_request(order: TwiglingWorkOrder, request: TwiglingWorkRequest) -> bool:
+	if order.order_kind != request.order_kind:
+		return false
+	if order is TwiglingTransferOrder and request is TwiglingTransferRequest:
+		return order.item_id == request.item_id and order.source_endpoint == request.source_selector \
+			and order.target_endpoint == request.destination_selector
+	if order is TwiglingHarvestOrder and request is TwiglingHarvestRequest:
+		return order.source_region_id == request.source_region_id and order.resource_point_id == request.resource_point_id \
+			and order.progress_item_id == request.progress_item_id \
+			and order.destination_endpoint == request.destination_selector
+	return false
 
 
 # 从订单归属索引释放当前执行者。
 # order：准备进入 PENDING 或终态的订单。
-func _clear_order_assignment(order: TwiglingTransferOrder) -> void:
+func _clear_order_assignment(order: TwiglingWorkOrder) -> void:
 	if not order.assigned_twigling_id.is_empty():
 		_twigling_order_ids.erase(order.assigned_twigling_id)
 	order.assigned_twigling_id = &""
@@ -1241,30 +1442,32 @@ func _clear_order_assignment(order: TwiglingTransferOrder) -> void:
 # 形参：无。
 func _validate_runtime_state() -> SystemResult:
 	for request: RefCounted in _requests.values():
-		if not request is TwiglingTransferRequest:
+		if not request is TwiglingTransferRequest and not request is TwiglingHarvestRequest:
 			return SystemResult.failure("任务索引包含未知需求类型。")
-		var validation := (request as TwiglingTransferRequest).validate_request(true)
+		var validation := request.call("validate_request", true) as SystemResult
 		if not validation.succeeded:
 			return validation
 	for order: RefCounted in _orders.values():
-		if not order is TwiglingTransferOrder:
+		if not order is TwiglingTransferOrder and not order is TwiglingHarvestOrder:
 			return SystemResult.failure("任务索引包含未知订单类型。")
-		var transfer_order := order as TwiglingTransferOrder
-		var validation := transfer_order.validate_invariants(false)
+		var work_order := order as TwiglingWorkOrder
+		var validation := order.call("validate_invariants", false) as SystemResult
 		if not validation.succeeded:
 			return validation
-		var has_work_point: bool = transfer_work_ctrl.has_order_work_point_ticket(transfer_order.order_id)
-		if transfer_order.status == TwiglingWorkOrder.Status.PENDING and has_work_point:
+		var has_work_point := _has_order_work_point_ticket(work_order)
+		if work_order.status == TwiglingWorkOrder.Status.PENDING and has_work_point:
 			return SystemResult.failure("PENDING 订单持有了 WorkPoint 软票据。")
-		if transfer_order.status == TwiglingWorkOrder.Status.ACTIVE and not has_work_point:
+		var requires_work_point: bool = work_order.status == TwiglingWorkOrder.Status.ACTIVE \
+			and not work_order.call("is_in_cleanup_phase")
+		if requires_work_point and not has_work_point:
 			return SystemResult.failure("ACTIVE 订单缺少 WorkPoint 软票据。")
-		var request := get_request(order.request_id) as TwiglingTransferRequest
-		if not is_instance_valid(request) or not _order_matches_request(transfer_order, request):
+		var request := get_request(work_order.request_id) as TwiglingWorkRequest
+		if not is_instance_valid(request) or not _order_matches_request(work_order, request):
 			return SystemResult.failure("活动订单与所属需求不一致。")
-		if not order.assigned_twigling_id.is_empty():
-			if get_twigling_order_id(order.assigned_twigling_id) != order.order_id:
+		if not work_order.assigned_twigling_id.is_empty():
+			if get_twigling_order_id(work_order.assigned_twigling_id) != work_order.order_id:
 				return SystemResult.failure("订单与小人归属索引不一致。")
-			var actor_validation: SystemResult = transfer_work_ctrl.validate_saved_order_actor(transfer_order)
+			var actor_validation := _validate_saved_order_actor(work_order)
 			if not actor_validation.succeeded:
 				return actor_validation
 	for twigling_id: StringName in _twigling_order_ids:
@@ -1282,6 +1485,9 @@ func _validate_runtime_state() -> SystemResult:
 	var reservation_validation: SystemResult = transfer_work_ctrl.validate_order_reservations(get_orders())
 	if not reservation_validation.succeeded:
 		return reservation_validation
+	var harvest_validation: SystemResult = harvest_work_ctrl.validate_order_reservations(get_harvest_orders())
+	if not harvest_validation.succeeded:
+		return harvest_validation
 	return SystemResult.success("小人任务运行时状态有效。")
 
 
@@ -1290,20 +1496,22 @@ func _validate_runtime_state() -> SystemResult:
 func _validate_request_commitments(requests: Dictionary, orders: Dictionary) -> SystemResult:
 	var commitments: Dictionary[StringName, int] = {}
 	for raw_order: RefCounted in orders.values():
-		if not raw_order is TwiglingTransferOrder:
+		if not raw_order is TwiglingTransferOrder and not raw_order is TwiglingHarvestOrder:
 			return SystemResult.failure("任务承诺校验遇到未知订单类型。")
-		var order := raw_order as TwiglingTransferOrder
-		if order.is_in_cleanup_phase() and order.assigned_twigling_id.is_empty():
+		var order := raw_order as TwiglingWorkOrder
+		if bool(order.call("is_in_cleanup_phase")) and order.assigned_twigling_id.is_empty():
 			return SystemResult.failure("结束清包阶段的订单必须继续持有原执行者。")
-		commitments[order.request_id] = commitments.get(order.request_id, 0) + order.get_unfinished_commitment_amount()
+		commitments[order.request_id] = commitments.get(order.request_id, 0) \
+			+ int(order.call("get_unfinished_commitment_amount"))
 	for raw_request: RefCounted in requests.values():
-		if not raw_request is TwiglingTransferRequest:
+		if not raw_request is TwiglingTransferRequest and not raw_request is TwiglingHarvestRequest:
 			return SystemResult.failure("任务承诺校验遇到未知需求类型。")
-		var request := raw_request as TwiglingTransferRequest
+		var request := raw_request as TwiglingWorkRequest
 		if request.mode != TwiglingWorkRequest.Mode.ONE_SHOT:
 			continue
-		var total := request.get_completed_amount() + int(commitments.get(request.request_id, 0))
-		if total > request.get_target_amount():
+		var total := int(request.call("get_completed_amount")) + int(commitments.get(request.request_id, 0))
+		var allowed_overshoot := _get_allowed_commitment_overshoot(request)
+		if total > int(request.call("get_target_amount")) + allowed_overshoot:
 			return SystemResult.failure("一次性需求已完成量与活动未完成承诺超过目标总量。")
 	return SystemResult.success()
 
@@ -1315,6 +1523,10 @@ func _is_request_target_reached(request: RefCounted) -> bool:
 		var transfer_request := request as TwiglingTransferRequest
 		return transfer_request.mode == TwiglingWorkRequest.Mode.ONE_SHOT \
 			and transfer_request.get_completed_amount() >= transfer_request.get_target_amount()
+	if request is TwiglingHarvestRequest:
+		var harvest_request := request as TwiglingHarvestRequest
+		return harvest_request.mode == TwiglingWorkRequest.Mode.ONE_SHOT \
+			and harvest_request.get_completed_amount() >= harvest_request.get_target_amount()
 	return false
 
 
@@ -1372,12 +1584,15 @@ func _finalize_twigling_exit(twigling_id: StringName) -> void:
 	if _shutting_down:
 		return
 	var order_id := get_twigling_order_id(twigling_id)
-	var order := get_order(order_id) as TwiglingTransferOrder
+	var order := get_order(order_id) as TwiglingWorkOrder
 	if not is_instance_valid(order):
 		return
-	if begin_transfer_transaction(order_id):
-		transfer_work_ctrl.request_cancel_order(order)
-		end_transfer_transaction()
+	if begin_order_transaction(order_id):
+		if order is TwiglingTransferOrder:
+			transfer_work_ctrl.request_cancel_order(order as TwiglingTransferOrder)
+		elif order is TwiglingHarvestOrder:
+			harvest_work_ctrl.request_cancel_order(order as TwiglingHarvestOrder)
+		end_order_transaction()
 
 
 # 区域恢复 active 后重试订单并重新评估需求；停用时只保留领域状态。
@@ -1424,6 +1639,15 @@ func _on_dependency_availability_changed(request_id: StringName) -> void:
 	mark_request_dirty(request_id)
 
 
+# 资源类型可用性变化只唤醒匹配来源区域和类型的采集需求。
+func _on_resource_availability_changed(resource_point_id: int, region_id: StringName) -> void:
+	for raw_request: RefCounted in get_active_requests():
+		var request := raw_request as TwiglingHarvestRequest
+		if is_instance_valid(request) and request.source_region_id == region_id \
+			and request.resource_point_id == resource_point_id:
+			mark_request_dirty(request.request_id)
+
+
 # 构造搬运需求及其活动订单派生状态的只读字典快照。
 # request：内部索引中的当前搬运需求。
 func _build_transfer_request_snapshot(request: TwiglingTransferRequest) -> Dictionary:
@@ -1447,6 +1671,185 @@ func _build_transfer_request_snapshot(request: TwiglingTransferRequest) -> Dicti
 	snapshot["blocked"] = blocked
 	snapshot["waiting_reason"] = waiting_reason
 	return snapshot
+
+
+# 构造采集需求及其活动订单派生状态的只读字典快照。
+func _build_harvest_request_snapshot(request: TwiglingHarvestRequest) -> Dictionary:
+	var snapshot := request.get_save_data().duplicate(true)
+	var active_order_count := 0
+	var pending_order_count := 0
+	var waiting_reason := TwiglingHarvestOrder.WaitReason.NONE
+	for order: TwiglingHarvestOrder in get_harvest_orders():
+		if order.request_id != request.request_id:
+			continue
+		active_order_count += 1
+		if order.status == TwiglingWorkOrder.Status.PENDING:
+			pending_order_count += 1
+		elif order.status == TwiglingWorkOrder.Status.WAITING and waiting_reason == TwiglingHarvestOrder.WaitReason.NONE:
+			waiting_reason = order.wait_reason
+	var blocked := waiting_reason != TwiglingHarvestOrder.WaitReason.NONE
+	if request.lifecycle == TwiglingWorkRequest.Lifecycle.ACTIVE and active_order_count == 0:
+		blocked = harvest_work_ctrl.calculate_assignable_progress(request, get_active_orders()) <= 0
+	snapshot["active_order_count"] = active_order_count
+	snapshot["pending_order_count"] = pending_order_count
+	snapshot["blocked"] = blocked
+	snapshot["waiting_reason"] = waiting_reason
+	return snapshot
+
+
+func _validate_request_domain(request: TwiglingWorkRequest) -> SystemResult:
+	if request is TwiglingTransferRequest:
+		return transfer_work_ctrl.validate_request_endpoints(request as TwiglingTransferRequest)
+	if request is TwiglingHarvestRequest:
+		return harvest_work_ctrl.validate_request(request as TwiglingHarvestRequest)
+	return SystemResult.failure("当前不支持该工作需求类型。")
+
+
+func _validate_saved_request_domain(request: TwiglingWorkRequest, regions_save_data: Dictionary) -> SystemResult:
+	if regions_save_data.is_empty() or request is TwiglingTransferRequest:
+		return _validate_request_domain(request)
+	if not request is TwiglingHarvestRequest:
+		return SystemResult.failure("当前不支持该工作需求类型。")
+	var harvest_request := request as TwiglingHarvestRequest
+	var region_value: Variant = regions_save_data.get(String(harvest_request.source_region_id))
+	if not region_value is Dictionary or not (region_value as Dictionary).get("resources") is Dictionary:
+		return SystemResult.failure("采集来源区域不在候选存档中。")
+	return transfer_work_ctrl.validate_endpoint_candidate(
+		harvest_request.destination_selector, TwiglingTransferWorkCtrl.EndpointAccess.DELIVERY
+	)
+
+
+func _validate_request_update_domain(current: TwiglingWorkRequest, replacement: TwiglingWorkRequest) -> SystemResult:
+	if replacement is TwiglingTransferRequest and current is TwiglingTransferRequest:
+		var current_transfer := current as TwiglingTransferRequest
+		var next_transfer := replacement as TwiglingTransferRequest
+		if next_transfer.source_selector != current_transfer.source_selector:
+			var source_validation: SystemResult = transfer_work_ctrl.validate_endpoint_candidate(
+				next_transfer.source_selector, TwiglingTransferWorkCtrl.EndpointAccess.PICKUP
+			)
+			if not source_validation.succeeded:
+				return source_validation
+		if next_transfer.destination_selector != current_transfer.destination_selector:
+			return transfer_work_ctrl.validate_endpoint_candidate(
+				next_transfer.destination_selector, TwiglingTransferWorkCtrl.EndpointAccess.DELIVERY
+			)
+		return SystemResult.success()
+	if replacement is TwiglingHarvestRequest and current is TwiglingHarvestRequest:
+		var current_harvest := current as TwiglingHarvestRequest
+		var next_harvest := replacement as TwiglingHarvestRequest
+		if next_harvest.source_region_id != current_harvest.source_region_id \
+			or next_harvest.resource_point_id != current_harvest.resource_point_id \
+			or next_harvest.progress_item_id != current_harvest.progress_item_id:
+			var config_validation: SystemResult = harvest_work_ctrl.validate_request(next_harvest)
+			if not config_validation.succeeded:
+				return config_validation
+		if next_harvest.destination_selector != current_harvest.destination_selector:
+			return transfer_work_ctrl.validate_endpoint_candidate(
+				next_harvest.destination_selector, TwiglingTransferWorkCtrl.EndpointAccess.DELIVERY
+			)
+		return SystemResult.success()
+	return SystemResult.failure("工作需求具体类型不匹配。")
+
+
+func _parse_request_save_data(data: Dictionary) -> SystemResult:
+	if not TwiglingWorkRequest._is_enum_value(data.get("order_kind"), TwiglingWorkOrder.OrderKind.size()):
+		return SystemResult.failure("工作需求存档缺少合法订单种类。")
+	match int(data["order_kind"]):
+		TwiglingWorkOrder.OrderKind.TRANSFER:
+			return TwiglingTransferRequest.from_save_data(data)
+		TwiglingWorkOrder.OrderKind.HARVEST:
+			return TwiglingHarvestRequest.from_save_data(data)
+	return SystemResult.failure("当前不支持该工作需求存档类型。")
+
+
+func _parse_order_save_data(data: Dictionary) -> SystemResult:
+	if not TwiglingWorkRequest._is_enum_value(data.get("order_kind"), TwiglingWorkOrder.OrderKind.size()):
+		return SystemResult.failure("工作订单存档缺少合法订单种类。")
+	match int(data["order_kind"]):
+		TwiglingWorkOrder.OrderKind.TRANSFER:
+			return TwiglingTransferOrder.from_save_data(data)
+		TwiglingWorkOrder.OrderKind.HARVEST:
+			return TwiglingHarvestOrder.from_save_data(data)
+	return SystemResult.failure("当前不支持该工作订单存档类型。")
+
+
+func _get_progress_item_id(request: TwiglingWorkRequest) -> int:
+	if request is TwiglingTransferRequest:
+		return (request as TwiglingTransferRequest).item_id
+	if request is TwiglingHarvestRequest:
+		return (request as TwiglingHarvestRequest).progress_item_id
+	return 0
+
+
+func _calculate_assignable_amount(request: TwiglingWorkRequest, exclude_order_id: StringName) -> int:
+	if request is TwiglingTransferRequest:
+		return transfer_work_ctrl.calculate_assignable_amount(request, get_orders(), exclude_order_id)
+	if request is TwiglingHarvestRequest:
+		var filtered: Array[RefCounted] = []
+		for order: RefCounted in get_active_orders():
+			if StringName(order.get("order_id")) != exclude_order_id:
+				filtered.append(order)
+		return harvest_work_ctrl.calculate_assignable_progress(request, filtered)
+	return 0
+
+
+func _claim_and_start_order(order: TwiglingWorkOrder) -> SystemResult:
+	if order is TwiglingTransferOrder:
+		var result: SystemResult = transfer_work_ctrl.claim_order_work_point(order)
+		return transfer_work_ctrl.start_order_navigation(order) if result.succeeded else result
+	if order is TwiglingHarvestOrder:
+		var result: SystemResult = harvest_work_ctrl.claim_order_work_point(order)
+		return harvest_work_ctrl.start_order_navigation(order) if result.succeeded else result
+	return SystemResult.failure("当前不支持该工作订单类型。")
+
+
+func _can_assign_order(order: TwiglingWorkOrder, twigling: TwiglingCtrl) -> SystemResult:
+	if order is TwiglingTransferOrder:
+		return transfer_work_ctrl.can_assign_order(order, twigling)
+	if order is TwiglingHarvestOrder:
+		return harvest_work_ctrl.can_assign_order(order, twigling)
+	return SystemResult.failure("当前不支持该工作订单类型。")
+
+
+func _clear_order_runtime(order: TwiglingWorkOrder) -> void:
+	if order is TwiglingTransferOrder:
+		transfer_work_ctrl.clear_order_runtime(order.order_id)
+	elif order is TwiglingHarvestOrder:
+		harvest_work_ctrl.clear_order_runtime(order.order_id)
+
+
+func _has_order_work_point_ticket(order: TwiglingWorkOrder) -> bool:
+	if order is TwiglingTransferOrder:
+		return transfer_work_ctrl.has_order_work_point_ticket(order.order_id)
+	if order is TwiglingHarvestOrder:
+		return harvest_work_ctrl.has_order_work_point_ticket(order.order_id)
+	return false
+
+
+func _validate_saved_order_actor(order: TwiglingWorkOrder, twigling_save_data: Dictionary = {}) -> SystemResult:
+	if order is TwiglingTransferOrder:
+		return transfer_work_ctrl.validate_saved_order_actor(order, twigling_save_data)
+	if order is TwiglingHarvestOrder:
+		return harvest_work_ctrl.validate_saved_order_actor(order, twigling_save_data)
+	return SystemResult.failure("当前不支持该工作订单类型。")
+
+
+func _get_allowed_commitment_overshoot(request: TwiglingWorkRequest) -> int:
+	if not request is TwiglingHarvestRequest:
+		return 0
+	var info := ConfigDb.resource_point.get_point((request as TwiglingHarvestRequest).resource_point_id)
+	if info == null:
+		return 0
+	var outputs := HarvestRound.build_output_snapshot(info.outputs)
+	return maxi(_count_stack_item(outputs, (request as TwiglingHarvestRequest).progress_item_id) - 1, 0)
+
+
+func _count_stack_item(stacks: Array[ItemStack], item_id: int) -> int:
+	var amount := 0
+	for stack: ItemStack in stacks:
+		if stack.item_id == item_id:
+			amount += stack.amount
+	return amount
 
 
 # 需求变化后合并安排高层查询刷新。

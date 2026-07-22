@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/components/interactable_comp.gd" id="1_interactable"]
 [ext_resource type="Script" path="res://scripts/components/resource_point_comp.gd" id="2_resource_point"]
 [ext_resource type="Texture2D" uid="uid://cgx6tchnjlvul" path="res://assets/ForgottenMemories/Props.png" id="3_texture"]
+[ext_resource type="Script" path="res://scripts/components/work_point_comp.gd" id="4_work_point"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_sprout"]
 atlas = ExtResource("3_texture")
@@ -19,10 +20,17 @@ radius = 32.0
 position = Vector2(0, -16)
 texture = SubResource("AtlasTexture_sprout")
 
-[node name="ResourcePointComp" type="Node" parent="."]
+[node name="ResourcePointComp" type="Node" parent="." node_paths=PackedStringArray("work_point")]
 script = ExtResource("2_resource_point")
 instance_id_mode = 1
 resource_point_id = 40003
+work_point = NodePath("../WorkPoint")
+
+[node name="WorkPoint" type="Node2D" parent="."]
+position = Vector2(0, 48)
+script = ExtResource("4_work_point")
+access_capacity = 2
+waiting_capacity = 2
 
 [node name="MainInteractable" type="Area2D" parent="." node_paths=PackedStringArray("source_comp", "action_target")]
 script = ExtResource("1_interactable")

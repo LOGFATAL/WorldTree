@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" path="res://assets/art/placeholder/actors/player_placeholder_32x64.png" id="2_visual"]
 [ext_resource type="Script" path="res://scripts/components/item_container_comp.gd" id="3_inventory"]
 [ext_resource type="Script" path="res://scripts/actors/twiglings/twigling_nav_ctrl.gd" id="4_navigation"]
+[ext_resource type="PackedScene" path="res://scenes/ui/harvest/harvest_progress_view.tscn" id="5_harvest_progress"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_twigling"]
 radius = 7.0
@@ -32,6 +33,12 @@ position = Vector2(0, -24)
 scale = Vector2(0.5, 0.5)
 modulate = Color(0.46, 0.8, 0.48, 1)
 texture = ExtResource("2_visual")
+
+[node name="HarvestProgressView" parent="." instance=ExtResource("5_harvest_progress")]
+offset_left = -24.0
+offset_top = -60.0
+offset_right = 24.0
+offset_bottom = -54.0
 
 [node name="BodyCollision" type="CollisionShape2D" parent="."]
 position = Vector2(0, -10)

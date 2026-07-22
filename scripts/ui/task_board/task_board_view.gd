@@ -5,9 +5,11 @@ class_name TaskBoardView
 signal discard_confirmation_requested
 
 @export var transfer_editor_scene: PackedScene = null
+@export var harvest_editor_scene: PackedScene = null
 
 @onready var _filter_tabs: TabBar = %FilterTabs
 @onready var _new_button: Button = %NewButton
+@onready var _harvest_button: Button = %HarvestButton
 @onready var _request_tree: Tree = %RequestTree
 @onready var _empty_detail: Label = %EmptyDetail
 @onready var _detail_box: VBoxContainer = %DetailBox
@@ -38,6 +40,7 @@ var _pending_discard_action: Callable = Callable()
 # 形参：无。
 func _ready() -> void:
 	assert(transfer_editor_scene != null, "TaskBoardView：缺少 TransferRequestEditorView 场景。")
+	assert(harvest_editor_scene != null, "TaskBoardView：缺少 HarvestRequestEditorView 场景。")
 	_request_tree.columns = 5
 	_request_tree.set_column_title(0, "类型")
 	_request_tree.set_column_title(1, "模式")
@@ -48,6 +51,7 @@ func _ready() -> void:
 	_request_tree.hide_root = true
 	_filter_tabs.tab_changed.connect(_on_filter_changed)
 	_new_button.pressed.connect(_on_new_pressed)
+	_harvest_button.pressed.connect(_on_harvest_new_pressed)
 	_request_tree.item_selected.connect(_on_request_selected)
 	_pause_button.pressed.connect(func() -> void: _execute_lifecycle_command(&"pause"))
 	_resume_button.pressed.connect(func() -> void: _execute_lifecycle_command(&"resume"))
@@ -138,7 +142,7 @@ func _refresh() -> void:
 		var item := _request_tree.create_item(root)
 		var request_id := StringName(snapshot["request_id"])
 		item.set_metadata(0, request_id)
-		item.set_text(0, "搬运")
+		item.set_text(0, "采集" if int(snapshot["order_kind"]) == TwiglingWorkOrder.OrderKind.HARVEST else "搬运")
 		item.set_text(1, _mode_text(int(snapshot["mode"])))
 		item.set_text(2, _summary_text(snapshot))
 		item.set_tooltip_text(2, item.get_text(2))
@@ -182,6 +186,11 @@ func _on_new_pressed() -> void:
 	_request_discard_then(_open_editor.bind({}))
 
 
+# 新建一份采集需求。
+func _on_harvest_new_pressed() -> void:
+	_request_discard_then(_open_harvest_editor)
+
+
 # 编辑按钮只为最新 PAUSED 快照打开编辑器。
 # 形参：无。
 func _on_edit_pressed() -> void:
@@ -189,7 +198,9 @@ func _on_edit_pressed() -> void:
 	if snapshot.is_empty() or int(snapshot["lifecycle"]) != TwiglingWorkRequest.Lifecycle.PAUSED:
 		_feedback_label.text = "只有已暂停需求可以编辑。"
 		return
-	_request_discard_then(_open_editor.bind(snapshot))
+	var editor_scene := harvest_editor_scene \
+		if int(snapshot["order_kind"]) == TwiglingWorkOrder.OrderKind.HARVEST else transfer_editor_scene
+	_request_discard_then(_open_editor_for_scene.bind(snapshot, editor_scene))
 
 
 # 根据按钮命令调用 TwiglingTaskCtrl 的唯一公开生命周期 API。
@@ -260,8 +271,16 @@ func _select_request(request_id: StringName) -> void:
 # 创建具体搬运编辑器并装载当前快照。
 # snapshot：新建空字典或 PAUSED 需求快照。
 func _open_editor(snapshot: Dictionary) -> void:
+	_open_editor_for_scene(snapshot, transfer_editor_scene)
+
+
+func _open_harvest_editor() -> void:
+	_open_editor_for_scene({}, harvest_editor_scene)
+
+
+func _open_editor_for_scene(snapshot: Dictionary, editor_scene: PackedScene) -> void:
 	_close_editor()
-	var instance := transfer_editor_scene.instantiate()
+	var instance := editor_scene.instantiate()
 	var editor := instance as WorkRequestEditorView
 	assert(editor != null, "TaskBoardView：编辑器场景根节点必须继承 WorkRequestEditorView。")
 	_editor_host.add_child(editor)
@@ -329,6 +348,9 @@ func _mode_text(mode: int) -> String:
 # 构造物品和精确端点的稳定摘要。
 # snapshot：搬运需求快照。
 func _summary_text(snapshot: Dictionary) -> String:
+	if int(snapshot["order_kind"]) == TwiglingWorkOrder.OrderKind.HARVEST:
+		var target := snapshot["destination_selector"] as Dictionary
+		return "资源 %d -> %s" % [int(snapshot["resource_point_id"]), target.get("facility_instance_id", "?")]
 	var item_name := ConfigDb.item.get_display_name(int(snapshot["item_id"]))
 	var source := snapshot["source_selector"] as Dictionary
 	var target := snapshot["destination_selector"] as Dictionary
@@ -338,6 +360,10 @@ func _summary_text(snapshot: Dictionary) -> String:
 # 返回一次性完成进度或长期目标保持量。
 # snapshot：搬运需求快照。
 func _progress_text(snapshot: Dictionary) -> String:
+	if int(snapshot["order_kind"]) == TwiglingWorkOrder.OrderKind.HARVEST:
+		if int(snapshot["mode"]) == TwiglingWorkRequest.Mode.ONE_SHOT:
+			return "%d / %d" % [snapshot["delivered_amount"], snapshot["requested_amount"]]
+		return "保持 %d" % int(snapshot["maintain_amount"])
 	if int(snapshot["mode"]) == TwiglingWorkRequest.Mode.ONE_SHOT:
 		return "%d / %d" % [snapshot["delivered_amount"], snapshot["requested_amount"]]
 	return "保持 %d" % int(snapshot["maintain_amount"])

@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/components/resource_point_comp.gd" id="2_resource_point"]
 [ext_resource type="Texture2D" uid="uid://ixks0nyd45a5" path="res://assets/ForgottenMemories/Trees_seperated.png" id="3_texture"]
 [ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="4_navigation_blocker"]
+[ext_resource type="Script" path="res://scripts/components/work_point_comp.gd" id="5_work_point"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_deadwood"]
 atlas = ExtResource("3_texture")
@@ -20,10 +21,17 @@ radius = 32.0
 position = Vector2(0, -24)
 texture = SubResource("AtlasTexture_deadwood")
 
-[node name="ResourcePointComp" type="Node" parent="."]
+[node name="ResourcePointComp" type="Node" parent="." node_paths=PackedStringArray("work_point")]
 script = ExtResource("2_resource_point")
 instance_id_mode = 1
 resource_point_id = 40001
+work_point = NodePath("../WorkPoint")
+
+[node name="WorkPoint" type="Node2D" parent="."]
+position = Vector2(0, 48)
+script = ExtResource("5_work_point")
+access_capacity = 2
+waiting_capacity = 2
 
 [node name="NavigationBlockerComp" type="Node" parent="."]
 script = ExtResource("4_navigation_blocker")

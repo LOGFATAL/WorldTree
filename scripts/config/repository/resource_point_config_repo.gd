@@ -24,6 +24,14 @@ func get_point(resource_point_id: int) -> GlobalConfig.ResourcePoint:
 	return _tables.TbPoint.get_item(resource_point_id)
 
 
+# 返回按资源点 ID 升序排列的完整类型目录副本。
+func get_points() -> Array[GlobalConfig.ResourcePoint]:
+	var result: Array[GlobalConfig.ResourcePoint] = []
+	result.assign(_tables.TbPoint.get_data_list())
+	result.sort_custom(func(left: GlobalConfig.ResourcePoint, right: GlobalConfig.ResourcePoint) -> bool: return left.id < right.id)
+	return result
+
+
 # 返回指定投放规则；不存在时返回 null。
 # rule_id：稳定投放规则 ID。
 func get_placement(rule_id: int) -> GlobalConfig.ResourcePlacement:

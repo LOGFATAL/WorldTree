@@ -3,6 +3,9 @@ class_name RegionResourceCtrl
 
 # 区域资源运行时：独占槽位、资源实例、刷新记录和当前 schema 快照。
 
+# 指定资源类型的实例生成、耗尽或可预留次数变化后发出。
+signal resource_availability_changed(resource_point_id: int)
+
 # 资源实例与刷新记录计数器允许使用的最大 64 位整数边界。
 const MAX_COUNTER_VALUE: int = 9223372036854775807
 
@@ -213,6 +216,7 @@ func commit_depletion(resource_point: ResourcePointComp, plan: Dictionary) -> bo
 
 	_active_resources.erase(instance_id)
 	_slot_occupants.erase(slot_id)
+	resource_availability_changed.emit(resource_point.resource_point_id)
 	resource_point.get_parent().call_deferred(&"queue_free")
 	return true
 
@@ -228,15 +232,20 @@ func set_region_active(active: bool) -> void:
 
 # 按稳定 ID 顺序构建当前区域资源快照。
 # 形参：无。
-func build_save_data() -> SystemResult:
+func build_save_data(allowed_reservation_counts: Dictionary = {}) -> SystemResult:
 	if not _initialized:
 		return SystemResult.failure("区域资源尚未初始化。")
 	var active_data: Array[Dictionary] = []
 	for instance_id: StringName in _get_sorted_instance_ids():
 		var resource_point := _active_resources[instance_id]
-		if resource_point.get_active_reservation_count() > 0:
+		var reservation_count := resource_point.get_active_reservation_count()
+		var allowed_count := int(allowed_reservation_counts.get(String(instance_id), 0))
+		if reservation_count != allowed_count:
 			return SystemResult.failure("存在活动采集预留，不能保存区域资源。")
 		active_data.append(resource_point.get_harvest_save_data())
+	for saved_instance_id: String in allowed_reservation_counts:
+		if not _active_resources.has(StringName(saved_instance_id)):
+			return SystemResult.failure("采集订单引用了不存在的资源实例。")
 
 	var tickets: Array[Dictionary] = []
 	for ticket_id: StringName in _get_sorted_ticket_ids():
@@ -367,6 +376,16 @@ func get_resource(instance_id: StringName) -> ResourcePointComp:
 	return _active_resources.get(instance_id) as ResourcePointComp
 
 
+# 返回指定类型的活动资源实例，按稳定 instance_id 升序排列。
+func get_active_resources(resource_point_id: int) -> Array[ResourcePointComp]:
+	var result: Array[ResourcePointComp] = []
+	for instance_id: StringName in _get_sorted_instance_ids():
+		var resource_point := _active_resources[instance_id] as ResourcePointComp
+		if is_instance_valid(resource_point) and resource_point.resource_point_id == resource_point_id:
+			result.append(resource_point)
+	return result
+
+
 # 日期推进后按到期日和 ticket ID 稳定顺序尝试刷新资源。
 # day：GameClockService 已经提交的新日期。
 func _on_day_changed(day: int) -> void:
@@ -479,8 +498,16 @@ func _spawn_resource(
 	assert(navigation.is_initialized(), "RegionResourceCtrl：资源提交时区域导航必须保持有效。")
 	_active_resources[instance_id] = resource_point
 	_slot_occupants[slot.get_slot_id()] = instance_id
+	resource_point.harvest_availability_changed.connect(
+		_on_resource_availability_changed.bind(resource_point.resource_point_id)
+	)
 	resource_point.set_runtime_active(_region_active)
+	resource_availability_changed.emit(resource_point.resource_point_id)
 	return SystemResult.success("资源实例已经生成。")
+
+
+func _on_resource_availability_changed(resource_point_id: int) -> void:
+	resource_availability_changed.emit(resource_point_id)
 
 
 # 递归查找资源场景中的全部 ResourcePointComp，用于验证唯一组件合同。

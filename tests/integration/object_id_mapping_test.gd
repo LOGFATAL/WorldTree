@@ -202,7 +202,7 @@ func _test_interaction_contract() -> bool:
 		):
 			return false
 
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 8, "对象身份迁移必须使用 schema 8。"):
+	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 9, "采集工作迁移必须使用 schema 9。"):
 		return false
 	actor.free()
 	target.free()

@@ -35,7 +35,7 @@ func _ready() -> void:
 	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
 	var collect_ctrl := player.get_node("PlayerCollectCtrl") as PlayerCollectCtrl
 	collect_ctrl.bind_region_drop_ctrl(region.region_drop_ctrl)
-	var progress_view := player.get_node("CollectProgressView") as CollectProgressView
+	var progress_view := player.get_node("HarvestProgressView") as HarvestProgressView
 	interactor._on_area_entered(interactable)
 	var collection_info := ConfigDb.resource_point.get_point(interactable.source_comp.get_interaction_object_id())
 

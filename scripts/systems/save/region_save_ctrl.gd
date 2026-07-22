@@ -29,8 +29,8 @@ func _ready() -> void:
 
 # 构建当前区域设施、地面掉落和动态资源的完整快照。
 # 形参：无。
-func build_save_data() -> SystemResult:
-	var resource_result := region_ctrl.region_resource_ctrl.build_save_data()
+func build_save_data(allowed_reservation_counts: Dictionary = {}) -> SystemResult:
+	var resource_result := region_ctrl.region_resource_ctrl.build_save_data(allowed_reservation_counts)
 	if not resource_result.succeeded:
 		return resource_result
 
