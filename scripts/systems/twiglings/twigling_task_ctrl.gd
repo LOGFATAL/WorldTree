@@ -26,6 +26,9 @@ signal requests_changed
 const REQUEST_ID_PREFIX: String = "twigling_work_request_"
 const ORDER_ID_PREFIX: String = "twigling_work_order_"
 
+# 非当前区域任务使用的固定低频步长；不进入配置或存档。
+const INACTIVE_STEP_SECONDS := 0.5
+
 # 当前 Main 的永久区域宿主。
 @export var region_host_ctrl: RegionHostCtrl = null
 
@@ -79,6 +82,9 @@ var _restoring: bool = false
 # Main 整体退出期间不处理节点退出恢复流程。
 var _shutting_down: bool = false
 
+# 尚未消费的非当前区域固定步时间；区域交接和读档时清零。
+var _inactive_accumulator: float = 0.0
+
 
 # 节点就绪时验证唯一依赖，并绑定区域、名册和当前已有运行时对象。
 # 形参：无。
@@ -92,6 +98,7 @@ func _ready() -> void:
 	order_changed.connect(_on_domain_order_changed)
 	order_finished.connect(_on_domain_order_finished)
 	region_host_ctrl.region_registered.connect(_on_region_registered)
+	region_host_ctrl.region_routes_changed.connect(_on_region_routes_changed)
 	twigling_roster_ctrl.twigling_created.connect(_on_twigling_created)
 	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
 		_on_region_registered(region)
@@ -103,6 +110,69 @@ func _ready() -> void:
 # 形参：无。
 func _exit_tree() -> void:
 	_shutting_down = true
+
+
+# 按固定步推进所有非当前区域活动订单；SceneTree 暂停时本节点不会收到 process。
+# delta：Godot 传入的普通帧间隔。
+func _process(delta: float) -> void:
+	if _restoring or _shutting_down or region_host_ctrl.is_traveling():
+		return
+	if delta <= 0.0 or is_nan(delta) or is_inf(delta):
+		return
+	_inactive_accumulator += delta
+	while _inactive_accumulator >= INACTIVE_STEP_SECONDS:
+		if _transaction_locked:
+			return
+		_advance_inactive_orders(INACTIVE_STEP_SECONDS)
+		_inactive_accumulator -= INACTIVE_STEP_SECONDS
+
+
+# 按需求模式、需求索引、订单索引和小人 ID 的稳定顺序推进一轮离屏任务。
+# step_seconds：当前固定步时长。
+func _advance_inactive_orders(step_seconds: float) -> void:
+	var orders := get_orders()
+	orders.sort_custom(func(left: TwiglingTransferOrder, right: TwiglingTransferOrder) -> bool:
+		var left_request := get_request(left.request_id)
+		var right_request := get_request(right.request_id)
+		if left_request.mode != right_request.mode:
+			return left_request.mode == TwiglingWorkRequest.Mode.ONE_SHOT
+		if left_request.created_index != right_request.created_index:
+			return left_request.created_index < right_request.created_index
+		if left.created_index != right.created_index:
+			return left.created_index < right.created_index
+		return String(left.assigned_twigling_id) < String(right.assigned_twigling_id)
+	)
+	for order: TwiglingTransferOrder in orders:
+		var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+		if not is_instance_valid(twigling) or twigling.is_high_fidelity_active():
+			continue
+		if order.status == TwiglingWorkOrder.Status.WAITING and order.wait_reason in [
+			TwiglingTransferOrder.WaitReason.LOCAL_ROUTE_BLOCKED,
+			TwiglingTransferOrder.WaitReason.REGION_ROUTE_BLOCKED,
+			TwiglingTransferOrder.WaitReason.TRAVEL_BUSY,
+		]:
+			if begin_transfer_transaction(order.order_id):
+				transfer_work_ctrl.resume_waiting_order(order)
+				end_transfer_transaction()
+			continue
+		if order.status != TwiglingWorkOrder.Status.ACTIVE:
+			continue
+		var result: SystemResult = transfer_work_ctrl.advance_inactive_order(order, step_seconds)
+		if result.succeeded or order.status != TwiglingWorkOrder.Status.ACTIVE:
+			continue
+		var reason := result.changes.get("reason", &"") as StringName
+		if not begin_transfer_transaction(order.order_id):
+			continue
+		if order.phase == TwiglingTransferOrder.Phase.TO_SOURCE and order.cargo_amount == 0:
+			release_transfer_order(order, TwiglingTransferOrder.WaitReason.LOCAL_ROUTE_BLOCKED)
+		elif reason == &"TRAVEL_BUSY":
+			set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.TRAVEL_BUSY)
+		elif reason == &"REGION_ROUTE_BLOCKED":
+			set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.REGION_ROUTE_BLOCKED)
+		else:
+			set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.LOCAL_ROUTE_BLOCKED)
+		if is_transaction_locked():
+			end_transfer_transaction()
 
 
 # 发布一份尚无稳定 ID 的具体需求候选。
@@ -595,6 +665,7 @@ func finish_restore() -> void:
 	if not _restoring:
 		return
 	_restoring = false
+	_inactive_accumulator = 0.0
 	_transaction_locked = true
 	var restore_orders := get_orders()
 	restore_orders.sort_custom(func(left: TwiglingTransferOrder, right: TwiglingTransferOrder) -> bool:
@@ -1286,6 +1357,17 @@ func _validate_saved_handoff(
 # 嫩枝异常退出时安全终结其订单；Main 销毁期间不做业务恢复。
 # twigling_id：即将退出的稳定 ID。
 func _on_twigling_exiting(twigling_id: StringName) -> void:
+	_finalize_twigling_exit.call_deferred(twigling_id)
+
+
+# 延迟区分区域旅行重挂和真正退出；只有真正退出才安全终结订单。
+# twigling_id：准备确认生命周期结果的稳定小人 ID。
+func _finalize_twigling_exit(twigling_id: StringName) -> void:
+	var current := twigling_roster_ctrl.get_twigling(twigling_id)
+	if is_instance_valid(current) and current.is_inside_tree():
+		_connected_twigling_ids.erase(twigling_id)
+		_connect_twigling(current)
+		return
 	_connected_twigling_ids.erase(twigling_id)
 	if _shutting_down:
 		return
@@ -1296,11 +1378,20 @@ func _on_twigling_exiting(twigling_id: StringName) -> void:
 	if begin_transfer_transaction(order_id):
 		transfer_work_ctrl.request_cancel_order(order)
 		end_transfer_transaction()
+
+
 # 区域恢复 active 后重试订单并重新评估需求；停用时只保留领域状态。
 # active：区域最终状态；_region_id：所属区域 ID。
 func _on_region_active_changed(active: bool, _region_id: StringName) -> void:
+	_inactive_accumulator = 0.0
 	if active:
 		mark_all_requests_dirty()
+
+
+# 区域入口索引变化后重新评估等待路线和跨区域候选。
+# 形参：无。
+func _on_region_routes_changed() -> void:
+	mark_all_requests_dirty()
 
 
 # 区域导航 revision 变化后重新评估等待订单和可达执行者。

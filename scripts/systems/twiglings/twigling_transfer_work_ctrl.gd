@@ -172,10 +172,6 @@ func calculate_assignable_amount(
 	var target_result := resolve_endpoint(request.destination_selector, EndpointAccess.DELIVERY)
 	if not source_result.succeeded or not target_result.succeeded:
 		return 0
-	var source_region := source_result.changes["region"] as RegionCtrl
-	var target_region := target_result.changes["region"] as RegionCtrl
-	if source_region != target_region or not source_region.is_region_active():
-		return 0
 	var source := (source_result.changes["binder"] as FacilityStorageBinder).container
 	var target := (target_result.changes["binder"] as FacilityStorageBinder).container
 	var source_reserved := _get_source_reserved(request.source_selector, request.item_id, orders, exclude_order_id)
@@ -201,24 +197,30 @@ func can_assign_order(order: TwiglingTransferOrder, twigling: TwiglingCtrl) -> S
 	var target_result := resolve_endpoint(order.target_endpoint, EndpointAccess.DELIVERY)
 	if not source_result.succeeded or not target_result.succeeded:
 		return SystemResult.failure("搬运订单端点当前不可用。")
-	var region := source_result.changes["region"] as RegionCtrl
-	if region != target_result.changes["region"] or twigling.get_region_ctrl() != region:
-		return SystemResult.failure("搬运订单和执行者必须属于同一区域。")
-	if not region.is_region_active() or twigling.inventory.get_total_amount() != 0 or twigling.nav_ctrl.is_navigating():
+	var source_region := source_result.changes["region"] as RegionCtrl
+	var target_region := target_result.changes["region"] as RegionCtrl
+	if twigling.inventory.get_total_amount() != 0 or twigling.nav_ctrl.is_navigating():
 		return SystemResult.failure("执行者当前不能领取搬运订单。")
 	var work_point := source_result.changes["work_point"] as WorkPointComp
 	var enqueue_validation := work_point.can_enqueue(order.order_id)
 	if not enqueue_validation.succeeded:
 		return enqueue_validation
-	var entry_target := work_point.get_entry_target()
-	if not is_instance_valid(entry_target):
-		return SystemResult.failure("来源 WorkPoint 缺少有效接近点。")
-	var path_result := region.region_navigation_ctrl.build_path(
-		twigling, entry_target
-	)
-	return path_result if not path_result.succeeded else SystemResult.success("搬运订单可以分配。", {
-		"distance": _calculate_path_distance(twigling.global_position, path_result.changes["path"]),
-	})
+	var route_to_source: SystemResult = region_host_ctrl.can_route_region_actor(twigling, source_region.region_id)
+	if not route_to_source.succeeded:
+		return route_to_source
+	var route_to_target: SystemResult = region_host_ctrl.can_route_regions(source_region.region_id, target_region.region_id)
+	if not route_to_target.succeeded:
+		return route_to_target
+	var distance := float((route_to_source.changes.get("route", []) as Array).size()) * 100000.0
+	if twigling.get_region_ctrl() == source_region:
+		var entry_target := work_point.get_entry_target()
+		if not is_instance_valid(entry_target):
+			return SystemResult.failure("来源 WorkPoint 缺少有效接近点。")
+		var path_result := source_region.region_navigation_ctrl.build_path(twigling, entry_target)
+		if not path_result.succeeded:
+			return path_result
+		distance += _calculate_path_distance(twigling.global_position, path_result.changes["path"])
+	return SystemResult.success("搬运订单可以分配。", {"distance": distance})
 
 
 # 在 TaskCtrl 事务内为当前阶段原子提交软票据。
@@ -255,10 +257,42 @@ func start_order_navigation(order: TwiglingTransferOrder) -> SystemResult:
 	var target := work_point.get_navigation_target(order.order_id)
 	if not is_instance_valid(target):
 		return SystemResult.failure("搬运订单 WorkPoint 没有可用导航目标。", {"reason": &"ACCESS_BUSY"})
+	var endpoint_result := _resolve_order_phase_endpoint(order)
+	if not endpoint_result.succeeded:
+		return endpoint_result
+	var endpoint_region := endpoint_result.changes["region"] as RegionCtrl
+	if twigling.get_region_ctrl() != endpoint_region:
+		var route: Array[TravelComp] = region_host_ctrl.get_region_route(
+			twigling.get_region_id(), endpoint_region.region_id
+		)
+		if route.is_empty():
+			return SystemResult.failure("搬运订单没有可用的区域路线。", {"reason": &"REGION_ROUTE_BLOCKED"})
+		var passage := route[0].get_interactable() as InteractableComp
+		if not is_instance_valid(passage):
+			return SystemResult.failure("区域路线入口缺少正式交互。", {"reason": &"REGION_ROUTE_BLOCKED"})
+		var route_result := twigling.nav_ctrl.try_travel_via(passage)
+		if not route_result.succeeded:
+			return SystemResult.failure(route_result.message, {"reason": &"TRAVEL_BUSY"})
+		return route_result
 	var navigation_result := twigling.nav_ctrl.try_navigate_to(target)
 	if not navigation_result.succeeded:
 		return SystemResult.failure("搬运订单导航未能开始。", {"reason": &"NO_PATH"})
 	return navigation_result
+
+
+# 推进一张当前处于 inactive 区域的搬运订单，不替代 TwiglingNavCtrl 的位置提交。
+# order：已经拥有执行者和当前阶段的活动订单；step_seconds：固定离屏步长。
+func advance_inactive_order(order: TwiglingTransferOrder, step_seconds: float) -> SystemResult:
+	if not is_instance_valid(order) or order.status != TwiglingWorkOrder.Status.ACTIVE:
+		return SystemResult.success("当前订单不需要 inactive 推进。")
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	if not is_instance_valid(twigling) or twigling.is_high_fidelity_active():
+		return SystemResult.success("当前订单不属于 inactive 区域。")
+	if not twigling.nav_ctrl.is_navigating():
+		var restart := start_order_navigation(order)
+		if not restart.succeeded:
+			return restart
+	return twigling.nav_ctrl.advance_inactive_step(step_seconds)
 
 
 # 请求取消订单；携货订单只尝试一次交付，失败后退回来源或掉落。
@@ -289,7 +323,12 @@ func request_cancel_order(order: TwiglingTransferOrder) -> SystemResult:
 func resume_waiting_order(order: TwiglingTransferOrder) -> SystemResult:
 	if not is_instance_valid(order) or order.status != TwiglingWorkOrder.Status.WAITING:
 		return SystemResult.success()
-	if order.wait_reason == TwiglingTransferOrder.WaitReason.ACCESS_BUSY:
+	if order.wait_reason in [
+		TwiglingTransferOrder.WaitReason.ACCESS_BUSY,
+		TwiglingTransferOrder.WaitReason.LOCAL_ROUTE_BLOCKED,
+		TwiglingTransferOrder.WaitReason.REGION_ROUTE_BLOCKED,
+		TwiglingTransferOrder.WaitReason.TRAVEL_BUSY,
+	]:
 		return _restart_active_navigation(order)
 	if order.phase == TwiglingTransferOrder.Phase.TO_TARGET:
 		var target_result := resolve_endpoint(order.target_endpoint, EndpointAccess.DELIVERY)
@@ -397,7 +436,11 @@ func _on_navigation_failed(_target: Variant, reason: StringName, twigling_id: St
 		_on_navigation_failed.call_deferred(_target, reason, twigling_id)
 		return
 	_release_order_work_point(order.order_id)
-	if order.phase == TwiglingTransferOrder.Phase.TO_SOURCE:
+	if reason == &"TRAVEL_NOT_ALLOWED" or reason == &"TRAVEL_FAILED":
+		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.TRAVEL_BUSY)
+	elif reason == &"REGION_ROUTE_BLOCKED":
+		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.REGION_ROUTE_BLOCKED)
+	elif order.phase == TwiglingTransferOrder.Phase.TO_SOURCE:
 		task_ctrl.release_transfer_order(order, TwiglingTransferOrder.WaitReason.NO_PATH)
 	elif order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
 		_drop_order_cargo(order)
@@ -416,6 +459,42 @@ func _on_navigation_failed(_target: Variant, reason: StringName, twigling_id: St
 # target：取消目标；reason：稳定取消原因；twigling_id：发送事件的小人 ID。
 func _on_navigation_cancelled(target: Variant, reason: StringName, twigling_id: StringName) -> void:
 	_on_navigation_failed(target, reason, twigling_id)
+
+
+# 正式区域旅行完成后，从新区域继续当前订单的下一段路线或 WorkPoint 导航。
+# _source_region/_destination_region：本次已提交旅行的区域；twigling_id：执行者稳定 ID。
+func _on_actor_travel_completed(
+	_source_region: StringName,
+	_destination_region: StringName,
+	twigling_id: StringName
+) -> void:
+	if _shutting_down:
+		return
+	var task_ctrl := _get_task_ctrl()
+	var order := task_ctrl.get_order(task_ctrl.get_twigling_order_id(twigling_id)) as TwiglingTransferOrder
+	if not is_instance_valid(order) or order.status != TwiglingWorkOrder.Status.ACTIVE:
+		return
+	if not task_ctrl.begin_transfer_transaction(order.order_id):
+		_on_actor_travel_completed.call_deferred(_source_region, _destination_region, twigling_id)
+		return
+	var result := start_order_navigation(order)
+	if not result.succeeded:
+		var reason := result.changes.get("reason", &"") as StringName
+		if reason == &"TRAVEL_BUSY":
+			task_ctrl.set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.TRAVEL_BUSY)
+		elif reason == &"REGION_ROUTE_BLOCKED":
+			task_ctrl.set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.REGION_ROUTE_BLOCKED)
+		elif reason == &"ACCESS_BUSY":
+			task_ctrl.set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.ACCESS_BUSY)
+		else:
+			task_ctrl.set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.LOCAL_ROUTE_BLOCKED)
+		GameLog.debug(GameLog.SYSTEM, "区域旅行后搬运导航暂时无法继续。", {
+			"order_id": order.order_id,
+			"reason": reason,
+			"message": result.message,
+		})
+	if task_ctrl.is_transaction_locked():
+		task_ctrl.end_transfer_transaction()
 
 
 # 到达来源后原子把实际可搬数量转入嫩枝 Inventory。
@@ -595,20 +674,33 @@ func _finish_unloaded_order(order: TwiglingTransferOrder) -> SystemResult:
 # 将 WAITING 订单切换回 ACTIVE 并重新下达导航。
 # order：当前等待订单。
 func _restart_active_navigation(order: TwiglingTransferOrder) -> SystemResult:
+	var previous_reason := order.wait_reason
 	order.status = TwiglingWorkOrder.Status.ACTIVE
 	order.wait_reason = TwiglingTransferOrder.WaitReason.NONE
-	_get_task_ctrl().notify_transfer_order_changed(order.order_id)
 	var result := start_order_navigation(order)
 	if result.succeeded:
+		_get_task_ctrl().notify_transfer_order_changed(order.order_id)
 		return result
-	if result.changes.get("reason", &"") == &"ACCESS_BUSY":
-		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.ACCESS_BUSY)
-		return result
-	if order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
+	var reason := result.changes.get("reason", &"") as StringName
+	if order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE and reason not in [
+		&"ACCESS_BUSY",
+		&"REGION_ROUTE_BLOCKED",
+		&"TRAVEL_BUSY",
+	]:
 		return _drop_order_cargo(order)
-	_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.NO_PATH)
+	var next_reason := TwiglingTransferOrder.WaitReason.LOCAL_ROUTE_BLOCKED
+	if reason == &"ACCESS_BUSY":
+		next_reason = TwiglingTransferOrder.WaitReason.ACCESS_BUSY
+	elif reason == &"REGION_ROUTE_BLOCKED":
+		next_reason = TwiglingTransferOrder.WaitReason.REGION_ROUTE_BLOCKED
+	elif reason == &"TRAVEL_BUSY":
+		next_reason = TwiglingTransferOrder.WaitReason.TRAVEL_BUSY
+	order.status = TwiglingWorkOrder.Status.WAITING
+	order.wait_reason = next_reason
+	if next_reason != previous_reason:
+		_get_task_ctrl().notify_transfer_order_changed(order.order_id)
+		_get_task_ctrl().mark_request_dirty(order.request_id)
 	return result
-
 
 # 返回当前需求是否正在暂停或删除。
 # order：准备判断的活动搬运订单。
@@ -731,11 +823,21 @@ func _connect_twigling(twigling: TwiglingCtrl) -> void:
 		return
 	var twigling_id := twigling.actor_instance_id
 	_connected_twigling_ids[twigling_id] = true
-	twigling.nav_ctrl.navigation_completed.connect(_on_navigation_completed.bind(twigling_id))
-	twigling.nav_ctrl.navigation_failed.connect(_on_navigation_failed.bind(twigling_id))
-	twigling.nav_ctrl.navigation_cancelled.connect(_on_navigation_cancelled.bind(twigling_id))
-	twigling.tree_exiting.connect(_on_twigling_exiting.bind(twigling_id), CONNECT_ONE_SHOT)
-
+	var completed_callback := _on_navigation_completed.bind(twigling_id)
+	if not twigling.nav_ctrl.navigation_completed.is_connected(completed_callback):
+		twigling.nav_ctrl.navigation_completed.connect(completed_callback)
+	var failed_callback := _on_navigation_failed.bind(twigling_id)
+	if not twigling.nav_ctrl.navigation_failed.is_connected(failed_callback):
+		twigling.nav_ctrl.navigation_failed.connect(failed_callback)
+	var cancelled_callback := _on_navigation_cancelled.bind(twigling_id)
+	if not twigling.nav_ctrl.navigation_cancelled.is_connected(cancelled_callback):
+		twigling.nav_ctrl.navigation_cancelled.connect(cancelled_callback)
+	var travel_callback := _on_actor_travel_completed.bind(twigling_id)
+	if not twigling.nav_ctrl.actor_travel_completed.is_connected(travel_callback):
+		twigling.nav_ctrl.actor_travel_completed.connect(travel_callback)
+	var exit_callback := _on_twigling_exiting.bind(twigling_id)
+	if not twigling.tree_exiting.is_connected(exit_callback):
+		twigling.tree_exiting.connect(exit_callback, CONNECT_ONE_SHOT)
 
 # 新嫩枝加入名册后绑定导航回调。
 # twigling：刚完成正式登记的小人。
@@ -752,7 +854,16 @@ func bind_twigling(twigling: TwiglingCtrl) -> void:
 # 嫩枝退出时只清理导航连接索引；订单恢复由父级统一处理。
 # twigling_id：即将退出的小人稳定 ID。
 func _on_twigling_exiting(twigling_id: StringName) -> void:
+	_finalize_twigling_exit.call_deferred(twigling_id)
+
+
+# 延迟区分区域旅行重挂和真正退出，并恢复一次性退出监听。
+# twigling_id：准备确认生命周期结果的稳定小人 ID。
+func _finalize_twigling_exit(twigling_id: StringName) -> void:
+	var current := twigling_roster_ctrl.get_twigling(twigling_id)
 	_connected_twigling_ids.erase(twigling_id)
+	if is_instance_valid(current) and current.is_inside_tree():
+		_connect_twigling(current)
 
 
 # 删除某张订单的临时 WorkPoint 票据和硬占用。

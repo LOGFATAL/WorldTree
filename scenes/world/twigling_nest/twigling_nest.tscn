@@ -77,6 +77,10 @@ instance_id = &"travel_point_0005"
 [node name="TravelComp" parent="Interactables/RootSurfaceReturn" index="2"]
 destination_region = &"root_surface"
 destination_spawn = &"from_twigling_nest"
+allow_region_actors = true
+
+[node name="TravelPoint" parent="Interactables/RootSurfaceReturn" index="3"]
+position = Vector2(0, -80)
 
 [node name="Actors" type="Node2D" parent="."]
 y_sort_enabled = true

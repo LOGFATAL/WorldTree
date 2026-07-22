@@ -19,6 +19,9 @@ signal region_actor_travel_completed(actor: RegionActorCtrl, source_region: Stri
 # region：已经成功注册的区域。
 signal region_registered(region: RegionCtrl)
 
+# 正式区域或旅行入口进入运行时索引后发出。
+signal region_routes_changed()
+
 # 初始地表区域和出生点 ID。
 const ROOT_SURFACE_REGION_ID: StringName = &"root_surface"
 const INITIAL_SPAWN_ID: StringName = &"initial"
@@ -86,6 +89,13 @@ var _traveling := false
 
 # 正在同步提交区域旅行的 RegionActor runtime instance ID 集合。
 var _actor_travel_locks: Dictionary[int, bool] = {}
+
+# source region_id 到允许 RegionActor 使用的正式 TravelComp 列表。
+var _region_actor_passages: Dictionary = {}
+
+# 已经进入区域路线索引的 TravelComp runtime instance ID 集合。
+var _indexed_travel_components: Dictionary[int, bool] = {}
+
 # 当前会话资源布局与刷新使用的唯一世界种子；0 表示尚未准备会话。
 var _world_seed: int = 0
 
@@ -241,6 +251,77 @@ func request_travel(
 	return SystemResult.success("开始区域切换。")
 
 
+# 无副作用检查 RegionActor 是否存在到目标区域的完整正式路线。
+# actor：准备规划路线的区域角色；destination_region：目标区域 ID。
+func can_route_region_actor(actor: RegionActorCtrl, destination_region: StringName) -> SystemResult:
+	if not is_instance_valid(actor) or actor.actor_instance_id.is_empty():
+		return SystemResult.failure("区域角色身份无效。")
+	var source_region := actor.get_region_ctrl()
+	if not is_instance_valid(source_region) or not _regions.has(source_region.region_id):
+		return SystemResult.failure("区域角色所属区域尚未注册。")
+	if source_region.region_id == destination_region:
+		return SystemResult.success("区域角色已经位于目标区域。", {"route": []})
+	var route := get_region_actor_route(actor, destination_region)
+	if route.is_empty():
+		return SystemResult.failure("区域角色没有可用的完整区域路线。", {"reason": &"REGION_ROUTE_BLOCKED"})
+	return SystemResult.success("区域角色区域路线有效。", {"route": route})
+
+
+# 无副作用检查两个已缓存区域之间是否存在完整正式路线。
+# source_region：路线起点区域；destination_region：路线终点区域。
+func can_route_regions(source_region: StringName, destination_region: StringName) -> SystemResult:
+	if source_region.is_empty() or destination_region.is_empty():
+		return SystemResult.failure("区域路线起点或终点无效。")
+	if source_region == destination_region:
+		return SystemResult.success("区域路线不需要旅行。", {"route": []})
+	var route := get_region_route(source_region, destination_region)
+	if route.is_empty():
+		return SystemResult.failure("两个区域之间没有可用正式路线。", {"reason": &"REGION_ROUTE_BLOCKED"})
+	return SystemResult.success("区域路线有效。", {"route": route})
+
+
+# 按稳定入口顺序返回两个已缓存区域之间的最短正式路线。
+# source_region：路线起点区域；destination_region：路线终点区域。
+func get_region_route(source_region: StringName, destination_region: StringName) -> Array[TravelComp]:
+	var empty: Array[TravelComp] = []
+	if source_region == destination_region:
+		return empty
+	if not _regions.has(source_region) or not _regions.has(destination_region):
+		return empty
+	var queue: Array[StringName] = [source_region]
+	var visited: Dictionary[StringName, bool] = {source_region: true}
+	var paths: Dictionary = {source_region: []}
+	while not queue.is_empty():
+		var current := queue.pop_front() as StringName
+		var current_path: Array = paths[current]
+		for passage: TravelComp in _get_sorted_region_actor_passages(current):
+			var next_region := passage.destination_region
+			if visited.has(next_region) or not _regions.has(next_region):
+				continue
+			var next_path: Array[TravelComp] = []
+			for previous: TravelComp in current_path:
+				next_path.append(previous)
+			next_path.append(passage)
+			if next_region == destination_region:
+				return next_path
+			visited[next_region] = true
+			paths[next_region] = next_path
+			queue.append(next_region)
+	return empty
+
+
+# 按稳定入口顺序返回从区域角色当前位置到目标区域的最短路线。
+# actor：提供当前区域的区域角色；destination_region：目标区域 ID。
+func get_region_actor_route(actor: RegionActorCtrl, destination_region: StringName) -> Array[TravelComp]:
+	var empty: Array[TravelComp] = []
+	if not is_instance_valid(actor):
+		return empty
+	var source_region := actor.get_region_ctrl()
+	if not is_instance_valid(source_region) or source_region.region_id == destination_region:
+		return empty
+	return get_region_route(source_region.region_id, destination_region)
+
+
 # 无副作用检查 RegionActor 能否使用指定正式通道同步换区。
 # actor：准备旅行的区域角色。
 # destination_region：目标区域稳定 ID。
@@ -265,8 +346,8 @@ func _can_region_actor_travel(
 	var source_region := actor.get_region_ctrl()
 	if not is_instance_valid(source_region) or travel_comp.get_region_ctrl() != source_region:
 		return SystemResult.failure("区域角色与旅行通道不属于同一区域。")
-	if not source_region.is_region_active() or not actor.is_high_fidelity_active():
-		return SystemResult.failure("非活动区域角色不能开始旅行。")
+	if source_region.is_region_active() != actor.is_high_fidelity_active():
+		return SystemResult.failure("区域角色高精度状态与所属区域不一致。")
 	if source_region.region_id == destination_region or not has_region_definition(destination_region):
 		return SystemResult.failure("区域角色旅行目的地无效。")
 	var cached_destination := get_registered_region(destination_region)
@@ -317,7 +398,7 @@ func _request_region_actor_travel(
 		_actor_travel_locks.erase(actor_runtime_id)
 		return SystemResult.failure("区域角色旅行源快照在目标准备期间失效。")
 	var source_unchanged := actor.get_region_ctrl() == source_region and actor.get_parent() == source_parent
-	source_unchanged = source_unchanged and source_region.is_region_active() and actor.is_high_fidelity_active()
+	source_unchanged = source_unchanged and source_region.is_region_active() == actor.is_high_fidelity_active()
 	var passage_unchanged := is_instance_valid(travel_comp) and travel_comp.get_region_ctrl() == source_region
 	passage_unchanged = passage_unchanged and travel_comp.allow_region_actors
 	passage_unchanged = passage_unchanged and travel_comp.destination_region == destination_region
@@ -996,10 +1077,65 @@ func _validate_twig_nest_region(region: RegionCtrl) -> SystemResult:
 # node：当前正在检查的区域节点。
 func _bind_travel_components(node: Node) -> void:
 	if node is TravelComp:
-		(node as TravelComp).bind_region_host(self)
+		var passage := node as TravelComp
+		passage.bind_region_host(self)
+		var runtime_id := passage.get_instance_id()
+		if not _indexed_travel_components.has(runtime_id):
+			_indexed_travel_components[runtime_id] = true
+			var region := passage.get_region_ctrl()
+			if is_instance_valid(region) and passage.allow_region_actors:
+				if not _region_actor_passages.has(region.region_id):
+					_region_actor_passages[region.region_id] = []
+				(_region_actor_passages[region.region_id] as Array).append(passage)
+				var interactable: InteractableComp = passage.get_interactable()
+				if is_instance_valid(interactable) \
+					and not interactable.interaction_state_changed.is_connected(_on_region_route_availability_changed):
+					interactable.interaction_state_changed.connect(_on_region_route_availability_changed)
+				region_routes_changed.emit()
 
 	for child: Node in node.get_children():
 		_bind_travel_components(child)
+
+
+# 返回指定区域内按稳定入口实例 ID排序的 RegionActor 旅行入口。
+# region_id：入口所属源区域 ID。
+func _get_sorted_region_actor_passages(region_id: StringName) -> Array[TravelComp]:
+	var result: Array[TravelComp] = []
+	for passage: TravelComp in (_region_actor_passages.get(region_id, []) as Array):
+		if not is_instance_valid(passage) or not _is_region_actor_passage_valid(passage):
+			continue
+		result.append(passage)
+	result.sort_custom(func(left: TravelComp, right: TravelComp) -> bool:
+		var left_id := String(left.get_stable_instance_id())
+		var right_id := String(right.get_stable_instance_id())
+		return left_id < right_id
+	)
+	return result
+
+
+# 验证路线边的静态交互身份、目标区域和目标出生点。
+# passage：准备加入路线的正式 TravelComp。
+func _is_region_actor_passage_valid(passage: TravelComp) -> bool:
+	if not is_instance_valid(passage) or not passage.allow_region_actors:
+		return false
+	var source_region := passage.get_region_ctrl()
+	var interactable: InteractableComp = passage.get_interactable()
+	if not is_instance_valid(source_region) or not is_instance_valid(interactable):
+		return false
+	if not interactable.enabled or interactable.action_target != passage:
+		return false
+	if not is_instance_valid(interactable.source_comp) or not interactable.source_comp.is_interaction_source_valid():
+		return false
+	if passage.destination_region.is_empty() or passage.destination_spawn.is_empty():
+		return false
+	var destination := _regions.get(passage.destination_region) as RegionCtrl
+	return is_instance_valid(destination) and destination.get_spawn(passage.destination_spawn) != null
+
+
+# 正式入口可用性变化后通知任务系统重新规划路线。
+# 形参：无。
+func _on_region_route_availability_changed() -> void:
+	region_routes_changed.emit()
 
 
 # 立即设置遮罩透明度，不播放 Tween。

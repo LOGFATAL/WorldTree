@@ -39,6 +39,7 @@ func _ready() -> void:
 	assert(is_instance_valid(twigling_scene), "TwiglingRosterCtrl：缺少 Twigling 场景。")
 	assert(not region_host_ctrl.region_registered.is_connected(_on_region_registered))
 	region_host_ctrl.region_registered.connect(_on_region_registered)
+	region_host_ctrl.region_actor_travel_completed.connect(_on_region_actor_travel_completed)
 	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
 		if is_instance_valid(region):
 			_on_region_registered(region)
@@ -426,15 +427,53 @@ func _validate_unit_data(raw_data: Variant, instance_id: StringName) -> SystemRe
 # twigling：已经完成场景挂载和类型准备的小人。
 func _register_twigling(twigling: TwiglingCtrl) -> void:
 	_twiglings[twigling.actor_instance_id] = twigling
-	twigling.tree_exiting.connect(_on_twigling_exiting.bind(twigling.actor_instance_id), CONNECT_ONE_SHOT)
+	_bind_twigling_exit(twigling)
+
+
+# 区域旅行重挂会短暂触发 tree_exiting；重新建立名册索引和生命周期监听。
+# twigling：已经完成 RegionHost 重挂的正式小人。
+func rebind_twigling_after_region_travel(twigling: TwiglingCtrl) -> void:
+	if not is_instance_valid(twigling) or twigling.actor_instance_id.is_empty():
+		return
+	_twiglings[twigling.actor_instance_id] = twigling
+	_bind_twigling_exit(twigling)
+
+
+# 绑定一次性退出监听，避免区域重挂后丢失真正销毁清理。
+# twigling：需要绑定退出监听的正式小人。
+func _bind_twigling_exit(twigling: TwiglingCtrl) -> void:
+	var callback := _on_twigling_exiting.bind(twigling.actor_instance_id)
+	if not twigling.tree_exiting.is_connected(callback):
+		twigling.tree_exiting.connect(callback, CONNECT_ONE_SHOT)
 
 
 # 小人离开场景树后移除失效索引。
 # instance_id：正在退出的稳定实例 ID。
 func _on_twigling_exiting(instance_id: StringName) -> void:
+	call_deferred("_finalize_twigling_exit", instance_id)
+
+
+# 延迟区分区域重挂和真正节点销毁。
+# instance_id：准备确认生命周期结果的稳定小人 ID。
+func _finalize_twigling_exit(instance_id: StringName) -> void:
+	var twigling := get_twigling(instance_id)
+	if is_instance_valid(twigling) and twigling.is_inside_tree():
+		_bind_twigling_exit(twigling)
+		return
 	_unpublished_creation_ids.erase(instance_id)
 	if not _shutting_down:
 		_twiglings.erase(instance_id)
+
+
+# RegionHost 完成重挂后立即恢复名册索引，避免后续任务回调观察到空索引。
+# actor：已经完成正式区域旅行的区域角色。
+func _on_region_actor_travel_completed(
+	actor: RegionActorCtrl,
+	_source_region: StringName,
+	_destination_region: StringName
+) -> void:
+	if actor is TwiglingCtrl:
+		rebind_twigling_after_region_travel(actor as TwiglingCtrl)
 
 
 # 新区域注册后连接高精度状态变化并同步已有小人。

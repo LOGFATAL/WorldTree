@@ -178,6 +178,51 @@ func get_state() -> State:
 	return _state
 
 
+# 按一个固定离屏时间步沿当前正式 A* 路径推进一次。
+# step_seconds：本次低频推进使用的秒数，不允许转换为离线收益。
+func advance_inactive_step(step_seconds: float) -> SystemResult:
+	if _twigling == null or _twigling.is_high_fidelity_active():
+		return SystemResult.failure("当前区域小人不能执行 inactive 固定步。")
+	if step_seconds <= 0.0 or is_nan(step_seconds) or is_inf(step_seconds):
+		return SystemResult.failure("inactive 固定步时长无效。")
+	if _state == State.IDLE:
+		return SystemResult.success("当前没有待推进的导航。", {"completed": true})
+	if not is_instance_valid(_target):
+		_fail_navigation(TARGET_INVALID)
+		return SystemResult.failure("inactive 导航目标已经失效。", {"reason": TARGET_INVALID})
+	var navigation := _get_region_navigation()
+	if not is_instance_valid(navigation) or not navigation.is_initialized():
+		_fail_navigation(REGION_INVALID)
+		return SystemResult.failure("inactive 区域导航尚未初始化。", {"reason": REGION_INVALID})
+	if _state == State.MOVING:
+		_state = State.PAUSED_INACTIVE
+	if _needs_replan or navigation.get_revision() != _path_revision or _path.is_empty():
+		if not _replan_path(true):
+			return SystemResult.failure("inactive 导航路径暂时不可用。", {"reason": NO_PATH})
+	var remaining_distance: float = _twigling.get_move_speed() * step_seconds
+	while remaining_distance > 0.0 and _path_index < _path.size():
+		var waypoint := _path[_path_index]
+		var offset := waypoint - _twigling.global_position
+		var waypoint_distance := offset.length()
+		if waypoint_distance <= ARRIVAL_TOLERANCE:
+			_path_index += 1
+			continue
+		var travel_distance := minf(remaining_distance, waypoint_distance)
+		var direction := offset / waypoint_distance
+		var next_position := _twigling.global_position + direction * travel_distance
+		var commit_result: SystemResult = _twigling.try_commit_inactive_pose(next_position, direction)
+		if not commit_result.succeeded:
+			_fail_navigation(BLOCKED)
+			return commit_result
+		remaining_distance -= travel_distance
+		if travel_distance >= waypoint_distance - ARRIVAL_TOLERANCE:
+			_path_index += 1
+	if _path_index >= _path.size():
+		_finish_navigation()
+		return SystemResult.success("inactive 导航固定步已经到达目标。", {"completed": true})
+	return SystemResult.success("inactive 导航固定步已经推进。", {"completed": false})
+
+
 # 区域旅行重挂后清除旧路径，并保持 IDLE。
 # 形参：无。
 func reset_after_region_travel() -> void:
@@ -234,8 +279,6 @@ func _physics_process(delta: float) -> void:
 func _build_path_to(target: Node2D) -> SystemResult:
 	if not is_instance_valid(_twigling) or not is_instance_valid(target):
 		return SystemResult.failure("导航目标无效。", {"reason": TARGET_INVALID})
-	if not _twigling.is_high_fidelity_active():
-		return SystemResult.failure("非当前区域不能开始新的导航。", {"reason": REGION_INVALID})
 	var navigation := _get_region_navigation()
 	if not is_instance_valid(navigation) or not navigation.is_initialized():
 		return SystemResult.failure("所属区域导航尚未初始化。", {"reason": REGION_INVALID})
@@ -255,7 +298,7 @@ func _start_navigation(target: Node2D, path_result: SystemResult) -> SystemResul
 	_stuck_origin = _twigling.global_position
 	_stuck_elapsed = 0.0
 	_stuck_retry_used = false
-	_state = State.MOVING
+	_state = State.MOVING if _twigling.is_high_fidelity_active() else State.PAUSED_INACTIVE
 	if _path.is_empty():
 		_finish_navigation()
 	return SystemResult.success("嫩枝导航已经开始。")

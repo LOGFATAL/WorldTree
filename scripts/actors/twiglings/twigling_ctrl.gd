@@ -137,6 +137,36 @@ func get_work_kind() -> int:
 	return _work_kind
 
 
+# 返回当前等级配置中的正式移动速度。
+# 形参：无。
+func get_move_speed() -> float:
+	return float(_level_info.move_speed) if _level_info != null else 0.0
+
+
+# 提交一次非当前区域的真实位置和朝向变化。
+# position_value：已经由 TwiglingNavCtrl 沿正式 A* 路径计算出的候选位置。
+# facing：候选位置对应的非零朝向。
+func try_commit_inactive_pose(position_value: Vector2, facing: Vector2) -> SystemResult:
+	if is_high_fidelity_active():
+		return SystemResult.failure("当前区域小人不能使用 inactive 位姿提交。")
+	if not _is_finite_vector(position_value) or not _is_finite_vector(facing) or facing.is_zero_approx():
+		return SystemResult.failure("inactive 位姿数据无效。")
+	var region := get_region_ctrl()
+	if not is_instance_valid(region) or not is_instance_valid(region.region_navigation_ctrl):
+		return SystemResult.failure("inactive 位姿缺少所属区域导航。")
+	if not region.region_navigation_ctrl.is_world_position_walkable(position_value):
+		return SystemResult.failure("inactive 位姿不在可走导航格。")
+	var current_cell := region.region_navigation_ctrl.world_to_cell(global_position)
+	var next_cell := region.region_navigation_ctrl.world_to_cell(position_value)
+	if current_cell != next_cell and not region.region_navigation_ctrl.can_use_spawn_position(position_value):
+		return SystemResult.failure("inactive 位姿与其他区域角色冲突。")
+	_move_intent = Vector2.ZERO
+	velocity = Vector2.ZERO
+	global_position = position_value
+	facing_direction = facing.normalized()
+	return SystemResult.success("inactive 位姿提交完成。")
+
+
 # 提交一份有限的方向移动意图；实际速度和碰撞移动在物理帧执行。
 # direction：上层系统提供的方向向量，不接受路径或最终目标。
 func set_move_intent(direction: Vector2) -> SystemResult:

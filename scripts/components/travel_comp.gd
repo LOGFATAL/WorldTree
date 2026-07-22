@@ -67,3 +67,24 @@ func get_region_ctrl() -> RegionCtrl:
 			found = cursor as RegionCtrl
 		cursor = cursor.get_parent()
 	return found
+
+
+# 返回当前 TravelComp 对应的正式交互入口。
+# 形参：无。
+func get_interactable() -> InteractableComp:
+	var parent := get_parent()
+	if not is_instance_valid(parent):
+		return null
+	for child: Node in parent.get_children():
+		if child is InteractableComp and (child as InteractableComp).action_target == self:
+			return child as InteractableComp
+	return null
+
+
+# 返回旅行入口的稳定世界实例 ID，供区域路线确定性排序。
+# 形参：无。
+func get_stable_instance_id() -> StringName:
+	var interactable := get_interactable()
+	if not is_instance_valid(interactable) or not is_instance_valid(interactable.source_comp):
+		return &""
+	return interactable.source_comp.get_interaction_instance_id()
