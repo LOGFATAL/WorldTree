@@ -22,8 +22,17 @@ signal upgrade_completed(previous_level: int, current_level: int)
 # 保存世界树中央淡水的物品容器。
 @export var water_container: ItemContainerComp = null
 
+# 保存世界树净水所需污水的输入容器。
+@export var input_container: ItemContainerComp = null
+
 # 将世界树 water 配置应用到中央水槽的装配组件。
 @export var water_storage_binder: FacilityStorageBinder = null
+
+# 将世界树 input 配置应用到污水输入槽的装配组件。
+@export var input_storage_binder: FacilityStorageBinder = null
+
+# 执行世界树正式净水配方的通用加工组件。
+@export var processing_comp: ProcessingComp = null
 
 # 已经提交、等待夜晚完成的目标等级；零表示没有待升级。
 var pending_upgrade_level: int = 0
@@ -39,11 +48,21 @@ var _transaction_faulted: bool = false
 func _ready() -> void:
 	assert(facility_comp != null, "WorldTreeCtrl：缺少 FacilityComp。")
 	assert(water_container != null, "WorldTreeCtrl：缺少 WaterContainer。")
+	assert(input_container != null, "WorldTreeCtrl：缺少 InputContainer。")
 	assert(water_storage_binder != null, "WorldTreeCtrl：缺少 WaterStorageBinder。")
+	assert(input_storage_binder != null, "WorldTreeCtrl：缺少 InputStorageBinder。")
+	assert(processing_comp != null, "WorldTreeCtrl：缺少 ProcessingComp。")
 	assert(facility_comp.facility_id == WORLD_TREE_FACILITY_ID, "WorldTreeCtrl：设施 ID 必须是世界树 10000。")
 	assert(water_storage_binder.facility_comp == facility_comp, "WorldTreeCtrl：Binder 关联了错误的设施。")
 	assert(water_storage_binder.container == water_container, "WorldTreeCtrl：Binder 关联了错误的水槽。")
 	assert(water_storage_binder.storage_key == &"water", "WorldTreeCtrl：世界树存储组必须是 water。")
+	assert(input_storage_binder.facility_comp == facility_comp, "WorldTreeCtrl：Input Binder 关联了错误的设施。")
+	assert(input_storage_binder.container == input_container, "WorldTreeCtrl：Input Binder 关联了错误的容器。")
+	assert(input_storage_binder.storage_key == &"input", "WorldTreeCtrl：世界树输入存储组必须是 input。")
+	assert(processing_comp.facility_comp == facility_comp, "WorldTreeCtrl：ProcessingComp 关联了错误的设施。")
+	assert(processing_comp.input_container == input_container, "WorldTreeCtrl：ProcessingComp 关联了错误的 input。")
+	assert(processing_comp.catalyst_container == null, "WorldTreeCtrl：当前净水配方不得装配触媒容器。")
+	assert(processing_comp.output_container == water_container, "WorldTreeCtrl：ProcessingComp output 必须是中央水槽。")
 
 	var registered := NightService.register_world_tree(self)
 	assert(registered, "WorldTreeCtrl：注册到 NightService 失败。")
@@ -88,16 +107,10 @@ func can_complete_pending_upgrade() -> SystemResult:
 	if pending_upgrade_level != get_next_level():
 		return SystemResult.failure("待升级等级与世界树当前等级不连续。")
 
-	var slot_infos := ConfigDb.facility.get_storage_slots(
-		facility_comp.facility_id,
-		pending_upgrade_level,
-		water_storage_binder.storage_key
-	)
-	if slot_infos.is_empty():
-		return SystemResult.failure("目标等级缺少世界树水槽配置。")
-
-	if not water_container.can_reconfigure_slots(slot_infos):
-		return SystemResult.failure("当前淡水无法适配目标等级的水槽配置。")
+	for binder: FacilityStorageBinder in [input_storage_binder, water_storage_binder]:
+		var plan_result := binder.build_apply_level_plan(pending_upgrade_level)
+		if not plan_result.succeeded:
+			return SystemResult.failure("目标等级世界树存储配置无法应用：%s" % plan_result.message)
 
 	return SystemResult.success("世界树待升级状态可以完成。")
 
@@ -189,11 +202,13 @@ func complete_pending_upgrade() -> SystemResult:
 		return SystemResult.success("世界树当前没有待完成的升级。")
 
 	var target_level := pending_upgrade_level
-	var storage_plan_result := water_storage_binder.build_apply_level_plan(target_level)
-	if not storage_plan_result.succeeded:
-		_transaction_locked = false
-		return storage_plan_result
-	var plans: Array[Dictionary] = [{"container": water_container, "plan": storage_plan_result.changes}]
+	var plans: Array[Dictionary] = []
+	for binder: FacilityStorageBinder in [input_storage_binder, water_storage_binder]:
+		var storage_plan_result := binder.build_apply_level_plan(target_level)
+		if not storage_plan_result.succeeded:
+			_transaction_locked = false
+			return storage_plan_result
+		plans.append({"container": binder.container, "plan": storage_plan_result.changes})
 	if not _commit_slot_plans(plans):
 		_transaction_locked = false
 		return SystemResult.failure("世界树水槽升级提交失败。")
@@ -209,25 +224,28 @@ func complete_pending_upgrade() -> SystemResult:
 	return SystemResult.success("世界树升级已经完成。")
 
 
-# 导出世界树等级、待升级状态和中央水槽内容。
+# 导出世界树等级、待升级状态、净水输入、水槽和加工状态。
 # 形参：无。
 func get_save_data() -> Dictionary:
 	return {
 		"level": facility_comp.level,
 		"pending_upgrade_level": pending_upgrade_level,
+		"input_slots": input_container.get_slot_save_data(),
 		"water_slots": water_container.get_slot_save_data(),
+		"processing": processing_comp.get_save_data(),
 	}
 
 
 # 无副作用地验证世界树存档和目标等级水槽配置。
 # data：准备恢复的 world_tree 分区。
 func can_load_save_data(data: Dictionary) -> SystemResult:
-	if data.size() != 3 or not data.has_all(["level", "pending_upgrade_level", "water_slots"]):
+	var required_keys := ["level", "pending_upgrade_level", "input_slots", "water_slots", "processing"]
+	if data.size() != 5 or not data.has_all(required_keys):
 		return SystemResult.failure("世界树存档字段无效。")
 	if not _is_saved_integer(data["level"], 1) or not _is_saved_integer(data["pending_upgrade_level"], 0):
 		return SystemResult.failure("世界树存档等级无效。")
-	if not data["water_slots"] is Array:
-		return SystemResult.failure("世界树水槽存档必须是数组。")
+	if not data["input_slots"] is Array or not data["water_slots"] is Array or not data["processing"] is Dictionary:
+		return SystemResult.failure("世界树容器或加工存档类型无效。")
 
 	var saved_level := int(data["level"])
 	var saved_pending_level := int(data["pending_upgrade_level"])
@@ -235,6 +253,11 @@ func can_load_save_data(data: Dictionary) -> SystemResult:
 		return SystemResult.failure("世界树待升级等级无效。")
 	if not water_storage_binder.can_restore_level(saved_level, data["water_slots"]):
 		return SystemResult.failure("世界树水槽内容与保存等级不兼容。")
+	if not input_storage_binder.can_restore_level(saved_level, data["input_slots"]):
+		return SystemResult.failure("世界树输入内容与保存等级不兼容。")
+	var processing_validation := processing_comp.can_load_save_data(data["processing"], saved_level)
+	if not processing_validation.succeeded:
+		return processing_validation
 	if saved_pending_level > 0:
 		var upgrade_info := ConfigDb.facility.get_upgrade_info(facility_comp.facility_id, saved_pending_level)
 		if upgrade_info == null:
@@ -254,14 +277,23 @@ func load_save_data(data: Dictionary) -> SystemResult:
 		return validation
 
 	var saved_level := int(data["level"])
+	if not input_storage_binder.apply_level(saved_level, false):
+		return SystemResult.failure("世界树输入结构恢复失败。")
 	if not water_storage_binder.apply_level(saved_level, false):
 		return SystemResult.failure("世界树水槽结构恢复失败。")
+	if not input_container.restore_slot_save_data(data["input_slots"], false):
+		GameLog.error(GameLog.WORLD_TREE, "预检通过后世界树输入内容恢复失败。")
+		assert(false, "WorldTreeCtrl：输入存档提交违反预检不变量。")
+		return SystemResult.failure("世界树输入内容恢复失败。")
 	if not water_container.restore_slot_save_data(data["water_slots"], false):
 		GameLog.error(GameLog.WORLD_TREE, "预检通过后世界树水槽内容恢复失败。")
 		assert(false, "WorldTreeCtrl：水槽存档提交违反预检不变量。")
 		return SystemResult.failure("世界树水槽内容恢复失败。")
 	if not facility_comp.restore_level(saved_level):
 		return SystemResult.failure("世界树等级恢复失败。")
+	var processing_result := processing_comp.load_save_data(data["processing"])
+	if not processing_result.succeeded:
+		return processing_result
 
 	pending_upgrade_level = int(data["pending_upgrade_level"])
 	return SystemResult.success("世界树状态已经恢复。")

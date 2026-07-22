@@ -28,7 +28,10 @@ func _test_config_and_initial_storage() -> bool:
 	var fixture := _make_fixture()
 	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var water := fixture.water as ItemContainerComp
+	var input := fixture.input as ItemContainerComp
 	var info := ctrl.get_next_upgrade_info()
+	var water_capacity := _get_storage_capacity(1, &"water")
+	var input_capacity := _get_storage_capacity(1, &"input")
 
 	if not _expect(ctrl.get_current_level() == 1 and ctrl.get_next_level() == 2, "世界树初始等级和下一等级错误。"):
 		return false
@@ -41,11 +44,17 @@ func _test_config_and_initial_storage() -> bool:
 		return false
 	if not _expect(ConfigDb.item.get_display_name(1003) == "生命芽", "生命芽必须保留原有稳定 Item 身份。"):
 		return false
-	if not _expect(water.try_add_item(1001, 40), "世界树一级水槽应该能够保存 40 份淡水。"):
+	if not _expect(water.try_add_item(1001, water_capacity), "世界树一级水槽应该达到配置容量。"):
 		return false
-	if not _expect(not water.try_add_item(1001, 1), "世界树一级水槽容量应该限制为 40。"):
+	if not _expect(not water.try_add_item(1001, 1), "世界树一级水槽容量应该受配置限制。"):
 		return false
 	if not _expect(not water.try_add_item(1000, 1), "世界树水槽必须拒绝污水。"):
+		return false
+	if not _expect(input.try_add_item(1000, input_capacity), "世界树一级 input 应该接受配置容量的污水。"):
+		return false
+	if not _expect(not input.try_add_item(1001, 1), "世界树 input 必须拒绝淡水。"):
+		return false
+	if not _expect(ctrl.processing_comp.catalyst_container == null, "世界树无触媒配方不得装配触媒容器。"):
 		return false
 
 	fixture.root.free()
@@ -98,6 +107,7 @@ func _test_submit_and_complete_upgrade() -> bool:
 	var facility := fixture.facility as FacilityComp
 	var player_items := fixture.player_items as ItemContainerComp
 	var water := fixture.water as ItemContainerComp
+	var level_two_capacity := _get_storage_capacity(2, &"water")
 	var submitted_levels: Array[int] = []
 	var completed_levels: Array[Vector2i] = []
 	var signal_order: Array[StringName] = []
@@ -115,7 +125,8 @@ func _test_submit_and_complete_upgrade() -> bool:
 		signal_order.append(&"level_changed")
 		level_observation["state_ready"] = previous_level == 1 and current_level == 2
 		level_observation["state_ready"] = level_observation["state_ready"] and ctrl.pending_upgrade_level == 0
-		level_observation["state_ready"] = level_observation["state_ready"] and water.can_add_item(1001, 70)
+		var expanded := water.can_add_item(1001, level_two_capacity - 10)
+		level_observation["state_ready"] = level_observation["state_ready"] and expanded
 		callback_observation["level"] = level_observation["state_ready"]
 		var repeated_complete := ctrl.complete_pending_upgrade()
 		var repeated_submit := ctrl.try_submit_upgrade(player_items)
@@ -167,9 +178,11 @@ func _test_submit_and_complete_upgrade() -> bool:
 		return false
 	if not _expect(signal_order == [&"level_changed", &"upgrade_completed"], "等级变化信号必须先于世界树升级完成信号。"):
 		return false
-	if not _expect(water.get_amount(1001) == 10 and water.try_add_item(1001, 70), "升级后应该保留淡水并把容量提高到 80。"):
+	var capacity_preserved := water.get_amount(1001) == 10
+	capacity_preserved = capacity_preserved and water.try_add_item(1001, level_two_capacity - 10)
+	if not _expect(capacity_preserved, "升级后应该保留淡水并提高配置容量。"):
 		return false
-	if not _expect(not water.try_add_item(1001, 1), "世界树二级水槽容量应该限制为 80。"):
+	if not _expect(not water.try_add_item(1001, 1), "世界树二级水槽容量应该受配置限制。"):
 		return false
 	if not _expect(completed_levels == [Vector2i(1, 2)], "upgrade_completed 信号参数错误。"):
 		return false
@@ -192,8 +205,10 @@ func _test_save_and_load_pending_upgrade() -> bool:
 	var source_ctrl := source_fixture.ctrl as WorldTreeCtrl
 	var source_player_items := source_fixture.player_items as ItemContainerComp
 	var source_water := source_fixture.water as ItemContainerComp
+	var source_input := source_fixture.input as ItemContainerComp
 	source_player_items.try_add_item(1003, 1)
 	source_water.try_add_item(1001, 18)
+	source_input.try_add_item(1000, 3)
 
 	if not _expect(source_ctrl.try_submit_upgrade(source_player_items).succeeded, "存档测试应该能够先提交升级。"):
 		return false
@@ -205,12 +220,15 @@ func _test_save_and_load_pending_upgrade() -> bool:
 	var loaded_fixture := _make_fixture()
 	var loaded_ctrl := loaded_fixture.ctrl as WorldTreeCtrl
 	var loaded_water := loaded_fixture.water as ItemContainerComp
+	var loaded_input := loaded_fixture.input as ItemContainerComp
 	loaded_ctrl.load_save_data(save_data)
 
 	var pending_state_restored := loaded_ctrl.get_current_level() == 1 and loaded_ctrl.pending_upgrade_level == 2
 	if not _expect(pending_state_restored, "读档后等级和 pending 没有恢复。"):
 		return false
 	if not _expect(loaded_water.get_amount(1001) == 8, "读档后应该恢复扣费后的八份淡水。"):
+		return false
+	if not _expect(loaded_input.get_amount(1000) == 3, "读档后应该恢复世界树污水输入。"):
 		return false
 	if not _expect(loaded_ctrl.complete_pending_upgrade().succeeded, "读档后的 pending 应该仍能完成升级。"):
 		return false
@@ -238,6 +256,9 @@ func _make_fixture() -> Dictionary:
 	var water := ItemContainerComp.new()
 	water.name = "WaterContainer"
 	root.add_child(water)
+	var input := ItemContainerComp.new()
+	input.name = "InputContainer"
+	root.add_child(input)
 
 	var binder := FacilityStorageBinder.new()
 	binder.name = "WaterStorageBinder"
@@ -245,12 +266,28 @@ func _make_fixture() -> Dictionary:
 	binder.storage_key = &"water"
 	binder.container = water
 	root.add_child(binder)
+	var input_binder := FacilityStorageBinder.new()
+	input_binder.name = "InputStorageBinder"
+	input_binder.facility_comp = facility
+	input_binder.storage_key = &"input"
+	input_binder.container = input
+	root.add_child(input_binder)
+
+	var processing := ProcessingComp.new()
+	processing.name = "ProcessingComp"
+	processing.facility_comp = facility
+	processing.input_container = input
+	processing.output_container = water
+	root.add_child(processing)
 
 	var ctrl := WorldTreeCtrl.new()
 	ctrl.name = "WorldTreeCtrl"
 	ctrl.facility_comp = facility
 	ctrl.water_container = water
+	ctrl.input_container = input
 	ctrl.water_storage_binder = binder
+	ctrl.input_storage_binder = input_binder
+	ctrl.processing_comp = processing
 	root.add_child(ctrl)
 
 	var player_items := ItemContainerComp.new()
@@ -263,10 +300,21 @@ func _make_fixture() -> Dictionary:
 		"root": root,
 		"facility": facility,
 		"water": water,
+		"input": input,
 		"binder": binder,
+		"input_binder": input_binder,
+		"processing": processing,
 		"ctrl": ctrl,
 		"player_items": player_items,
 	}
+
+
+# 返回世界树指定等级和存储组的单槽配置容量。
+# level：设施等级；storage_key：input 或 water。
+func _get_storage_capacity(level: int, storage_key: StringName) -> int:
+	var slot := ConfigDb.facility.get_storage_slot(WorldTreeCtrl.WORLD_TREE_FACILITY_ID, level, storage_key, 0)
+	assert(slot != null, "WorldTreeCtrlTest：世界树存储配置缺失。")
+	return slot.max_stack if slot.max_stack > 0 else ConfigDb.item.get_max_stack(slot.item_ids[0])
 
 
 # 验证测试条件，失败时输出错误并结束测试。

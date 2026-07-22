@@ -3,8 +3,6 @@
 [ext_resource type="Script" uid="uid://c04p44pnasnwv" path="res://scripts/world/regions/region_ctrl.gd" id="1_00dd8"]
 [ext_resource type="Script" uid="uid://bbmx8s2ag2ane" path="res://scripts/world/regions/region_unlock_ctrl.gd" id="2_27ytl"]
 
-[ext_resource type="PackedScene" uid="uid://2kb32g6xigx0" path="res://scenes/interactables/root_water_purifier.tscn" id="3_km7k5"]
-[ext_resource type="PackedScene" uid="uid://cihbkq7hu5rxv" path="res://scenes/interactables/simple_purifier.tscn" id="3_simple_purifier"]
 [ext_resource type="Texture2D" uid="uid://cqy2yhhgoupx4" path="res://assets/art/placeholder/set_pieces/world_tree_root_placeholder_192x128.png" id="5_5u72v"]
 [ext_resource type="PackedScene" uid="uid://0grk00qwxqe1" path="res://scenes/interactables/treehouse_bed.tscn" id="5_bed"]
 [ext_resource type="Texture2D" uid="uid://dry6r340g6sne" path="res://assets/art/placeholder/tiles/terrain_revival_32.png" id="6_4b1u4"]
@@ -66,7 +64,7 @@ effects = [NodePath("../UnlockEffects/BackMountainAccessEffect"), NodePath("../U
 [node name="RegionSaveCtrl" type="Node" parent="." node_paths=PackedStringArray("region_ctrl", "facilities")]
 script = ExtResource("10_save")
 region_ctrl = NodePath("..")
-facilities = [NodePath("../Interactables/RootWaterPurifierRuin01/FacilitySaveComp"), NodePath("../Interactables/SimplePurifier01/FacilitySaveComp"), NodePath("../Interactables/StorageChest01/FacilitySaveComp"), NodePath("../Interactables/TwigNest01/FacilitySaveComp")]
+facilities = [NodePath("../Interactables/StorageChest01/FacilitySaveComp"), NodePath("../Interactables/TwigNest01/FacilitySaveComp")]
 
 [node name="MapLayers" parent="." unique_id=1595042395 instance=ExtResource("13_surface_layers")]
 
@@ -124,13 +122,6 @@ unlock_id = &"root_ruins_hint"
 
 [node name="Interactables" type="Node2D" parent="." unique_id=1207408348]
 y_sort_enabled = true
-
-[node name="RootWaterPurifierRuin01" parent="Interactables" unique_id=1033723131 instance=ExtResource("3_km7k5")]
-position = Vector2(384, 640)
-
-
-[node name="SimplePurifier01" parent="Interactables" unique_id=1037133369 instance=ExtResource("3_simple_purifier")]
-position = Vector2(640, 512)
 
 [node name="StorageChest01" parent="Interactables" instance=ExtResource("14_storage_chest")]
 position = Vector2(640, 640)

@@ -202,7 +202,7 @@ func _test_interaction_contract() -> bool:
 		):
 			return false
 
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 9, "采集工作迁移必须使用 schema 9。"):
+	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 10, "世界树净水迁移必须使用 schema 10。"):
 		return false
 	actor.free()
 	target.free()

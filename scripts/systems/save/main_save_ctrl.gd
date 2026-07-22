@@ -298,9 +298,23 @@ func _build_all_container_repack_plans(
 	_record_repack_effects(player_plan.changes, "player", active_region_id, overflow_by_region, removed_audit)
 
 	var world_tree_data := snapshot["world_tree"] as Dictionary
-	if not world_tree_data.get("water_slots") is Array:
-		return SystemResult.failure("世界树水槽存档无效。")
+	if not world_tree_data.get("input_slots") is Array or not world_tree_data.get("water_slots") is Array:
+		return SystemResult.failure("世界树容器存档无效。")
 	var world_tree_level := int(world_tree_data.get("level", 0))
+	var input_slots := ConfigDb.facility.get_storage_slots(
+		world_tree_ctrl.facility_comp.facility_id,
+		world_tree_level,
+		world_tree_ctrl.input_storage_binder.storage_key
+	)
+	var input_plan := world_tree_ctrl.input_container.build_configured_restore_repack_plan(
+		input_slots,
+		world_tree_data["input_slots"]
+	)
+	if not input_plan.succeeded:
+		return SystemResult.failure("世界树输入配置重装失败：%s" % input_plan.message)
+	world_tree_data["input_slots"] = input_plan.changes["slot_data"]
+	_record_repack_effects(input_plan.changes, "world_tree/input", "root_surface", overflow_by_region, removed_audit)
+
 	var water_slots := ConfigDb.facility.get_storage_slots(
 		world_tree_ctrl.facility_comp.facility_id,
 		world_tree_level,

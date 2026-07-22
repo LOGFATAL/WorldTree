@@ -80,7 +80,13 @@ func reload_config() -> bool:
 
 	item = ItemConfigRepo.new(_tables.TbItem)
 	recipe = RecipeConfigRepo.new(_tables.TbRecipe)
+	var recipe_validation := recipe.validate_catalog(item)
+	if not recipe_validation.succeeded:
+		return _fail_load(recipe_validation.message)
 	facility = FacilityConfigRepo.new(_tables)
+	var processing_validation := facility.validate_processing_catalog(item)
+	if not processing_validation.succeeded:
+		return _fail_load(processing_validation.message)
 	interaction = InteractionConfigRepo.new(_tables.TbInteraction)
 	resource_point = ResourcePointConfigRepo.new(_tables)
 	world = WorldConfigRepo.new(_tables)

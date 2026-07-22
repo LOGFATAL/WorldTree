@@ -3,12 +3,16 @@ extends Node
 # 正式 Main 上的 WT-087 OPEN、候选、发布、编辑和模态关闭综合测试。
 const MAIN_SCENE := preload("res://scenes/app/main.tscn")
 
+# 候选目录专项使用的通用加工设施，不属于正式地表内容。
+const TEST_PROCESSING_FACILITY_SCENE := preload("res://scenes/interactables/simple_purifier.tscn")
+
 
 # 建立正式 Main 并执行任务布告栏完整首版流程。
 # 形参：无。
 func _ready() -> void:
 	UiStateService.reset_session_state()
 	var main := MAIN_SCENE.instantiate()
+	_install_test_processing_facility(main)
 	add_child(main)
 	await get_tree().process_frame
 	var host := main.get_node("WorldRoot/RegionHost") as RegionHostCtrl
@@ -70,6 +74,17 @@ func _ready() -> void:
 	await get_tree().process_frame
 	print("[WorldTreeTest] WT-087 task board flow passed")
 	get_tree().quit(0)
+
+
+# 在 Main 入树前安装并登记候选目录测试专用设施。
+# main：尚未加入 SceneTree 的 Main 实例。
+func _install_test_processing_facility(main: Node) -> void:
+	var region := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
+	var facility := TEST_PROCESSING_FACILITY_SCENE.instantiate() as Node2D
+	facility.name = "SimplePurifier01"
+	facility.position = Vector2(640, 512)
+	region.get_node("Interactables").add_child(facility)
+	region.region_save_ctrl.facilities.append(facility.get_node("FacilitySaveComp") as FacilitySaveComp)
 
 
 # 验证端点权限、完整物品目录和正式地表布告栏身份。

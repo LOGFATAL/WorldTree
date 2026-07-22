@@ -17,6 +17,9 @@ extends Node
 # 世界树中央淡水容器。
 @onready var _water_container: ItemContainerComp = $WorldTreeRoot/WaterContainer
 
+# 世界树污水输入容器。
+@onready var _input_container: ItemContainerComp = $WorldTreeRoot/InputContainer
+
 # 玩家背包容器。
 @onready var _player_items: ItemContainerComp = $Player/Inventory
 
@@ -32,36 +35,54 @@ func _ready() -> void:
 
 	var facility := _world_tree.get_node("FacilityComp") as FacilityComp
 	var ctrl := _world_tree.get_node("WorldTreeCtrl") as WorldTreeCtrl
+	var processing := _world_tree.get_node("ProcessingComp") as ProcessingComp
 	var facility_ui := _world_tree.get_node("FacilityUiComp") as FacilityUiComp
 	var collision_shape := _interactable.get_node("CollisionShape2D") as CollisionShape2D
 	if not _expect(facility.facility_id == 10000 and facility.level == 1, "正式世界树应该使用设施 10000 和一级初始等级。"):
 		return
 	if not _expect(ctrl.facility_comp == facility and ctrl.water_container == _water_container, "WorldTreeCtrl 场景引用错误。"):
 		return
-	if not _expect(facility_ui.detail_target == ctrl and facility_ui.detail_scene != null, "FacilityUiComp 应该把 WorldTreeView 路由到 WorldTreeCtrl。"):
+	var processing_valid := ctrl.input_container == _input_container and ctrl.processing_comp == processing
+	processing_valid = processing_valid and processing.input_container == _input_container
+	processing_valid = processing_valid and processing.output_container == _water_container
+	processing_valid = processing_valid and processing.catalyst_container == null
+	if not _expect(processing_valid, "世界树净水组件必须使用 input 和同一 WaterContainer，且不装配触媒容器。"):
+		return
+	var ui_routes_world_tree := facility_ui.detail_target == ctrl and facility_ui.detail_scene != null
+	if not _expect(ui_routes_world_tree, "FacilityUiComp 应该把 WorldTreeView 路由到 WorldTreeCtrl。"):
 		return
 	if not _expect(_interactable.action_target == facility_ui, "世界树主交互应该把 OPEN 目标指向 FacilityUiComp。"):
 		return
-	if not _expect(collision_shape != null and collision_shape.shape is CircleShape2D, "世界树 MainInteractable 必须拥有有效的圆形交互范围。"):
+	var collision_valid := collision_shape != null and collision_shape.shape is CircleShape2D
+	if not _expect(collision_valid, "世界树 MainInteractable 必须拥有有效的圆形交互范围。"):
 		return
 
 	var previous_process_mode := _player.process_mode
 	var opened := _interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
-	if not _expect(opened.succeeded and _panel.visible and UiStateService.active_modal == UiStateService.ModalUi.FACILITY, "世界树 PRIMARY 应该打开通用设施面板。"):
+	var panel_opened := opened.succeeded and _panel.visible
+	panel_opened = panel_opened and UiStateService.active_modal == UiStateService.ModalUi.FACILITY
+	if not _expect(panel_opened, "世界树 PRIMARY 应该打开通用设施面板。"):
 		return
 	if not _expect(_player.process_mode == Node.PROCESS_MODE_DISABLED, "世界树界面打开期间应该禁用玩家处理。"):
 		return
 
 	var detail_host := _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
-	if not _expect(detail_host.get_child_count() == 1 and detail_host.get_child(0) is WorldTreeView, "世界树应该动态加载 WorldTreeView。"):
+	var detail_loaded := detail_host.get_child_count() == 1 and detail_host.get_child(0) is WorldTreeView
+	if not _expect(detail_loaded, "世界树应该动态加载 WorldTreeView。"):
 		return
 
 	if not _expect(_player_items.try_add_item(1001, 10), "场景测试应该能够向玩家背包加入十份淡水。"):
 		return
-	var quick_transfer := _item_ui_session.try_left_click(_player_items, 0, true, true)
-	if not _expect(quick_transfer.succeeded, "Shift+Ctrl 应该把玩家淡水投入世界树快捷目标。"):
+	var take_water := _item_ui_session.try_left_click(_player_items, 0, false, false)
+	var put_water := _item_ui_session.try_left_click(_water_container, 0, false, false)
+	if not _expect(take_water.succeeded and put_water.succeeded, "玩家应该能够把淡水手动放入世界树 output 水槽。"):
 		return
-	if not _expect(_player_items.get_amount(1001) == 0 and _water_container.get_amount(1001) == 10, "快捷投入后淡水应该从玩家背包进入世界树水槽。"):
+	if not _expect(_player_items.get_amount(1001) == 0 and _water_container.get_amount(1001) == 10, "手动投入后淡水应该进入同一中央水槽。"):
+		return
+	if not _expect(_player_items.try_add_item(1000, 3), "场景测试应该能够向玩家背包加入污水。"):
+		return
+	var quick_input := _item_ui_session.try_left_click(_player_items, 0, true, true)
+	if not _expect(quick_input.succeeded and _input_container.get_amount(1000) == 3, "Shift+Ctrl 应该把污水投入世界树 input。"):
 		return
 
 	if not _expect(_panel.try_close_panel().succeeded, "鼠标为空时应该能够关闭世界树界面。"):

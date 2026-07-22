@@ -81,7 +81,8 @@ func _ready() -> void:
 	if not _expect(FeedbackService.get_latest_message() == "反馈哨兵", "非玩家旅行失败不能覆盖玩家反馈。"):
 		return
 
-	main.free()
+	main.queue_free()
+	await get_tree().process_frame
 	print("[WorldTreeTest] WT-039 region actor travel passed")
 	get_tree().quit(0)
 

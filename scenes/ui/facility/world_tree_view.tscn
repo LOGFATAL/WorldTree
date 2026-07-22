@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bb4rfvwvji7hu"]
 
 [ext_resource type="Script" uid="uid://6av8g0u4rj18" path="res://scripts/ui/facility/world_tree_view.gd" id="1_f1v4g"]
-[ext_resource type="PackedScene" uid="uid://bhfyk7hyfmmui" path="res://scenes/ui/components/item_container_view.tscn" id="1_kkfjt"]
+[ext_resource type="PackedScene" uid="uid://bedesay6pj13c" path="res://scenes/ui/facility/processing_view.tscn" id="2_processing"]
 
 [node name="WorldTreeView" type="VBoxContainer" unique_id=356708366]
 offset_right = 40.0
@@ -42,26 +42,36 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "0 / 0"
 
-[node name="WaterContainerView" parent="." unique_id=1620436890 instance=ExtResource("1_kkfjt")]
+[node name="PageTabs" type="TabContainer" parent="."]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="净水" type="VBoxContainer" parent="PageTabs"]
+layout_mode = 2
+
+[node name="ProcessingView" parent="PageTabs/净水" instance=ExtResource("2_processing")]
 unique_name_in_owner = true
 layout_mode = 2
-title_text = "世界树水槽"
-columns = 1
-visible_rows = 1
+size_flags_vertical = 3
+allow_output_put = true
 
-[node name="UpgradeSeparator" type="HSeparator" parent="." unique_id=1196058109]
+[node name="成长" type="VBoxContainer" parent="PageTabs"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="UpgradeSeparator" type="HSeparator" parent="PageTabs/成长" unique_id=1196058109]
 layout_mode = 2
 
-[node name="NextLevelLabel" type="Label" parent="." unique_id=439391864]
+[node name="NextLevelLabel" type="Label" parent="PageTabs/成长" unique_id=439391864]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="RequirementList" type="VBoxContainer" parent="." unique_id=1736921220]
+[node name="RequirementList" type="VBoxContainer" parent="PageTabs/成长" unique_id=1736921220]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="UpgradeButton" type="Button" parent="." unique_id=447584642]
+[node name="UpgradeButton" type="Button" parent="PageTabs/成长" unique_id=447584642]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(160, 36)
 layout_mode = 2

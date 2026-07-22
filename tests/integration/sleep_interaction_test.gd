@@ -94,7 +94,8 @@ func _ready() -> void:
 	if not _expect(calm_feedback_valid, "第二次睡眠没有生成平静清晨反馈。"):
 		return
 
-	main.free()
+	main.queue_free()
+	await get_tree().process_frame
 	SaveService.clear_active_slot()
 	SaveService.clear_slot(1)
 	SaveService._save_root_path = SaveService.DEFAULT_SAVE_ROOT_PATH

@@ -3,8 +3,20 @@ class_name ProcessingView
 
 # 加工详情视图：显示加工状态、配方和容器，并向 ProcessingComp 发送开始或停止命令。
 
+# 是否允许玩家向 output 放入物品；普通设施默认关闭，世界树中央水槽开启。
+@export var allow_output_put: bool = false
+
 # 显示设施输入仓的容器视图。
 @onready var _input_view: ItemContainerView = %InputView
+
+# 承载可选触媒说明和容器视图。
+@onready var _catalyst_section: VBoxContainer = %CatalystSection
+
+# 显示当前配方的触媒需求。
+@onready var _catalyst_requirement_label: Label = %CatalystRequirementLabel
+
+# 显示设施可选触媒仓的容器视图。
+@onready var _catalyst_view: ItemContainerView = %CatalystView
 
 # 显示设施输出仓的容器视图。
 @onready var _output_view: ItemContainerView = %OutputView
@@ -38,6 +50,9 @@ var _container_bindings: Array[ItemContainerBinding] = []
 # 形参：无。
 func _ready() -> void:
 	assert(_input_view != null, "ProcessingView：缺少 InputView。")
+	assert(_catalyst_section != null, "ProcessingView：缺少 CatalystSection。")
+	assert(_catalyst_requirement_label != null, "ProcessingView：缺少 CatalystRequirementLabel。")
+	assert(_catalyst_view != null, "ProcessingView：缺少 CatalystView。")
 	assert(_output_view != null, "ProcessingView：缺少 OutputView。")
 	assert(_status_label != null, "ProcessingView：缺少 StatusLabel。")
 	assert(_recipe_option != null, "ProcessingView：缺少 RecipeOption。")
@@ -61,6 +76,8 @@ func setup(detail_target: Node, _player_container: ItemContainerComp) -> void:
 
 	_processing_comp = processing
 	_input_view.bind_container(_processing_comp.input_container)
+	if _processing_comp.has_catalyst_container():
+		_catalyst_view.bind_container(_processing_comp.catalyst_container)
 	_output_view.bind_container(_processing_comp.output_container)
 
 	_container_bindings.clear()
@@ -71,12 +88,12 @@ func setup(detail_target: Node, _player_container: ItemContainerComp) -> void:
 		true,
 		true
 	))
+	if _processing_comp.has_catalyst_container():
+		_container_bindings.append(ItemContainerBinding.new(
+			_catalyst_view, _processing_comp.catalyst_container, true, true, true
+		))
 	_container_bindings.append(ItemContainerBinding.new(
-		_output_view,
-		_processing_comp.output_container,
-		true,
-		false,
-		false
+		_output_view, _processing_comp.output_container, true, allow_output_put, false
 	))
 	_connect_signals()
 	_setup_recipe_options()
@@ -90,7 +107,10 @@ func teardown() -> void:
 	set_process(false)
 	_disconnect_signals()
 	_input_view.unbind_container()
+	if is_instance_valid(_processing_comp) and _processing_comp.has_catalyst_container():
+		_catalyst_view.unbind_container()
 	_output_view.unbind_container()
+	_catalyst_section.hide()
 	_recipe_option.clear()
 	_selected_recipe_id = 0
 	_container_bindings.clear()
@@ -119,6 +139,8 @@ func _connect_signals() -> void:
 	_processing_comp.stop_requested.connect(_on_stop_requested)
 	_processing_comp.cycle_completed.connect(_on_cycle_completed)
 	_processing_comp.tree_exiting.connect(_on_processing_target_tree_exiting)
+	if _processing_comp.has_catalyst_container():
+		_processing_comp.catalyst_container.item_amount_changed.connect(_on_catalyst_amount_changed)
 
 
 # 断开当前视图建立的全部运行时信号。
@@ -139,6 +161,9 @@ func _disconnect_signals() -> void:
 		_processing_comp.cycle_completed.disconnect(_on_cycle_completed)
 	if _processing_comp.tree_exiting.is_connected(_on_processing_target_tree_exiting):
 		_processing_comp.tree_exiting.disconnect(_on_processing_target_tree_exiting)
+	if _processing_comp.has_catalyst_container():
+		if _processing_comp.catalyst_container.item_amount_changed.is_connected(_on_catalyst_amount_changed):
+			_processing_comp.catalyst_container.item_amount_changed.disconnect(_on_catalyst_amount_changed)
 
 
 # 根据当前设施配置建立可选配方列表。
@@ -209,6 +234,12 @@ func _on_cycle_completed(_recipe_id: int) -> void:
 	_refresh_processing_controls()
 
 
+# 触媒库存变化时刷新触媒区显示，确保无需求的剩余物仍可取回。
+# _item_id、_previous_amount、_current_amount：本次容器数量变化，本函数只需重新读取最终状态。
+func _on_catalyst_amount_changed(_item_id: int, _previous_amount: int, _current_amount: int) -> void:
+	_refresh_catalyst_section()
+
+
 # 当前加工设施退出场景树时清理视图绑定。
 # 形参：无。
 func _on_processing_target_tree_exiting() -> void:
@@ -224,6 +255,7 @@ func _refresh_processing_controls() -> void:
 
 	var is_idle := _processing_comp.state == ProcessingComp.State.IDLE
 	var is_stopping := _processing_comp.is_stopping()
+	_refresh_catalyst_section()
 
 	match _processing_comp.state:
 		ProcessingComp.State.IDLE:
@@ -237,6 +269,8 @@ func _refresh_processing_controls() -> void:
 						_process_label.text = "加工已停止"
 					ProcessingComp.StopReason.INPUT_SHORTAGE:
 						_process_label.text = "原料不足，已停止加工"
+					ProcessingComp.StopReason.CATALYST_SHORTAGE:
+						_process_label.text = "触媒不足，已停止加工"
 					ProcessingComp.StopReason.RECIPE_UNAVAILABLE:
 						_process_label.text = "当前等级不再支持该配方"
 					_:
@@ -276,6 +310,32 @@ func _refresh_processing_controls() -> void:
 	else:
 		_process_button.text = "停止加工"
 		_process_button.disabled = false
+
+
+# 根据当前轮或当前选择的配方刷新可选触媒区。
+# 形参：无。
+func _refresh_catalyst_section() -> void:
+	if not is_instance_valid(_processing_comp) or not _processing_comp.has_catalyst_container():
+		_catalyst_section.hide()
+		return
+
+	var recipe_id := _processing_comp.active_recipe_id
+	if _processing_comp.state == ProcessingComp.State.IDLE:
+		recipe_id = _selected_recipe_id
+	var catalysts := _processing_comp.get_cycle_catalysts(recipe_id)
+	var has_inventory := _processing_comp.catalyst_container.get_total_amount() > 0
+	_catalyst_section.visible = not catalysts.is_empty() or has_inventory
+	if catalysts.is_empty():
+		_catalyst_requirement_label.text = "当前配方无需触媒"
+		return
+
+	var requirements: Array[String] = []
+	for catalyst: ItemStack in catalysts:
+		var display_name := ConfigDb.item.get_display_name(catalyst.item_id)
+		if display_name.is_empty():
+			display_name = "物品 %d" % catalyst.item_id
+		requirements.append("%s x%d" % [display_name, catalyst.amount])
+	_catalyst_requirement_label.text = "每轮：%s" % "、".join(requirements)
 
 
 # 返回指定配方用于界面显示的名称。

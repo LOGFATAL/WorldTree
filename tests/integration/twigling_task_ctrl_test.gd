@@ -5,6 +5,9 @@ extends Node
 # 正式 Main 场景。
 const MAIN_SCENE := preload("res://scenes/app/main.tscn")
 
+# 搬运专项使用的通用加工设施，不属于正式地表内容。
+const TEST_PROCESSING_FACILITY_SCENE := preload("res://scenes/interactables/simple_purifier.tscn")
+
 # 测试使用的固定存档槽位。
 const TEST_SLOT := 1
 
@@ -40,6 +43,7 @@ func _ready() -> void:
 	SaveService.clear_slot(TEST_SLOT)
 	SaveService.activate_slot(TEST_SLOT, false)
 	var source_main := MAIN_SCENE.instantiate()
+	_install_test_processing_facility(source_main)
 	add_child(source_main)
 	await get_tree().process_frame
 	var source_setup := _prepare_source_main(source_main)
@@ -70,6 +74,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 
 	var restored_main := MAIN_SCENE.instantiate()
+	_install_test_processing_facility(restored_main)
 	add_child(restored_main)
 	await get_tree().process_frame
 	var restored_save := restored_main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
@@ -475,6 +480,17 @@ func _test_target_invalid_drop(twigling: TwiglingCtrl) -> bool:
 	if not _expect(drop_ctrl.get_drop_count() == drop_count_before + 1, "订单 cargo 应该生成一个区域掉落。"):
 		return false
 	return true
+
+
+# 在候选 Main 入树前安装并登记搬运测试专用设施。
+# main：尚未加入 SceneTree 的 Main 实例。
+func _install_test_processing_facility(main: Node) -> void:
+	var region := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
+	var facility := TEST_PROCESSING_FACILITY_SCENE.instantiate() as Node2D
+	facility.name = "SimplePurifier01"
+	facility.position = Vector2(640, 512)
+	region.get_node("Interactables").add_child(facility)
+	region.region_save_ctrl.facilities.append(facility.get_node("FacilitySaveComp") as FacilitySaveComp)
 
 
 # 在区域 Actors 下添加测试出生 Marker2D。

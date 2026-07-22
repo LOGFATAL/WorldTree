@@ -88,7 +88,8 @@ func _test_input_and_npc_lifecycle() -> bool:
 	var npc_closed := not talk_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE
 	if not _expect(npc_closed and player.is_movement_enabled(), "NPC 失效时 TALK 必须关闭并恢复玩家。"):
 		return false
-	main.free()
+	main.queue_free()
+	await get_tree().process_frame
 	return true
 
 
@@ -111,7 +112,8 @@ func _test_nest_lifecycle() -> bool:
 	var nest_closed := not talk_panel.visible and UiStateService.active_modal == UiStateService.ModalUi.NONE
 	if not _expect(nest_closed and player.is_movement_enabled(), "巢庭失效时 TALK 必须关闭并恢复玩家。"):
 		return false
-	main.free()
+	main.queue_free()
+	await get_tree().process_frame
 	return true
 
 

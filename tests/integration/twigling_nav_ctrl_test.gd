@@ -76,7 +76,8 @@ func _ready() -> void:
 	if not _expect(twigling.global_position.distance_to(replan_target.global_position) <= 4.0, "revision 变化后应该绕行到达。"):
 		return
 
-	main.free()
+	main.queue_free()
+	await get_tree().process_frame
 	print("[WorldTreeTest] WT-039 twigling navigation passed")
 	get_tree().quit(0)
 

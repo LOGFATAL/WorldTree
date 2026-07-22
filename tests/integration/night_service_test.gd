@@ -93,6 +93,9 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var player_items := fixture.player_items as ItemContainerComp
 	var water := fixture.water as ItemContainerComp
+	var level_two_slot := ConfigDb.facility.get_storage_slot(WorldTreeCtrl.WORLD_TREE_FACILITY_ID, 2, &"water", 0)
+	assert(level_two_slot != null, "NightServiceTest：缺少世界树 Lv2 water 配置。")
+	var level_two_capacity := level_two_slot.max_stack
 	player_items.try_add_item(1003, 1)
 	water.try_add_item(1001, 20)
 
@@ -109,7 +112,9 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 		return false
 	if not _expect(not ctrl.has_pending_upgrade() and water.get_amount(1001) == 10, "升级完成后应该清空 pending 并保留剩余淡水。"):
 		return false
-	if not _expect(water.try_add_item(1001, 70) and not water.try_add_item(1001, 1), "升级后的世界树水槽容量应该是 80。"):
+	var capacity_applied := water.try_add_item(1001, level_two_capacity - 10)
+	capacity_applied = capacity_applied and not water.try_add_item(1001, 1)
+	if not _expect(capacity_applied, "升级后的世界树水槽容量应该与配置一致。"):
 		return false
 	var unlocked_ids := _get_expected_unlock_ids(2)
 	var displayed_messages := _get_expected_displayed_messages(unlocked_ids)
@@ -132,7 +137,7 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 		return false
 	if not _expect(GameClockService.get_day() == 4 and ctrl.get_current_level() == 2, "第二次夜晚不能重复升级。"):
 		return false
-	if not _expect(water.get_amount(1001) == 80, "第二次夜晚不能改变世界树淡水。"):
+	if not _expect(water.get_amount(1001) == level_two_capacity, "第二次夜晚不能改变世界树淡水。"):
 		return false
 	if not _expect(_started_days == [1, 2, 3], "night_started 的三次天数参数错误。"):
 		return false
@@ -190,15 +195,18 @@ func _test_incompatible_storage_preflight_is_atomic() -> bool:
 	var facility := fixture.facility as FacilityComp
 	var ctrl := fixture.ctrl as WorldTreeCtrl
 	var water := fixture.water as ItemContainerComp
+	var target_slot := ConfigDb.facility.get_storage_slot(WorldTreeCtrl.WORLD_TREE_FACILITY_ID, 2, &"water", 0)
+	assert(target_slot != null, "NightServiceTest：缺少世界树目标等级 water 配置。")
+	var incompatible_amount := target_slot.max_stack + 1
 	var oversized_slot := GlobalConfig.StorageSlotInfo.new({
 		"slot_id": 0,
-		"max_stack": 100,
+		"max_stack": incompatible_amount,
 		"item_ids": [1001],
 		"item_types": [],
 	})
 	var oversized_slots: Array[GlobalConfig.StorageSlotInfo] = [oversized_slot]
 	water.reconfigure_slots(oversized_slots)
-	water.try_add_item(1001, 81)
+	water.try_add_item(1001, incompatible_amount)
 	ctrl.pending_upgrade_level = 2
 
 	var previous_day := GameClockService.get_day()
@@ -213,7 +221,7 @@ func _test_incompatible_storage_preflight_is_atomic() -> bool:
 		return false
 	if not _expect(facility.level == 1 and ctrl.pending_upgrade_level == 2, "容量预检失败时不能修改世界树等级或 pending。"):
 		return false
-	if not _expect(water.get_amount(1001) == 81, "容量预检失败时不能截断或丢失淡水。"):
+	if not _expect(water.get_amount(1001) == incompatible_amount, "容量预检失败时不能截断或丢失淡水。"):
 		return false
 	if not _expect(FeedbackService.get_latest_message() == "容量预检失败前的反馈", "容量预检失败时不能覆盖已有反馈。"):
 		return false
@@ -269,6 +277,9 @@ func _make_fixture() -> Dictionary:
 	var water := ItemContainerComp.new()
 	water.name = "WaterContainer"
 	root.add_child(water)
+	var input := ItemContainerComp.new()
+	input.name = "InputContainer"
+	root.add_child(input)
 
 	var binder := FacilityStorageBinder.new()
 	binder.name = "WaterStorageBinder"
@@ -276,12 +287,28 @@ func _make_fixture() -> Dictionary:
 	binder.storage_key = &"water"
 	binder.container = water
 	root.add_child(binder)
+	var input_binder := FacilityStorageBinder.new()
+	input_binder.name = "InputStorageBinder"
+	input_binder.facility_comp = facility
+	input_binder.storage_key = &"input"
+	input_binder.container = input
+	root.add_child(input_binder)
+
+	var processing := ProcessingComp.new()
+	processing.name = "ProcessingComp"
+	processing.facility_comp = facility
+	processing.input_container = input
+	processing.output_container = water
+	root.add_child(processing)
 
 	var ctrl := WorldTreeCtrl.new()
 	ctrl.name = "WorldTreeCtrl"
 	ctrl.facility_comp = facility
 	ctrl.water_container = water
+	ctrl.input_container = input
 	ctrl.water_storage_binder = binder
+	ctrl.input_storage_binder = input_binder
+	ctrl.processing_comp = processing
 	root.add_child(ctrl)
 
 	var player_items := ItemContainerComp.new()

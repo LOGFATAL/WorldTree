@@ -12,21 +12,29 @@ func _ready() -> void:
 	var recipe := ConfigDb.recipe.get_recipe(1000)
 	if not _expect(recipe != null, "应能查询配方 1000。"):
 		return
-	if not _expect(recipe.inputs.size() == 1 and recipe.inputs[0].id == 1000 and recipe.inputs[0].amount == 1, "配方 1000 的输入应为 1 份物品 1000。"):
+	var input_valid := recipe.inputs.size() == 1 and recipe.inputs[0].id == 1000 and recipe.inputs[0].amount == 1
+	if not _expect(input_valid, "配方 1000 的输入应为 1 份物品 1000。"):
 		return
-	if not _expect(recipe.outputs.size() == 1 and recipe.outputs[0].id == 1001 and recipe.outputs[0].amount == 1, "配方 1000 的输出应为 1 份物品 1001。"):
+	var output_valid := recipe.outputs.size() == 1 and recipe.outputs[0].id == 1001 and recipe.outputs[0].amount == 1
+	if not _expect(output_valid, "配方 1000 的输出应为 1 份物品 1001。"):
+		return
+	if not _expect(recipe.catalysts.is_empty(), "世界树净水配方 1000 不应消耗触媒。"):
+		return
+	if not _expect(ConfigDb.recipe.get_cycle_catalysts(1000).is_empty(), "空触媒配方应该生成空单轮计划。"):
 		return
 
-	var processing := ConfigDb.facility.get_processing_info(11000, 1)
-	if not _expect(processing != null and processing.infos.size() == 1, "净水器一级应配置一个加工配方。"):
+	var processing := ConfigDb.facility.get_processing_info(WorldTreeCtrl.WORLD_TREE_FACILITY_ID, 1)
+	if not _expect(processing != null and processing.infos.size() == 1, "世界树一级应配置一个净水配方。"):
 		return
 
-	var recipe_info := ConfigDb.facility.get_processing_recipe(11000, 1, 1000)
-	if not _expect(recipe_info != null, "净水器一级应支持配方 1000。"):
+	var recipe_info := ConfigDb.facility.get_processing_recipe(WorldTreeCtrl.WORLD_TREE_FACILITY_ID, 1, 1000)
+	if not _expect(recipe_info != null, "世界树一级应支持配方 1000。"):
 		return
 	if not _expect(recipe_info.batch_size == 1 and is_equal_approx(recipe_info.speed_multi, 1.0), "净水器一级加工倍率应与配置一致。"):
 		return
 	if not _expect(ConfigDb.facility.get_processing_recipe(40000, 1, 1000) == null, "污水池不应拥有净水配方。"):
+		return
+	if not _expect(ConfigDb.facility.get_required_catalyst_ids(10000, 1).is_empty(), "世界树一级不应要求触媒容器。"):
 		return
 
 	print("[WorldTreeTest] processing config query passed")

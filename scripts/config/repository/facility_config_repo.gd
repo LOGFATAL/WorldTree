@@ -32,7 +32,9 @@ func get_storage_slots(facility_id: int, level: int, storage_key: StringName) ->
 # level：设施当前等级。
 # storage_key：命名存储组。
 # slot_id：槽位在存储组内的稳定 ID。
-func get_storage_slot(facility_id: int, level: int, storage_key: StringName, slot_id: int) -> GlobalConfig.StorageSlotInfo:
+func get_storage_slot(
+	facility_id: int, level: int, storage_key: StringName, slot_id: int
+) -> GlobalConfig.StorageSlotInfo:
 	var group := _get_storage_group(facility_id, level, storage_key)
 	if group == null:
 		return null
@@ -94,6 +96,69 @@ func get_processing_recipe(facility_id: int, level: int, recipe_id: int) -> Glob
 		if recipe.recipe_id == recipe_id:
 			return recipe
 	return null
+
+
+# 返回当前设施等级全部可用配方触媒物品 ID 的去重升序并集。
+# facility_id：设施配置 ID；level：设施当前等级。
+func get_required_catalyst_ids(facility_id: int, level: int) -> Array[int]:
+	var processing := get_processing_info(facility_id, level)
+	if processing == null:
+		return []
+
+	var required: Dictionary[int, bool] = {}
+	for recipe_info: GlobalConfig.RecipeInfo in processing.infos:
+		var recipe: GlobalConfig.CommonRecipe = _tables.TbRecipe.get_item(recipe_info.recipe_id)
+		if recipe == null:
+			continue
+		for catalyst: GlobalConfig.ItemPair in recipe.catalysts:
+			required[catalyst.id] = true
+
+	var result: Array[int] = []
+	result.assign(required.keys())
+	result.sort()
+	return result
+
+
+# 验证设施加工引用、倍率和真实触媒存储覆盖。
+# item_repo：用于解析触媒物品类型的物品仓库。
+func validate_processing_catalog(item_repo: ItemConfigRepo) -> SystemResult:
+	for row: GlobalConfig.BuildingProcessing in _tables.TbProcessing.get_data_list():
+		for level: int in row.recipe_infos:
+			var processing := row.recipe_infos[level] as GlobalConfig.ProcessingInfo
+			if processing == null or processing.infos.is_empty():
+				return SystemResult.failure("设施 %d Lv%d 的加工配方为空。" % [row.id, level])
+			for recipe_info: GlobalConfig.RecipeInfo in processing.infos:
+				if recipe_info.batch_size <= 0 or recipe_info.speed_multi <= 0.0:
+					return SystemResult.failure("设施 %d Lv%d 的加工倍率无效。" % [row.id, level])
+				if _tables.TbRecipe.get_item(recipe_info.recipe_id) == null:
+					return SystemResult.failure("设施 %d Lv%d 引用了未知配方。" % [row.id, level])
+
+			var required_ids := get_required_catalyst_ids(row.id, level)
+			if required_ids.is_empty():
+				continue
+			var catalyst_slots := get_storage_slots(row.id, level, &"catalyst")
+			if catalyst_slots.is_empty():
+				return SystemResult.failure("设施 %d Lv%d 缺少触媒存储配置。" % [row.id, level])
+			for item_id: int in required_ids:
+				if not _storage_slots_allow_item(catalyst_slots, item_repo, item_id):
+					return SystemResult.failure("设施 %d Lv%d 的触媒槽不允许物品 %d。" % [row.id, level, item_id])
+	return SystemResult.success("设施加工配置合同有效。")
+
+
+# 判断一组存储槽位是否至少有一个允许指定物品。
+# slots：当前 catalyst storage 的槽位；item_repo：物品仓库；item_id：触媒物品 ID。
+func _storage_slots_allow_item(
+	slots: Array[GlobalConfig.StorageSlotInfo],
+	item_repo: ItemConfigRepo,
+	item_id: int
+) -> bool:
+	var item := item_repo.get_item(item_id)
+	if item == null:
+		return false
+	for slot: GlobalConfig.StorageSlotInfo in slots:
+		if slot.item_ids.has(item_id) or slot.item_types.has(item.type):
+			return true
+	return false
 
 
 # 根据设施 ID 查询设施目录信息。

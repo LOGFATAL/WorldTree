@@ -29,6 +29,9 @@ enum StopReason {
 	# 准备下一轮时原料不足。
 	INPUT_SHORTAGE,
 
+	# 准备下一轮时触媒不足。
+	CATALYST_SHORTAGE,
+
 	# 当前设施等级不再支持锁定的配方。
 	RECIPE_UNAVAILABLE,
 }
@@ -56,6 +59,9 @@ signal processing_stopped(recipe_id: int, reason: StopReason)
 # 设施的 input 存储组件。
 @export var input_container: ItemContainerComp
 
+# 设施的可选 catalyst 存储组件；当前等级全部配方无触媒时允许为空。
+@export var catalyst_container: ItemContainerComp
+
 # 设施的 output 存储组件。
 @export var output_container: ItemContainerComp
 
@@ -80,6 +86,12 @@ var last_stop_reason: StopReason = StopReason.NONE
 # 是否允许当前轮完成后继续启动下一轮。
 var _continuous_requested: bool = false
 
+# 本轮输入与触媒联合提交正在执行，期间拒绝回调重入命令。
+var _transaction_locked: bool = false
+
+# 联合提交或信号发布违反预检不变量后保持故障状态。
+var _transaction_faulted: bool = false
+
 
 # 节点就绪时检查依赖，并停止空闲状态下的逐帧更新。
 # 形参：无。
@@ -87,6 +99,7 @@ func _ready() -> void:
 	assert(facility_comp != null, "ProcessingComp：缺少 FacilityComp。")
 	assert(input_container != null, "ProcessingComp：缺少 input 容器。")
 	assert(output_container != null, "ProcessingComp：缺少 output 容器。")
+	assert(_validate_catalyst_assembly(facility_comp.level).succeeded, "ProcessingComp：触媒容器装配与当前配置不一致。")
 
 	set_process(false)
 
@@ -94,8 +107,14 @@ func _ready() -> void:
 # 尝试启动指定配方的连续加工，并同步扣除第一轮原料。
 # recipe_id：准备持续执行的配方 ID。
 func try_start(recipe_id: int) -> SystemResult:
+	var availability := _validate_transaction_available()
+	if not availability.succeeded:
+		return availability
 	if state != State.IDLE:
 		return SystemResult.failure("设施正在处理中。")
+	var assembly := _validate_catalyst_assembly(facility_comp.level)
+	if not assembly.succeeded:
+		return assembly
 
 	var recipe_info := ConfigDb.facility.get_processing_recipe(facility_comp.facility_id, facility_comp.level, recipe_id)
 	if recipe_info == null:
@@ -106,23 +125,33 @@ func try_start(recipe_id: int) -> SystemResult:
 	assert(recipe.speed > 0.0 and recipe_info.speed_multi > 0.0, "ProcessingComp：加工时间配置必须大于零。")
 
 	var inputs := _build_items(recipe.inputs, recipe_info.batch_size)
+	var catalysts := ConfigDb.recipe.get_cycle_catalysts(recipe_id)
 	var outputs := _build_items(recipe.outputs, recipe_info.batch_size)
 
 	if not input_container.can_remove_items(inputs):
 		return SystemResult.failure("加工原料不足。")
+	if not catalysts.is_empty() and not catalyst_container.can_remove_items(catalysts):
+		return SystemResult.failure("加工触媒不足。")
 	if not output_container.can_add_items(outputs):
 		return SystemResult.failure("输出仓空间不足。")
 
 	active_recipe_id = recipe_id
 	_continuous_requested = true
 	last_stop_reason = StopReason.NONE
-	_begin_cycle(recipe, recipe_info, inputs, outputs)
+	var begin_result := _begin_cycle(recipe, recipe_info, inputs, catalysts, outputs)
+	if not begin_result.succeeded:
+		active_recipe_id = 0
+		_continuous_requested = false
+		return begin_result
 	return SystemResult.success("开始连续加工。")
 
 
 # 请求停止连续加工；已有活动轮次时等待本轮完整结束。
 # 形参：无。
 func request_stop() -> SystemResult:
+	var availability := _validate_transaction_available()
+	if not availability.succeeded:
+		return availability
 	match state:
 		State.IDLE:
 			return SystemResult.success("加工已经停止。")
@@ -158,6 +187,18 @@ func get_progress_ratio() -> float:
 		return 0.0
 
 	return clampf(1.0 - remaining_time / active_duration, 0.0, 1.0)
+
+
+# 返回当前设施等级是否实际装配了触媒容器。
+# 形参：无。
+func has_catalyst_container() -> bool:
+	return is_instance_valid(catalyst_container)
+
+
+# 返回指定配方按 item_id 汇总后的单轮触媒需求。
+# recipe_id：需要查询的配方 ID。
+func get_cycle_catalysts(recipe_id: int) -> Array[ItemStack]:
+	return ConfigDb.recipe.get_cycle_catalysts(recipe_id)
 
 
 # 导出当前连续加工状态；当前轮输入已经扣除，因此不重复保存 inputs。
@@ -198,6 +239,10 @@ func can_load_save_data(data: Dictionary, facility_level_override: int = -1) -> 
 	)
 	if not dependencies_valid:
 		return SystemResult.failure("加工组件运行时依赖无效。")
+	var level_value := facility_comp.level if facility_level_override < 0 else facility_level_override
+	var assembly := _validate_catalyst_assembly(level_value)
+	if not assembly.succeeded:
+		return assembly
 	if not data.has("state") or not data["state"] is String:
 		return SystemResult.failure("加工存档缺少有效 state。")
 
@@ -205,7 +250,6 @@ func can_load_save_data(data: Dictionary, facility_level_override: int = -1) -> 
 	if state_name == "IDLE":
 		return SystemResult.success("空闲加工状态有效。") if data.size() == 1 else SystemResult.failure("IDLE 包含多余字段。")
 
-	var level_value := facility_comp.level if facility_level_override < 0 else facility_level_override
 	if level_value <= 0:
 		return SystemResult.failure("未启用设施不能恢复活动加工状态。")
 	if not _has_exact_save_keys(data, ["state", "recipe_id", "continuous_requested"], [
@@ -407,9 +451,19 @@ func _try_start_next_cycle() -> void:
 	assert(recipe.speed > 0.0 and recipe_info.speed_multi > 0.0, "ProcessingComp：加工时间配置必须大于零。")
 
 	var inputs := _build_items(recipe.inputs, recipe_info.batch_size)
+	var catalysts := ConfigDb.recipe.get_cycle_catalysts(active_recipe_id)
 	var outputs := _build_items(recipe.outputs, recipe_info.batch_size)
 	if not input_container.can_remove_items(inputs):
 		_stop_processing(StopReason.INPUT_SHORTAGE)
+		return
+	var assembly := _validate_catalyst_assembly(facility_comp.level)
+	if not assembly.succeeded:
+		GameLog.error(GameLog.FACILITY, assembly.message, {"facility_id": facility_comp.facility_id})
+		assert(false, "ProcessingComp：下一轮触媒装配无效。")
+		_stop_processing(StopReason.RECIPE_UNAVAILABLE)
+		return
+	if not catalysts.is_empty() and not catalyst_container.can_remove_items(catalysts):
+		_stop_processing(StopReason.CATALYST_SHORTAGE)
 		return
 	if not output_container.can_add_items(outputs):
 		_clear_cycle_snapshot()
@@ -417,28 +471,142 @@ func _try_start_next_cycle() -> void:
 		set_process(true)
 		return
 
-	_begin_cycle(recipe, recipe_info, inputs, outputs)
+	var begin_result := _begin_cycle(recipe, recipe_info, inputs, catalysts, outputs)
+	if not begin_result.succeeded:
+		GameLog.error(GameLog.FACILITY, "下一轮加工联合提交失败。", begin_result.to_dictionary())
+		assert(false, "ProcessingComp：下一轮加工提交违反预检不变量。")
+		_stop_processing(StopReason.RECIPE_UNAVAILABLE)
 
 
 # 同步扣除已经通过预检的本轮原料，并保存当前轮快照。
 # recipe：当前锁定配方的基础配置。
 # recipe_info：当前设施等级对应的配方加工配置。
 # inputs：本轮需要扣除的全部原料。
+# catalysts：本轮固定消耗且不乘 batch_size 的触媒。
 # outputs：本轮完成后必须写入的全部产物。
 func _begin_cycle(
 	recipe: GlobalConfig.CommonRecipe,
 	recipe_info: GlobalConfig.RecipeInfo,
 	inputs: Array[ItemStack],
+	catalysts: Array[ItemStack],
 	outputs: Array[ItemStack]
-) -> void:
-	var removed := input_container.try_remove_items(inputs)
-	assert(removed, "ProcessingComp：原料预检通过后扣除失败。")
+) -> SystemResult:
+	var availability := _validate_transaction_available()
+	if not availability.succeeded:
+		return availability
+	_transaction_locked = true
 
+	var plans_result := _build_cycle_remove_plans(inputs, catalysts)
+	if not plans_result.succeeded:
+		_transaction_locked = false
+		return plans_result
+	if not output_container.can_add_items(outputs):
+		_transaction_locked = false
+		return SystemResult.failure("输出仓空间不足。")
+
+	var plans := plans_result.changes["plans"] as Array[Dictionary]
+	if not _commit_slot_plans(plans):
+		_transaction_locked = false
+		return SystemResult.failure("加工原料与触媒提交失败。")
+
+	var previous_state := state
 	active_duration = recipe.speed / recipe_info.speed_multi
 	remaining_time = active_duration
 	_pending_outputs = outputs
-	_set_state(State.RUNNING)
+	state = State.RUNNING
 	set_process(true)
+
+	if not _publish_slot_plans(plans):
+		_transaction_locked = false
+		return SystemResult.failure("加工原料与触媒通知失败。")
+	state_changed.emit(previous_state, state)
+	_transaction_locked = false
+	return SystemResult.success("当前加工轮次已经开始。")
+
+
+# 建立本轮实际参与的 input 与 catalyst 移除计划。
+# inputs：本轮原料；catalysts：本轮触媒，允许为空。
+func _build_cycle_remove_plans(inputs: Array[ItemStack], catalysts: Array[ItemStack]) -> SystemResult:
+	var plans: Array[Dictionary] = []
+	var input_result := input_container.build_remove_plan(inputs)
+	if not input_result.succeeded:
+		return SystemResult.failure("加工原料不足。")
+	plans.append({"container": input_container, "plan": input_result.changes})
+
+	if not catalysts.is_empty():
+		if not is_instance_valid(catalyst_container):
+			return SystemResult.failure("当前配方需要触媒，但设施没有触媒容器。")
+		var catalyst_result := catalyst_container.build_remove_plan(catalysts)
+		if not catalyst_result.succeeded:
+			return SystemResult.failure("加工触媒不足。")
+		plans.append({"container": catalyst_container, "plan": catalyst_result.changes})
+	return SystemResult.success("加工消耗计划已经建立。", {"plans": plans})
+
+
+# 验证当前等级触媒并集与可选容器装配。
+# level_value：准备运行或恢复的设施等级。
+func _validate_catalyst_assembly(level_value: int) -> SystemResult:
+	if not is_instance_valid(facility_comp):
+		return SystemResult.failure("加工设施身份无效。")
+	if level_value <= 0:
+		return SystemResult.success("未启用设施不要求触媒装配。")
+	var required_ids := ConfigDb.facility.get_required_catalyst_ids(facility_comp.facility_id, level_value)
+	if required_ids.is_empty():
+		if is_instance_valid(catalyst_container) and catalyst_container == input_container:
+			return SystemResult.failure("触媒容器不能与 input 共用。")
+		return SystemResult.success("当前等级不需要触媒容器。")
+	if not is_instance_valid(catalyst_container):
+		return SystemResult.failure("当前设施等级需要触媒容器。")
+	if catalyst_container == input_container:
+		return SystemResult.failure("触媒容器不能与 input 共用。")
+	return SystemResult.success("当前等级触媒容器装配有效。")
+
+
+# 验证加工组件是否允许开始新的同步事务。
+# 形参：无。
+func _validate_transaction_available() -> SystemResult:
+	if _transaction_faulted:
+		return SystemResult.failure("加工组件已经进入事务故障状态。")
+	if _transaction_locked:
+		return SystemResult.failure("加工事务正在执行。")
+	return SystemResult.success()
+
+
+# 静默提交全部容器计划；失败时逆序回滚已提交前缀。
+# plans：每项包含 container 和 plan。
+func _commit_slot_plans(plans: Array[Dictionary]) -> bool:
+	var committed_count := 0
+	for entry: Dictionary in plans:
+		var container := entry.get("container") as ItemContainerComp
+		var plan := entry.get("plan", {}) as Dictionary
+		if is_instance_valid(container) and container.commit_slot_plan(plan, false):
+			committed_count += 1
+			continue
+		for index: int in range(committed_count - 1, -1, -1):
+			var committed_entry := plans[index]
+			var committed_container := committed_entry.get("container") as ItemContainerComp
+			var committed_plan := committed_entry.get("plan", {}) as Dictionary
+			if not committed_container.rollback_slot_plan(committed_plan):
+				_transaction_faulted = true
+		GameLog.error(GameLog.FACILITY, "加工容器计划提交失败。", {"rollback_faulted": _transaction_faulted})
+		assert(false, "ProcessingComp：容器计划提交违反预检不变量。")
+		return false
+	return true
+
+
+# 发布已经静默提交的容器计划信号。
+# plans：每项包含 container 和 plan。
+func _publish_slot_plans(plans: Array[Dictionary]) -> bool:
+	for entry: Dictionary in plans:
+		var container := entry.get("container") as ItemContainerComp
+		var plan := entry.get("plan", {}) as Dictionary
+		if is_instance_valid(container) and container.publish_slot_plan(plan):
+			continue
+		_transaction_faulted = true
+		GameLog.error(GameLog.FACILITY, "加工容器计划发布失败。")
+		assert(false, "ProcessingComp：容器计划发布违反预检不变量。")
+		return false
+	return true
 
 
 # 清理当前轮快照，但保留连续加工期间锁定的配方 ID。

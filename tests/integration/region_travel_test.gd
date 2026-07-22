@@ -125,32 +125,19 @@ func _test_initial_contract() -> bool:
 	)
 
 
-# 验证手动进入和返回、非活动区域停用，以及加工和修复状态跨区域保留。
+# 验证手动进入和返回、非活动区域停用，以及世界树加工状态跨区域保留。
 # 形参：无。
 func _test_manual_routes_and_persistent_state() -> bool:
 	var root_surface := _host.initial_region
 	var entrance := root_surface.get_node("Interactables/WorldTreeMiddleEntrance/MainInteractable") as InteractableComp
-	var normal_purifier := root_surface.get_node("Interactables/SimplePurifier01")
-	var processing := normal_purifier.get_node("ProcessingComp") as ProcessingComp
-	var input := normal_purifier.get_node("InputContainer") as ItemContainerComp
-	var repair_purifier := root_surface.get_node("Interactables/RootWaterPurifierRuin01")
-	var repair_facility := repair_purifier.get_node("FacilityComp") as FacilityComp
-	var repair := repair_purifier.get_node("FacilityRepairComp") as FacilityRepairComp
-	var repair_interactable := repair_purifier.get_node("MainInteractable") as InteractableComp
-	var repair_costs := repair.get_repair_costs()
-
-	if not _expect(_player.item_container.try_add_items(repair_costs), "旅行测试应该能够准备当前修复成本。"):
-		return false
-	var repaired := repair_interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
-	if not _expect(repaired.succeeded, "旅行前应该能够修复正式净水器。"):
-		return false
-	if not _expect(repair_facility.level == 1, "旅行前正式破损净水器应该已经修复。"):
-		return false
+	var world_tree := root_surface.get_node("SetPieces/WorldTreeRoot/WorldTreeCtrl") as WorldTreeCtrl
+	var processing := world_tree.processing_comp
+	var input := world_tree.input_container
 
 	var long_run_inputs := _build_processing_items(false, 40)
-	if not _expect(input.try_add_items(long_run_inputs), "地表净水器应该能够加入连续加工原料。"):
+	if not _expect(input.try_add_items(long_run_inputs), "世界树应该能够加入连续净水原料。"):
 		return false
-	if not _expect(processing.try_start(RECIPE_ID).succeeded, "地表净水器应该能够启动连续加工。"):
+	if not _expect(processing.try_start(RECIPE_ID).succeeded, "世界树应该能够启动连续净水。"):
 		return false
 	var remaining_before_travel := processing.remaining_time
 
@@ -175,9 +162,6 @@ func _test_manual_routes_and_persistent_state() -> bool:
 	processing_advanced = processing_advanced and processing.state == ProcessingComp.State.RUNNING
 	if not _expect(processing_advanced, "地表隐藏期间加工时间必须继续推进。"):
 		return false
-	if not _expect(repair_facility.level == 1, "地表隐藏期间修复状态必须保留。"):
-		return false
-
 	processing.request_stop()
 	processing._process(processing.active_duration)
 	var return_passage := middle.get_node("Interactables/RootSurfaceReturn") as Node2D
@@ -197,9 +181,9 @@ func _test_manual_routes_and_persistent_state() -> bool:
 		return false
 	if not _expect_region_inactive(middle):
 		return false
-	if not _expect(repair_purifier.get_node("FacilityComp") == repair_facility, "修复设施实例不能在旅行后被替换。"):
-		return false
-	return _expect(repair_facility.level == 1 and repair_interactable.slot == &"main", "修复设施派生状态必须完整保留。")
+	var returned_world_tree := root_surface.get_node("SetPieces/WorldTreeRoot/WorldTreeCtrl") as WorldTreeCtrl
+	var same_processing := returned_world_tree == world_tree and returned_world_tree.processing_comp == processing
+	return _expect(same_processing, "世界树加工实例不能在旅行后被替换。")
 
 
 # 通过正式夜晚升级移除北部枯根，再允许后续 AUTO 路线测试进入后山。
@@ -547,7 +531,8 @@ func _test_fade_in_dependency_invalidation_matrix() -> bool:
 # 形参：无。
 func _replace_main() -> bool:
 	if is_instance_valid(_main):
-		_main.free()
+		_main.queue_free()
+		await get_tree().process_frame
 
 	_main = MAIN_SCENE.instantiate()
 	add_child(_main)
@@ -705,7 +690,7 @@ func _wait_until_travel_stops() -> bool:
 # cycles：需要合并的加工轮数。
 func _build_processing_items(outputs: bool, cycles: int) -> Array[ItemStack]:
 	var recipe := ConfigDb.recipe.get_recipe(RECIPE_ID)
-	var recipe_info := ConfigDb.facility.get_processing_recipe(11000, 1, RECIPE_ID)
+	var recipe_info := ConfigDb.facility.get_processing_recipe(WorldTreeCtrl.WORLD_TREE_FACILITY_ID, 1, RECIPE_ID)
 	assert(recipe != null and recipe_info != null, "RegionTravelTest：正式加工配置缺失。")
 	var pairs: Array[GlobalConfig.ItemPair] = recipe.outputs if outputs else recipe.inputs
 	var result: Array[ItemStack] = []

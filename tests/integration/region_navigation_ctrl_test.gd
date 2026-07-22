@@ -79,7 +79,8 @@ func _ready() -> void:
 	if not _expect(not navigation.has_registered_blocker(occupied_blocker), "占用预检失败不能留下半登记。"):
 		return
 
-	main.free()
+	main.queue_free()
+	await get_tree().process_frame
 	print("[WorldTreeTest] WT-039 region navigation passed")
 	get_tree().quit(0)
 

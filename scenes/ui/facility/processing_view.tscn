@@ -47,6 +47,25 @@ title_text = "输入仓"
 columns = 2
 visible_rows = 2
 
+[node name="CatalystSection" type="VBoxContainer" parent="StorageRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="CatalystRequirementLabel" type="Label" parent="StorageRow/CatalystSection"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CatalystView" parent="StorageRow/CatalystSection" instance=ExtResource("1_r3mph")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+title_text = "触媒槽"
+columns = 2
+visible_rows = 2
+
 [node name="ActionCenter" type="CenterContainer" parent="StorageRow" unique_id=308043515]
 custom_minimum_size = Vector2(220, 0)
 layout_mode = 2

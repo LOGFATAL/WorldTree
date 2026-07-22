@@ -117,12 +117,12 @@ func _test_legacy_schema_rejected() -> bool:
 	return _expect(not preparation.succeeded, "当前开发版本必须明确拒绝历史 schema。")
 
 
-# 验证 schema v9 严格要求 release_intents 数组、精确字段和唯一小人 ID。
+# 验证当前 schema 严格要求 release_intents 数组、精确字段和唯一小人 ID。
 # 形参：无。
 func _test_release_intent_schema_validation() -> bool:
 	var missing := _build_envelope(3)
 	(missing["twig_nest"] as Dictionary).erase("release_intents")
-	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema v9 不能默认补空 release_intents。"):
+	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "当前 schema 不能默认补空 release_intents。"):
 		return false
 	var wrong_type := _build_envelope(3)
 	(wrong_type["twig_nest"] as Dictionary)["release_intents"] = {}
@@ -157,7 +157,13 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 			"facing": {"x": 0.0, "y": 1.0},
 			"inventory_slots": [],
 		},
-		"world_tree": {"level": 1, "pending_upgrade_level": 0, "water_slots": []},
+		"world_tree": {
+			"level": 1,
+			"pending_upgrade_level": 0,
+			"input_slots": [],
+			"water_slots": [],
+			"processing": {"state": "IDLE"},
+		},
 		"world_unlock": {"acknowledged_unlock_ids": []},
 		"twiglings": {"next_twigling_index": 1, "units": {}},
 		"twigling_tasks": {

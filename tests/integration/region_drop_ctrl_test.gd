@@ -26,7 +26,7 @@ func _ready() -> void:
 		return
 	if not await _test_region_deactivation_and_reactivation():
 		return
-	if not _test_cursor_cancel_uses_ground_without_closing_panel():
+	if not await _test_cursor_cancel_uses_ground_without_closing_panel():
 		return
 
 	_reset_session_state()
@@ -296,7 +296,8 @@ func _test_cursor_cancel_uses_ground_without_closing_panel() -> bool:
 	if not _expect(player_panel.try_close_panel().succeeded, "鼠标清空后关闭命令应该独立成功。"):
 		return false
 
-	main.free()
+	main.queue_free()
+	await get_tree().process_frame
 	_reset_session_state()
 	return true
 

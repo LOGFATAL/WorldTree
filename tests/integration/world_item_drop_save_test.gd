@@ -18,7 +18,7 @@ func _ready() -> void:
 	SaveService.activate_slot(1, false)
 	if not _test_drop_round_trip_and_cleanup():
 		return
-	if not _test_inventory_configuration_overflow():
+	if not await _test_inventory_configuration_overflow():
 		return
 
 	_reset_session_state()
@@ -119,7 +119,8 @@ func _test_inventory_configuration_overflow() -> bool:
 		return false
 	if not _expect(invalid_save.player.item_container.get_total_amount() == 0, "预检失败不能提前提交玩家背包。"):
 		return false
-	invalid_main.free()
+	invalid_main.queue_free()
+	await get_tree().process_frame
 	_reset_session_state()
 
 	var restored := _create_main(true)

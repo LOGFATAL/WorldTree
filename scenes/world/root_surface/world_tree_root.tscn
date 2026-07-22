@@ -8,6 +8,7 @@
 [ext_resource type="Script" uid="uid://buewtpj0i06no" path="res://scripts/components/facility_ui_comp.gd" id="6_byh71"]
 [ext_resource type="PackedScene" uid="uid://bb4rfvwvji7hu" path="res://scenes/ui/facility/world_tree_view.tscn" id="7_yhk6h"]
 [ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="8_jwuqv"]
+[ext_resource type="Script" uid="uid://crslifpgto2bn" path="res://scripts/components/processing_comp.gd" id="9_processing"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
 radius = 64.0
@@ -28,17 +29,35 @@ metadata/_custom_type_script = "uid://b01eygegpj0r8"
 script = ExtResource("3_khigt")
 metadata/_custom_type_script = "uid://cpqxeiestr44v"
 
+[node name="InputContainer" type="Node" parent="."]
+script = ExtResource("3_khigt")
+
 [node name="WaterStorageBinder" type="Node" parent="." unique_id=1333683551 node_paths=PackedStringArray("facility_comp", "container")]
 script = ExtResource("4_lxl1x")
 facility_comp = NodePath("../FacilityComp")
 storage_key = &"water"
 container = NodePath("../WaterContainer")
 
-[node name="WorldTreeCtrl" type="Node" parent="." unique_id=224377553 node_paths=PackedStringArray("facility_comp", "water_container", "water_storage_binder")]
+[node name="InputStorageBinder" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "container")]
+script = ExtResource("4_lxl1x")
+facility_comp = NodePath("../FacilityComp")
+storage_key = &"input"
+container = NodePath("../InputContainer")
+
+[node name="ProcessingComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "input_container", "output_container")]
+script = ExtResource("9_processing")
+facility_comp = NodePath("../FacilityComp")
+input_container = NodePath("../InputContainer")
+output_container = NodePath("../WaterContainer")
+
+[node name="WorldTreeCtrl" type="Node" parent="." unique_id=224377553 node_paths=PackedStringArray("facility_comp", "water_container", "input_container", "water_storage_binder", "input_storage_binder", "processing_comp")]
 script = ExtResource("5_ajgs6")
 facility_comp = NodePath("../FacilityComp")
 water_container = NodePath("../WaterContainer")
+input_container = NodePath("../InputContainer")
 water_storage_binder = NodePath("../WaterStorageBinder")
+input_storage_binder = NodePath("../InputStorageBinder")
+processing_comp = NodePath("../ProcessingComp")
 metadata/_custom_type_script = "uid://chr5u4qh4ora1"
 
 [node name="FacilityUiComp" type="Node" parent="." unique_id=652228409 node_paths=PackedStringArray("facility_comp", "detail_target")]

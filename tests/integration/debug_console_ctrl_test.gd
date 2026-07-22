@@ -23,7 +23,7 @@ var _player_panel: PlayerPanelCtrl = null
 var _facility_panel: FacilityPanelCtrl = null
 var _item_ui_session: ItemUiSessionCtrl = null
 
-# 地表正式净水器的交互、容器和加工组件。
+# 地表世界树的交互、容器和净水组件。
 var _purifier_interactable: InteractableComp = null
 var _purifier_input: ItemContainerComp = null
 var _purifier_output: ItemContainerComp = null
@@ -75,11 +75,11 @@ func _bind_runtime_refs() -> void:
 	_player_panel = _main.get_node("UiRoot/PlayerPanel") as PlayerPanelCtrl
 	_facility_panel = _main.get_node("UiRoot/FacilityPanel") as FacilityPanelCtrl
 	_item_ui_session = _main.get_node("UiRoot/ItemUiSession") as ItemUiSessionCtrl
-	var purifier := _region_host.initial_region.get_node("Interactables/SimplePurifier01")
-	_purifier_interactable = purifier.get_node("MainInteractable") as InteractableComp
-	_purifier_input = purifier.get_node("InputContainer") as ItemContainerComp
-	_purifier_output = purifier.get_node("OutputContainer") as ItemContainerComp
-	_processing = purifier.get_node("ProcessingComp") as ProcessingComp
+	var world_tree := _region_host.initial_region.get_node("SetPieces/WorldTreeRoot")
+	_purifier_interactable = world_tree.get_node("MainInteractable") as InteractableComp
+	_purifier_input = world_tree.get_node("InputContainer") as ItemContainerComp
+	_purifier_output = world_tree.get_node("WaterContainer") as ItemContainerComp
+	_processing = world_tree.get_node("ProcessingComp") as ProcessingComp
 
 
 # 验证 debug build、InputMap、UI 层级、遮罩和五个显式命令。

@@ -10,8 +10,8 @@ class_name WorldTreeView
 # 显示中央淡水当前数量和容量。
 @onready var _water_amount_label: Label = %WaterAmountLabel
 
-# 显示并操作世界树中央淡水槽。
-@onready var _water_view: ItemContainerView = %WaterContainerView
+# 直接复用通用加工视图显示净水配方、污水输入和中央水槽 output。
+@onready var _processing_view: ProcessingView = %ProcessingView
 
 # 显示下一目标等级或最高等级状态。
 @onready var _next_level_label: Label = %NextLevelLabel
@@ -28,7 +28,7 @@ var _ctrl: WorldTreeCtrl = null
 # 当前玩家的真实背包。
 var _player_container: ItemContainerComp = null
 
-# 暴露给公共设施面板的水槽绑定。
+# 暴露给公共设施面板的污水 input 和中央水槽绑定。
 var _container_bindings: Array[ItemContainerBinding] = []
 
 
@@ -37,7 +37,7 @@ func _ready() -> void:
 	assert(_level_label != null, "WorldTreeView：缺少 LevelLabel。")
 	assert(_pending_label != null, "WorldTreeView：缺少 PendingLabel。")
 	assert(_water_amount_label != null, "WorldTreeView：缺少 WaterAmountLabel。")
-	assert(_water_view != null, "WorldTreeView：缺少 WaterContainerView。")
+	assert(_processing_view != null, "WorldTreeView：缺少 ProcessingView。")
 	assert(_next_level_label != null, "WorldTreeView：缺少 NextLevelLabel。")
 	assert(_requirement_list != null, "WorldTreeView：缺少 RequirementList。")
 	assert(_upgrade_button != null, "WorldTreeView：缺少 UpgradeButton。")
@@ -56,10 +56,9 @@ func setup(detail_target: Node, player_container: ItemContainerComp) -> void:
 
 	_ctrl = ctrl
 	_player_container = player_container
-	_water_view.bind_container(_ctrl.water_container)
-
-	_container_bindings.clear()
-	_container_bindings.append(ItemContainerBinding.new(_water_view, _ctrl.water_container, true, true, true))
+	_processing_view.setup(_ctrl.processing_comp, _player_container)
+	_processing_view.feedback_requested.connect(_on_processing_feedback_requested)
+	_container_bindings.assign(_processing_view.get_container_bindings())
 
 	_connect_signals()
 	_refresh()
@@ -68,14 +67,16 @@ func setup(detail_target: Node, player_container: ItemContainerComp) -> void:
 # 关闭面板时断开信号、解绑水槽并清理运行时引用。形参：无。
 func teardown() -> void:
 	_disconnect_signals()
-	_water_view.unbind_container()
+	if _processing_view.feedback_requested.is_connected(_on_processing_feedback_requested):
+		_processing_view.feedback_requested.disconnect(_on_processing_feedback_requested)
+	_processing_view.teardown()
 	_clear_requirements()
 	_container_bindings.clear()
 	_ctrl = null
 	_player_container = null
 
 
-# 返回公共设施面板可以操作的世界树水槽绑定。形参：无。
+# 返回公共设施面板可以操作的世界树净水容器绑定。形参：无。
 func get_container_bindings() -> Array[ItemContainerBinding]:
 	assert(_ctrl != null, "WorldTreeView：必须先执行 setup。")
 	return _container_bindings
@@ -209,6 +210,12 @@ func _on_upgrade_submitted(_target_level: int) -> void:
 # _current_level：升级后等级。
 func _on_upgrade_completed(_previous_level: int, _current_level: int) -> void:
 	_refresh()
+
+
+# 转发内嵌 ProcessingView 的命令结果给公共设施面板。
+# message：通用加工视图产生的玩家反馈。
+func _on_processing_feedback_requested(message: String) -> void:
+	feedback_requested.emit(message)
 
 
 # 点击升级按钮时提交升级并请求公共面板显示结果。形参：无。

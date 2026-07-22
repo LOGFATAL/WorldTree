@@ -92,7 +92,8 @@ func _ready() -> void:
 	if not _expect(first.is_high_fidelity_active() and second.visible, "恢复区域后应该恢复嫩枝高精度状态。"):
 		return
 
-	main.free()
+	main.queue_free()
+	await get_tree().process_frame
 	print("[WorldTreeTest] WT-037 twigling ctrl passed")
 	get_tree().quit(0)
 

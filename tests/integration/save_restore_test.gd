@@ -73,7 +73,7 @@ func _create_main(disabled: bool) -> Node:
 	return main
 
 
-# 在源 Main 中建立跨区域、修复、加工、储物、世界树 pending 和玩家状态。
+# 在源 Main 中建立跨区域、世界树加工、储物、pending 和玩家状态。
 # main：准备修改的正式 Main。
 # main_save：当前 Main 的快照编排器。
 func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
@@ -87,18 +87,11 @@ func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
 	if not _expect(storage.try_add_items(storage_items), "测试应向正式储物箱加入多个物品堆。"):
 		return false
 
-	var repair_node := root_surface.get_node("Interactables/RootWaterPurifierRuin01")
-	var repair := repair_node.get_node("FacilityRepairComp") as FacilityRepairComp
-	if not _expect(player.item_container.try_add_items(repair.get_repair_costs()), "测试应准备设施修复材料。"):
-		return false
-	if not _expect(repair.try_repair(player.item_container).succeeded, "测试应完成破损净水器修复。"):
-		return false
-
-	var purifier := root_surface.get_node("Interactables/SimplePurifier01")
-	var processing := purifier.get_node("ProcessingComp") as ProcessingComp
-	var input := purifier.get_node("InputContainer") as ItemContainerComp
+	var world_tree := main_save.world_tree_ctrl
+	var processing := world_tree.processing_comp
+	var input := world_tree.input_container
 	var recipe := ConfigDb.recipe.get_recipe(1000)
-	var recipe_info := ConfigDb.facility.get_processing_recipe(11000, 1, 1000)
+	var recipe_info := ConfigDb.facility.get_processing_recipe(WorldTreeCtrl.WORLD_TREE_FACILITY_ID, 1, 1000)
 	var inputs: Array[ItemStack] = []
 	for pair: GlobalConfig.ItemPair in recipe.inputs:
 		inputs.append(ItemStack.new(pair.id, pair.amount * recipe_info.batch_size * 2))
@@ -108,7 +101,6 @@ func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
 		return false
 	processing._process(processing.active_duration * 0.35)
 
-	var world_tree := main_save.world_tree_ctrl
 	var costs := world_tree.get_next_upgrade_costs()
 	for item_id: int in costs:
 		var amount: int = costs[item_id]
@@ -132,20 +124,15 @@ func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
 # main：已经完成静默恢复的候选 Main。
 func _verify_restored_runtime(main: Node) -> bool:
 	var save_ctrl := main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
-	var root_surface := save_ctrl.region_host_ctrl.initial_region
-	var repaired := root_surface.get_node("Interactables/RootWaterPurifierRuin01")
-	var repaired_facility := repaired.get_node("FacilityComp") as FacilityComp
-	var repaired_interactable := repaired.get_node("MainInteractable") as InteractableComp
-	if not _expect(repaired_facility.level == 1 and repaired_interactable.slot == &"main", "修复派生状态没有恢复。"):
-		return false
-	var processing := root_surface.get_node("Interactables/SimplePurifier01/ProcessingComp") as ProcessingComp
+	var processing := save_ctrl.world_tree_ctrl.processing_comp
 	var running_restored := processing.state == ProcessingComp.State.RUNNING and processing.remaining_time > 0.0
-	if not _expect(running_restored, "RUNNING 状态没有恢复。"):
+	if not _expect(running_restored, "世界树 RUNNING 净水状态没有恢复。"):
 		return false
 	if not _expect(save_ctrl.world_tree_ctrl.pending_upgrade_level == 2, "世界树 pending 升级没有恢复。"):
 		return false
 	if not _expect(GameClockService.get_day() == 6, "日期没有静默恢复。"):
 		return false
+	var root_surface := save_ctrl.region_host_ctrl.initial_region
 	var storage := root_surface.get_node("Interactables/StorageChest01/StorageContainer") as ItemContainerComp
 	if not _expect(storage.get_amount(1000) == 7 and storage.get_amount(1003) == 2, "正式储物箱库存没有恢复。"):
 		return false

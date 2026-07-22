@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 9
+const CURRENT_SCHEMA_VERSION: int = 10
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -587,7 +587,7 @@ func _validate_player(data: Dictionary) -> SystemResult:
 # 验证世界树等级、待升级等级和中央水槽内容。
 # data：world_tree 分区。
 func _validate_world_tree(data: Dictionary) -> SystemResult:
-	if not _has_exact_keys(data, ["level", "pending_upgrade_level", "water_slots"]):
+	if not _has_exact_keys(data, ["level", "pending_upgrade_level", "input_slots", "water_slots", "processing"]):
 		return SystemResult.failure("存档 world_tree 字段无效。")
 	if not _is_positive_integer(data["level"]) or not _is_integer_value(data["pending_upgrade_level"]):
 		return SystemResult.failure("存档世界树等级字段无效。")
@@ -595,7 +595,15 @@ func _validate_world_tree(data: Dictionary) -> SystemResult:
 	var pending_level := int(data["pending_upgrade_level"])
 	if pending_level != 0 and pending_level != level + 1:
 		return SystemResult.failure("存档世界树待升级等级无效。")
-	return _validate_slot_data_array(data["water_slots"])
+	if not data["input_slots"] is Array or not data["water_slots"] is Array:
+		return SystemResult.failure("存档世界树容器字段必须是数组。")
+	var input_result := _validate_slot_data_array(data["input_slots"])
+	if not input_result.succeeded:
+		return input_result
+	var water_result := _validate_slot_data_array(data["water_slots"])
+	if not water_result.succeeded:
+		return water_result
+	return _validate_processing_data(data["processing"])
 
 
 # 验证世界解锁反馈确认集合，并保留未知历史稳定 ID。

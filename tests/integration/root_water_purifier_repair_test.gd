@@ -1,9 +1,13 @@
 extends Node
 
-# 第一座正式破损净水器的配置、修复事务、视觉切换和连续加工集成测试。
+# 通用破损设施的修复事务、视觉切换和连续加工集成测试。
 
 # 测试直接实例化的正式 Main 场景。
 const MAIN_SCENE: PackedScene = preload("res://scenes/app/main.tscn")
+
+# 测试专用正常与破损加工设施场景；两者不再属于正式地表内容。
+const SIMPLE_PURIFIER_SCENE := preload("res://scenes/interactables/simple_purifier.tscn")
+const BROKEN_PURIFIER_SCENE := preload("res://scenes/interactables/root_water_purifier.tscn")
 
 # 正式污水净化配方 ID。
 const RECIPE_ID: int = 1000
@@ -17,6 +21,7 @@ func _ready() -> void:
 	_reset_ui_state()
 
 	var main := MAIN_SCENE.instantiate()
+	_install_test_facilities(main)
 	add_child(main)
 	await get_tree().process_frame
 	var root_surface := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
@@ -27,8 +32,25 @@ func _ready() -> void:
 	if not _test_repair_and_processing(root_surface, player, main):
 		return
 
-	print("[WorldTreeTest] WT-017 root water purifier repair passed")
+	print("[WorldTreeTest] generic facility repair and processing passed")
 	get_tree().quit(0)
+
+
+# 在 Main 入树前安装并登记两台通用测试设施。
+# main：尚未加入 SceneTree 的 Main 实例。
+func _install_test_facilities(main: Node) -> void:
+	var region := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
+	var interactables := region.get_node("Interactables")
+	var normal := SIMPLE_PURIFIER_SCENE.instantiate() as Node2D
+	normal.name = "SimplePurifier01"
+	normal.position = Vector2(640, 512)
+	interactables.add_child(normal)
+	region.region_save_ctrl.facilities.append(normal.get_node("FacilitySaveComp") as FacilitySaveComp)
+	var broken := BROKEN_PURIFIER_SCENE.instantiate() as Node2D
+	broken.name = "RootWaterPurifierRuin01"
+	broken.position = Vector2(384, 640)
+	interactables.add_child(broken)
+	region.region_save_ctrl.facilities.append(broken.get_node("FacilitySaveComp") as FacilitySaveComp)
 
 
 # 验证原净水器、破损净水器、地图位置、视觉资源和实例身份。

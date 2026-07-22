@@ -35,7 +35,7 @@ func _ready() -> void:
 	var twigling := created.changes["twigling"] as TwiglingCtrl
 	twigling.global_position = point.get_work_point().get_entry_target().global_position
 	var task_ctrl := main.get_node("ServicesRoot/TwiglingTaskCtrl") as TwiglingTaskCtrl
-	var endpoint := {"region_id": "root_surface", "facility_instance_id": "facility_11000_0001", "storage_key": "input"}
+	var endpoint := {"region_id": "root_surface", "facility_instance_id": "facility_11002_0001", "storage_key": "storage"}
 	var request := TwiglingHarvestRequest.new().setup(
 		TwiglingWorkRequest.Mode.ONE_SHOT, &"root_surface", 40000, 1000, endpoint, 20
 	)
@@ -59,7 +59,7 @@ func _ready() -> void:
 	if not _expect(snapshot_result.succeeded, "HARVESTING 快照应该能够构建：%s" % snapshot_result.message):
 		return
 	var snapshot := snapshot_result.changes["snapshot"] as Dictionary
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 9, "WT-084 存档必须使用 schema v9。"):
+	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 10, "WT-090 后的正式存档必须使用 schema v10。"):
 		return
 	main.queue_free()
 	await get_tree().process_frame
@@ -85,7 +85,7 @@ func _ready() -> void:
 	if not _expect(restored_save.restore_snapshot(snapshot).succeeded, "HARVESTING 快照应该完成恢复。"):
 		return
 	var target := restored_main.get_node(
-		"WorldRoot/RegionHost/RootSurfaceFormal/Interactables/SimplePurifier01/InputContainer"
+		"WorldRoot/RegionHost/RootSurfaceFormal/Interactables/StorageChest01/StorageContainer"
 	) as ItemContainerComp
 	for _frame: int in 900:
 		await get_tree().physics_frame

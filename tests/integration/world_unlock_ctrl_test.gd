@@ -138,7 +138,8 @@ func _ready() -> void:
 
 	delayed_info.conds.assign(original_delayed_conditions)
 	empty_summary_info.summary_text = original_empty_summary
-	main.free()
+	main.queue_free()
+	await get_tree().process_frame
 	print("[WorldTreeTest] WT-010 world unlock ctrl passed")
 	get_tree().quit(0)
 
