@@ -9,6 +9,7 @@
 [ext_resource type="Script" uid="uid://buewtpj0i06no" path="res://scripts/components/facility_ui_comp.gd" id="7_urscx"]
 [ext_resource type="PackedScene" uid="uid://bedesay6pj13c" path="res://scenes/ui/facility/processing_view.tscn" id="8_3mgt4"]
 [ext_resource type="Script" path="res://scripts/components/facility_save_comp.gd" id="9_save"]
+[ext_resource type="Script" path="res://scripts/components/work_point_comp.gd" id="10_work_point"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_wxuo1"]
 radius = 48.0
@@ -30,17 +31,24 @@ script = ExtResource("3_vkn6b")
 [node name="OutputContainer" type="Node" parent="." unique_id=414263562]
 script = ExtResource("3_vkn6b")
 
-[node name="InputStorageBinder" type="Node" parent="." unique_id=603187207 node_paths=PackedStringArray("facility_comp", "container")]
+[node name="FacilityWorkPoint" type="Node2D" parent="."]
+position = Vector2(0, 24)
+script = ExtResource("10_work_point")
+waiting_capacity = 2
+
+[node name="InputStorageBinder" type="Node" parent="." unique_id=603187207 node_paths=PackedStringArray("facility_comp", "work_point", "container")]
 script = ExtResource("4_vkn6b")
 facility_comp = NodePath("../FacilityComp")
 storage_key = &"input"
+work_point = NodePath("../FacilityWorkPoint")
 container = NodePath("../InputContainer")
 
-[node name="OutputStorageBinder" type="Node" parent="." unique_id=810735248 node_paths=PackedStringArray("facility_comp", "container")]
+[node name="OutputStorageBinder" type="Node" parent="." unique_id=810735248 node_paths=PackedStringArray("facility_comp", "work_point", "container")]
 script = ExtResource("4_vkn6b")
 facility_comp = NodePath("../FacilityComp")
 storage_key = &"output"
 allow_transfer_delivery = false
+work_point = NodePath("../FacilityWorkPoint")
 container = NodePath("../OutputContainer")
 
 [node name="ProcessingComp" type="Node" parent="." unique_id=1355608451 node_paths=PackedStringArray("facility_comp", "input_container", "output_container")]

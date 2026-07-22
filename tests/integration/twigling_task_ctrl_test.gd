@@ -304,6 +304,11 @@ func _test_request_and_scheduling_contracts(
 		if order.request_id == capped_id:
 			capped_order_count += 1
 			capped_commitment += order.get_unfinished_commitment_amount()
+			var has_ticket: bool = task_ctrl.transfer_work_ctrl.has_order_work_point_ticket(order.order_id)
+			if order.status == TwiglingWorkOrder.Status.PENDING and has_ticket:
+				return SystemResult.failure("PENDING 订单不得持有 WorkPoint 软票据。")
+			if order.status == TwiglingWorkOrder.Status.ACTIVE and not has_ticket:
+				return SystemResult.failure("ACTIVE 订单必须与执行者原子取得 WorkPoint 软票据。")
 	if capped_order_count != 2 or capped_commitment != 6:
 		return SystemResult.failure("ACTIVE 与 PENDING 订单的总承诺必须精确限制为一次性目标量。")
 	if not task_ctrl.request_cancel(capped_id).succeeded or not task_ctrl.get_orders().is_empty():

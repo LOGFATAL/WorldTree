@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" uid="uid://b01eygegpj0r8" path="res://scripts/components/facility_comp.gd" id="1_facility"]
 [ext_resource type="Texture2D" path="res://assets/art/placeholder/interactables/storage_chest_placeholder_32x32.png" id="2_texture"]
@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/components/facility_save_comp.gd" id="7_save"]
 [ext_resource type="Script" uid="uid://vcx6k05p18be" path="res://scripts/components/interactable_comp.gd" id="8_interactable"]
 [ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="9_navigation_blocker"]
+[ext_resource type="Script" path="res://scripts/components/work_point_comp.gd" id="10_work_point"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
 size = Vector2(24, 12)
@@ -41,10 +42,17 @@ instance_id = &"facility_11002_0001"
 [node name="StorageContainer" type="Node" parent="."]
 script = ExtResource("3_container")
 
-[node name="StorageBinder" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "container")]
+[node name="StorageWorkPoint" type="Node2D" parent="."]
+position = Vector2(0, 24)
+script = ExtResource("10_work_point")
+access_capacity = 2
+waiting_capacity = 2
+
+[node name="StorageBinder" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "work_point", "container")]
 script = ExtResource("4_binder")
 facility_comp = NodePath("../FacilityComp")
 storage_key = &"storage"
+work_point = NodePath("../StorageWorkPoint")
 container = NodePath("../StorageContainer")
 
 [node name="FacilityUiComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "detail_target")]

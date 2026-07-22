@@ -13,6 +13,9 @@ class_name FacilityStorageBinder
 # 是否允许小人向该存储组交付物品。
 @export var allow_transfer_delivery: bool = true
 
+# 该存储组用于 AI 搬运时的显式空间操作点；为空时仍可供玩家和存档使用。
+@export var work_point: WorkPointComp = null
+
 # 接收并保存该存储组运行时物品的容器。
 @export var container: ItemContainerComp = null
 
@@ -55,6 +58,12 @@ func can_transfer_pickup() -> bool:
 # 形参：无。
 func can_transfer_delivery() -> bool:
 	return allow_transfer_delivery
+
+
+# 返回该 Binder 是否具备完整的 AI 搬运空间合同。
+# 形参：无。
+func can_serve_transfer() -> bool:
+	return is_instance_valid(work_point)
 
 
 # 无副作用地建立目标容器应用指定等级配置的槽位计划。

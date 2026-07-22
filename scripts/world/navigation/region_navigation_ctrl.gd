@@ -331,6 +331,21 @@ func validate_region_targets() -> SystemResult:
 		var travel := node as TravelComp
 		if travel.allow_region_actors and not is_world_position_walkable(travel.region_actor_travel_point.global_position):
 			return SystemResult.failure("区域 TravelPoint %s 不在可走格。" % travel.get_path())
+	var occupied_work_cells: Dictionary = {}
+	var work_points: Array[WorkPointComp] = []
+	for node: Node in _region_ctrl.find_children("*", "WorkPointComp", true, false):
+		work_points.append(node as WorkPointComp)
+	work_points.sort_custom(func(left: WorkPointComp, right: WorkPointComp) -> bool:
+		return String(left.get_path()) < String(right.get_path())
+	)
+	for work_point: WorkPointComp in work_points:
+		var validation := work_point.validate_layout(self)
+		if not validation.succeeded:
+			return SystemResult.failure("WorkPoint %s 布局无效：%s" % [work_point.get_path(), validation.message])
+		for cell: Vector2i in validation.changes["cells"]:
+			if occupied_work_cells.has(cell):
+				return SystemResult.failure("WorkPoint %s 与其他操作点占用同一导航格。" % work_point.get_path())
+			occupied_work_cells[cell] = work_point.get_path()
 	return SystemResult.success("区域导航目标合同有效。")
 
 

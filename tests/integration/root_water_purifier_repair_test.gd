@@ -40,6 +40,8 @@ func _test_scene_contract(root_surface: RegionCtrl) -> bool:
 	var broken_facility := broken.get_node("FacilityComp") as FacilityComp
 	var broken_visual := broken.get_node("Visuals/BrokenVisual") as Sprite2D
 	var active_visual := broken.get_node("Visuals/ActiveVisual") as Sprite2D
+	var normal_work_point := normal.get_node("FacilityWorkPoint") as WorkPointComp
+	var broken_work_point := broken.get_node("FacilityWorkPoint") as WorkPointComp
 
 	if not _expect(normal.position == Vector2(640, 512), "原净水器地图位置不能被修复设施替换。"):
 		return false
@@ -54,6 +56,16 @@ func _test_scene_contract(root_surface: RegionCtrl) -> bool:
 	if not _expect(normal_facility.level == 1 and broken_facility.level == 0, "两座净水器的初始等级应该彼此独立。"):
 		return false
 	if not _expect(broken_visual.visible and not active_visual.visible, "Lv0 净水器应该只显示破损视觉。"):
+		return false
+	var normal_input := normal.get_node("InputStorageBinder") as FacilityStorageBinder
+	var normal_output := normal.get_node("OutputStorageBinder") as FacilityStorageBinder
+	var broken_input := broken.get_node("InputStorageBinder") as FacilityStorageBinder
+	var broken_output := broken.get_node("OutputStorageBinder") as FacilityStorageBinder
+	if not _expect(normal_input.work_point == normal_work_point and normal_output.work_point == normal_work_point,
+		"正常净水器 input/output 必须共用单人设施 WorkPoint。"):
+		return false
+	if not _expect(broken_input.work_point == broken_work_point and broken_output.work_point == broken_work_point,
+		"破损净水器修复前后必须保留同一个 WorkPoint。"):
 		return false
 	var visuals_share_pivot := broken_visual.offset == Vector2(0, -32) and active_visual.offset == Vector2(0, -32)
 	if not _expect(visuals_share_pivot, "双视觉应该共用底部中心基准。"):

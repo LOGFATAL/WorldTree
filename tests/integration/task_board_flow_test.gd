@@ -85,6 +85,31 @@ func _test_candidate_catalogs(task_ctrl: TwiglingTaskCtrl) -> bool:
 		return false
 	if not _expect(not _has_endpoint(deliveries, "facility_11000_0001", "output"), "加工 output 不能作为 delivery。"):
 		return false
+	var chest := task_ctrl.region_host_ctrl.initial_region.get_node(
+		"Interactables/StorageChest01"
+	) as Node2D
+	var chest_binder := chest.get_node("StorageBinder") as FacilityStorageBinder
+	var saved_work_point := chest_binder.work_point
+	chest_binder.work_point = null
+	var without_work_point := task_ctrl.get_transfer_pickup_candidates()
+	if not _expect(
+		not _has_endpoint(without_work_point, "facility_11002_0001", "storage"),
+		"没有 WorkPoint 的 Binder 不能出现在 AI pickup 候选中。"
+	):
+		chest_binder.work_point = saved_work_point
+		return false
+	var invalid_request := TwiglingTransferRequest.new().setup(
+		TwiglingWorkRequest.Mode.STANDING,
+		_build_endpoint("root_surface", "facility_11002_0001", "storage"),
+		_build_endpoint("root_surface", "facility_11000_0001", "input"),
+		1000,
+		1,
+		1
+	)
+	if not _expect(not task_ctrl.try_post_request(invalid_request).succeeded, "没有 WorkPoint 的 Binder 不能发布搬运需求。"):
+		chest_binder.work_point = saved_work_point
+		return false
+	chest_binder.work_point = saved_work_point
 	for item: Dictionary in task_ctrl.get_item_candidates():
 		if int(item["item_id"]) == 1000:
 			return true
@@ -99,6 +124,12 @@ func _has_endpoint(candidates: Array[Dictionary], instance_id: String, storage_k
 		if endpoint["facility_instance_id"] == instance_id and endpoint["storage_key"] == storage_key:
 			return true
 	return false
+
+
+# 构造稳定的三元设施存储端点。
+# region_id/facility_id/storage_key：端点的三个稳定身份字段。
+func _build_endpoint(region_id: String, facility_id: String, storage_key: String) -> Dictionary:
+	return {"region_id": region_id, "facility_instance_id": facility_id, "storage_key": storage_key}
 
 
 # 在 OptionButton 中选择指定稳定设施存储端点。

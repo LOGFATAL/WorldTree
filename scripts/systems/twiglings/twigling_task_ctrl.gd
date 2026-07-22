@@ -596,12 +596,22 @@ func finish_restore() -> void:
 		return
 	_restoring = false
 	_transaction_locked = true
-	for order: TwiglingTransferOrder in get_orders():
+	var restore_orders := get_orders()
+	restore_orders.sort_custom(func(left: TwiglingTransferOrder, right: TwiglingTransferOrder) -> bool:
+		var left_request := get_request(left.request_id)
+		var right_request := get_request(right.request_id)
+		if left_request.created_index != right_request.created_index:
+			return left_request.created_index < right_request.created_index
+		return left.created_index < right.created_index
+	)
+	for order: TwiglingTransferOrder in restore_orders:
 		if order.status == TwiglingWorkOrder.Status.ACTIVE:
-			var result: SystemResult = transfer_work_ctrl.start_order_navigation(order)
+			var result: SystemResult = transfer_work_ctrl.claim_order_work_point(order)
+			if result.succeeded:
+				result = transfer_work_ctrl.start_order_navigation(order)
 			if not result.succeeded:
 				order.status = TwiglingWorkOrder.Status.WAITING
-				order.wait_reason = TwiglingTransferOrder.WaitReason.NO_PATH
+				order.wait_reason = _get_work_point_wait_reason(result)
 		elif order.status == TwiglingWorkOrder.Status.WAITING:
 			transfer_work_ctrl.resume_waiting_order(order)
 	_transaction_locked = false
@@ -940,7 +950,9 @@ func _try_assign_order(order: TwiglingTransferOrder) -> bool:
 	order.assigned_twigling_id = candidate.actor_instance_id
 	order.wait_reason = TwiglingTransferOrder.WaitReason.NONE
 	_twigling_order_ids[candidate.actor_instance_id] = order.order_id
-	var navigation_result: SystemResult = transfer_work_ctrl.start_order_navigation(order)
+	var navigation_result: SystemResult = transfer_work_ctrl.claim_order_work_point(order)
+	if navigation_result.succeeded:
+		navigation_result = transfer_work_ctrl.start_order_navigation(order)
 	if not navigation_result.succeeded:
 		_twigling_order_ids.erase(candidate.actor_instance_id)
 		order.status = TwiglingWorkOrder.Status.PENDING
@@ -950,6 +962,14 @@ func _try_assign_order(order: TwiglingTransferOrder) -> bool:
 		return false
 	order_changed.emit(order.order_id)
 	return true
+
+
+# 把 WorkCtrl 失败原因映射为可保存的等待原因。
+# result：WorkPoint 认领或导航失败结果。
+func _get_work_point_wait_reason(result: SystemResult) -> TwiglingTransferOrder.WaitReason:
+	return TwiglingTransferOrder.WaitReason.ACCESS_BUSY \
+		if result.changes.get("reason", &"") == &"ACCESS_BUSY" \
+		else TwiglingTransferOrder.WaitReason.NO_PATH
 
 
 # 从全部合格空闲小人中按路径距离和稳定 ID 选择执行者。
@@ -1162,6 +1182,11 @@ func _validate_runtime_state() -> SystemResult:
 		var validation := transfer_order.validate_invariants(false)
 		if not validation.succeeded:
 			return validation
+		var has_work_point: bool = transfer_work_ctrl.has_order_work_point_ticket(transfer_order.order_id)
+		if transfer_order.status == TwiglingWorkOrder.Status.PENDING and has_work_point:
+			return SystemResult.failure("PENDING 订单持有了 WorkPoint 软票据。")
+		if transfer_order.status == TwiglingWorkOrder.Status.ACTIVE and not has_work_point:
+			return SystemResult.failure("ACTIVE 订单缺少 WorkPoint 软票据。")
 		var request := get_request(order.request_id) as TwiglingTransferRequest
 		if not is_instance_valid(request) or not _order_matches_request(transfer_order, request):
 			return SystemResult.failure("活动订单与所属需求不一致。")

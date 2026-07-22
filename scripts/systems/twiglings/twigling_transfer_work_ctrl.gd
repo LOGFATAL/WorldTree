@@ -17,8 +17,14 @@ enum EndpointAccess {
 # 当前 Main 的唯一嫩枝名册。
 @export var twigling_roster_ctrl: TwiglingRosterCtrl = null
 
-# 每张活动订单的临时到达目标；不是存档、WorkPoint 票据或设施占用。
-var _arrival_targets: Dictionary[StringName, Node2D] = {}
+# 活动订单到当前阶段 WorkPoint 的临时索引；不进入存档。
+var _order_work_points: Dictionary[StringName, WorkPointComp] = {}
+
+# 已经绑定队列变化回调的 WorkPoint 运行时实例 ID。
+var _connected_work_points: Dictionary[int, bool] = {}
+
+# 已安排 deferred 重试的 WorkPoint 运行时实例 ID。
+var _work_point_retry_scheduled: Dictionary[int, bool] = {}
 
 # 已经绑定导航回调的嫩枝稳定 ID。
 var _connected_twigling_ids: Dictionary[StringName, bool] = {}
@@ -38,11 +44,15 @@ func _ready() -> void:
 		_connect_twigling(twigling)
 
 
-# Main 整体销毁时清理临时导航目标，不触发订单业务终结。
+# Main 整体销毁时释放临时 WorkPoint 状态，不触发订单业务终结。
 # 形参：无。
 func _exit_tree() -> void:
 	_shutting_down = true
-	_arrival_targets.clear()
+	for order_id: StringName in _order_work_points.keys():
+		_release_order_work_point(order_id)
+	_order_work_points.clear()
+	_connected_work_points.clear()
+	_work_point_retry_scheduled.clear()
 
 
 # 根据精确稳定端点解析当前区域、设施存档组件和容器。
@@ -63,14 +73,13 @@ func resolve_endpoint(endpoint: Dictionary, access: EndpointAccess = EndpointAcc
 	var access_validation := _validate_binder_access(binder, access)
 	if not access_validation.succeeded:
 		return access_validation
-	var anchor := _find_facility_anchor(facility.facility_comp)
-	if not is_instance_valid(anchor):
-		return SystemResult.failure("搬运端点缺少导航锚点。", {"reason": &"TARGET_INVALID"})
+	if not binder.can_serve_transfer():
+		return SystemResult.failure("搬运端点缺少 WorkPoint。", {"reason": &"TARGET_INVALID"})
 	return SystemResult.success("搬运端点有效。", {
 		"region": region,
 		"facility": facility,
 		"binder": binder,
-		"anchor": anchor,
+		"work_point": binder.work_point,
 	})
 
 
@@ -127,7 +136,7 @@ func get_endpoint_candidates(access: EndpointAccess) -> Array[Dictionary]:
 			if info == null:
 				continue
 			for binder: FacilityStorageBinder in facility.storage_binders:
-				if not is_instance_valid(binder) or not binder.is_storage_available():
+				if not is_instance_valid(binder) or not binder.is_storage_available() or not binder.can_serve_transfer():
 					continue
 				if not _validate_binder_access(binder, access).succeeded:
 					continue
@@ -197,15 +206,38 @@ func can_assign_order(order: TwiglingTransferOrder, twigling: TwiglingCtrl) -> S
 		return SystemResult.failure("搬运订单和执行者必须属于同一区域。")
 	if not region.is_region_active() or twigling.inventory.get_total_amount() != 0 or twigling.nav_ctrl.is_navigating():
 		return SystemResult.failure("执行者当前不能领取搬运订单。")
-	var target_result_position := _get_arrival_target(order, order.source_endpoint, "source", EndpointAccess.PICKUP)
-	if not target_result_position.succeeded:
-		return target_result_position
+	var work_point := source_result.changes["work_point"] as WorkPointComp
+	var enqueue_validation := work_point.can_enqueue(order.order_id)
+	if not enqueue_validation.succeeded:
+		return enqueue_validation
+	var entry_target := work_point.get_entry_target()
+	if not is_instance_valid(entry_target):
+		return SystemResult.failure("来源 WorkPoint 缺少有效接近点。")
 	var path_result := region.region_navigation_ctrl.build_path(
-		twigling, target_result_position.changes["target"] as Node2D
+		twigling, entry_target
 	)
 	return path_result if not path_result.succeeded else SystemResult.success("搬运订单可以分配。", {
 		"distance": _calculate_path_distance(twigling.global_position, path_result.changes["path"]),
 	})
+
+
+# 在 TaskCtrl 事务内为当前阶段原子提交软票据。
+# order：已经写入阶段和执行者、但尚未发布变化信号的订单。
+func claim_order_work_point(order: TwiglingTransferOrder) -> SystemResult:
+	if not is_instance_valid(order) or order.status != TwiglingWorkOrder.Status.ACTIVE:
+		return SystemResult.failure("搬运订单尚未进入可认领状态。")
+	if _order_work_points.has(order.order_id):
+		return SystemResult.success("搬运订单已经持有 WorkPoint 软票据。")
+	var endpoint_result := _resolve_order_phase_endpoint(order)
+	if not endpoint_result.succeeded:
+		return endpoint_result
+	var work_point := endpoint_result.changes["work_point"] as WorkPointComp
+	var enqueue_result := work_point.try_enqueue(order.order_id)
+	if not enqueue_result.succeeded:
+		return SystemResult.failure(enqueue_result.message, {"reason": &"ACCESS_BUSY"})
+	_order_work_points[order.order_id] = work_point
+	_connect_work_point(work_point)
+	return SystemResult.success("搬运订单 WorkPoint 软票据已经提交。")
 
 
 # 从订单当前阶段开始或重新开始导航；不修改订单公共归属。
@@ -216,21 +248,14 @@ func start_order_navigation(order: TwiglingTransferOrder) -> SystemResult:
 	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
 	if not is_instance_valid(twigling):
 		return SystemResult.failure("搬运订单执行者不存在。")
-	var endpoint := order.source_endpoint if order.phase in [
-		TwiglingTransferOrder.Phase.TO_SOURCE,
-		TwiglingTransferOrder.Phase.RETURN_TO_SOURCE,
-	] else order.target_endpoint
-	var access := EndpointAccess.PICKUP
-	if order.phase != TwiglingTransferOrder.Phase.TO_SOURCE:
-		access = EndpointAccess.DELIVERY
-	var role := "source" if order.phase in [
-		TwiglingTransferOrder.Phase.TO_SOURCE,
-		TwiglingTransferOrder.Phase.RETURN_TO_SOURCE,
-	] else "target"
-	var target_result := _get_arrival_target(order, endpoint, role, access)
-	if not target_result.succeeded:
-		return target_result
-	var navigation_result := twigling.nav_ctrl.try_navigate_to(target_result.changes["target"] as Node2D)
+	var claim_result := claim_order_work_point(order)
+	if not claim_result.succeeded:
+		return claim_result
+	var work_point := _order_work_points[order.order_id] as WorkPointComp
+	var target := work_point.get_navigation_target(order.order_id)
+	if not is_instance_valid(target):
+		return SystemResult.failure("搬运订单 WorkPoint 没有可用导航目标。", {"reason": &"ACCESS_BUSY"})
+	var navigation_result := twigling.nav_ctrl.try_navigate_to(target)
 	if not navigation_result.succeeded:
 		return SystemResult.failure("搬运订单导航未能开始。", {"reason": &"NO_PATH"})
 	return navigation_result
@@ -264,6 +289,8 @@ func request_cancel_order(order: TwiglingTransferOrder) -> SystemResult:
 func resume_waiting_order(order: TwiglingTransferOrder) -> SystemResult:
 	if not is_instance_valid(order) or order.status != TwiglingWorkOrder.Status.WAITING:
 		return SystemResult.success()
+	if order.wait_reason == TwiglingTransferOrder.WaitReason.ACCESS_BUSY:
+		return _restart_active_navigation(order)
 	if order.phase == TwiglingTransferOrder.Phase.TO_TARGET:
 		var target_result := resolve_endpoint(order.target_endpoint, EndpointAccess.DELIVERY)
 		if target_result.succeeded:
@@ -344,13 +371,14 @@ func _on_navigation_completed(target: Node2D, twigling_id: StringName) -> void:
 	if not task_ctrl.begin_transfer_transaction(order.order_id):
 		_on_navigation_completed.call_deferred(target, twigling_id)
 		return
-	match order.phase:
-		TwiglingTransferOrder.Phase.TO_SOURCE:
-			_pickup_order(order)
-		TwiglingTransferOrder.Phase.TO_TARGET:
-			_deliver_order(order)
-		TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
-			_return_order_to_source(order)
+	if _prepare_arrived_access(order, target):
+		match order.phase:
+			TwiglingTransferOrder.Phase.TO_SOURCE:
+				_pickup_order(order)
+			TwiglingTransferOrder.Phase.TO_TARGET:
+				_deliver_order(order)
+			TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
+				_return_order_to_source(order)
 	if task_ctrl.is_transaction_locked():
 		task_ctrl.end_transfer_transaction()
 
@@ -368,6 +396,7 @@ func _on_navigation_failed(_target: Variant, reason: StringName, twigling_id: St
 	if not task_ctrl.begin_transfer_transaction(order.order_id):
 		_on_navigation_failed.call_deferred(_target, reason, twigling_id)
 		return
+	_release_order_work_point(order.order_id)
 	if order.phase == TwiglingTransferOrder.Phase.TO_SOURCE:
 		task_ctrl.release_transfer_order(order, TwiglingTransferOrder.WaitReason.NO_PATH)
 	elif order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
@@ -427,6 +456,7 @@ func _pickup_order(order: TwiglingTransferOrder) -> void:
 		return
 	order.planned_amount = available_amount
 	order.cargo_amount = available_amount
+	_release_order_work_point(order.order_id)
 	order.phase = TwiglingTransferOrder.Phase.TO_TARGET
 	order.status = TwiglingWorkOrder.Status.ACTIVE
 	order.wait_reason = TwiglingTransferOrder.WaitReason.NONE
@@ -435,7 +465,10 @@ func _pickup_order(order: TwiglingTransferOrder) -> void:
 	_get_task_ctrl().notify_transfer_order_changed(order.order_id)
 	var navigation_result := start_order_navigation(order)
 	if not navigation_result.succeeded:
-		_start_return_flow(order)
+		if navigation_result.changes.get("reason", &"") == &"ACCESS_BUSY":
+			_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.ACCESS_BUSY)
+		else:
+			_start_return_flow(order)
 
 
 # 到达目标后原子交货；目标满时，活动需求等待，停止需求立即退回。
@@ -452,6 +485,7 @@ func _deliver_order(order: TwiglingTransferOrder) -> void:
 	var items: Array[ItemStack] = [ItemStack.new(order.item_id, order.cargo_amount)]
 	var plan_result := twigling.inventory.build_transfer_plan(target, items)
 	if not plan_result.succeeded:
+		_release_order_access(order.order_id)
 		if _is_stopping(order):
 			_start_return_flow(order)
 		else:
@@ -460,21 +494,25 @@ func _deliver_order(order: TwiglingTransferOrder) -> void:
 	var source_plan := plan_result.changes["source_plan"] as Dictionary
 	var target_plan := plan_result.changes["target_plan"] as Dictionary
 	if not twigling.inventory.commit_slot_plan(source_plan, false):
+		_release_order_access(order.order_id)
 		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.TARGET_FULL)
 		return
 	if not target.commit_slot_plan(target_plan, false):
 		twigling.inventory.rollback_slot_plan(source_plan)
+		_release_order_access(order.order_id)
 		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.TARGET_FULL)
 		return
 	var delivered_amount := order.cargo_amount
 	twigling.inventory.publish_slot_plan(source_plan)
 	target.publish_slot_plan(target_plan)
+	_release_order_work_point(order.order_id)
 	_get_task_ctrl().finish_transfer_order(order, TwiglingWorkOrder.Status.COMPLETED, delivered_amount)
 
 
 # 开始携货退回来源；容量或路径不足时直接进入本订单 cargo 掉地流程。
 # order：已经携货的活动订单。
 func _start_return_flow(order: TwiglingTransferOrder) -> SystemResult:
+	_release_order_work_point(order.order_id)
 	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
 	var source_result := resolve_endpoint(order.source_endpoint, EndpointAccess.DELIVERY)
 	if not is_instance_valid(twigling) or not source_result.succeeded:
@@ -517,6 +555,7 @@ func _return_order_to_source(order: TwiglingTransferOrder) -> void:
 		return
 	twigling.inventory.publish_slot_plan(source_plan)
 	source.publish_slot_plan(target_plan)
+	_release_order_work_point(order.order_id)
 	_get_task_ctrl().finish_transfer_order(order, TwiglingWorkOrder.Status.CANCELLED, 0)
 
 
@@ -562,6 +601,9 @@ func _restart_active_navigation(order: TwiglingTransferOrder) -> SystemResult:
 	var result := start_order_navigation(order)
 	if result.succeeded:
 		return result
+	if result.changes.get("reason", &"") == &"ACCESS_BUSY":
+		_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.ACCESS_BUSY)
+		return result
 	if order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
 		return _drop_order_cargo(order)
 	_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.NO_PATH)
@@ -583,51 +625,103 @@ func _is_stopping(order: TwiglingTransferOrder) -> bool:
 # 判断导航完成目标是否仍是该订单当前阶段的目标。
 # order：活动订单；target：导航层报告的目标节点。
 func _is_expected_target(order: TwiglingTransferOrder, target: Node2D) -> bool:
-	var role := "source" if order.phase in [
-		TwiglingTransferOrder.Phase.TO_SOURCE,
-		TwiglingTransferOrder.Phase.RETURN_TO_SOURCE,
-	] else "target"
-	return _arrival_targets.get(_target_key(order.order_id, role)) == target
+	var work_point := _order_work_points.get(order.order_id) as WorkPointComp
+	return is_instance_valid(work_point) and work_point.get_navigation_target(order.order_id) == target
 
 
-# 为端点创建临时、可走且不占用 WorkPoint 的到达目标。
-# order：活动订单；endpoint：目标端点；role：source/target；access：本次物流用途。
-func _get_arrival_target(
-	order: TwiglingTransferOrder,
-	endpoint: Dictionary,
-	role: String,
-	access: EndpointAccess
-) -> SystemResult:
-	var key := _target_key(order.order_id, role)
-	var existing := _arrival_targets.get(key) as Node2D
-	if is_instance_valid(existing):
-		return SystemResult.success("搬运到达目标已经存在。", {"target": existing})
-	var endpoint_result := resolve_endpoint(endpoint, access)
-	if not endpoint_result.succeeded:
-		return endpoint_result
-	var region := endpoint_result.changes["region"] as RegionCtrl
-	var anchor := endpoint_result.changes["anchor"] as Node2D
-	var search_centers: Array[Vector2] = [
-		anchor.global_position + Vector2(0, 64),
-		anchor.global_position + Vector2(0, -64),
-		anchor.global_position + Vector2(-64, 0),
-		anchor.global_position + Vector2(64, 0),
-	]
-	var position_result := SystemResult.failure("附近没有可走到达位置。")
-	for search_center: Vector2 in search_centers:
-		position_result = region.region_navigation_ctrl.find_available_position(search_center, {}, 2)
-		if position_result.succeeded:
-			break
-	if not position_result.succeeded:
-		position_result = region.region_navigation_ctrl.find_available_position(anchor.global_position, {}, -1)
-	if not position_result.succeeded:
-		return position_result
-	var target := Marker2D.new()
-	target.name = "Wt083Arrival_%s_%s" % [String(order.order_id), role]
-	region.add_child(target)
-	target.global_position = position_result.changes["position"] as Vector2
-	_arrival_targets[key] = target
-	return SystemResult.success("搬运到达目标已经建立。", {"target": target})
+# 到达软目标后按稳定顺序申请硬槽；等待点获槽后继续走到 AccessSlot。
+# order/target：当前订单和导航层报告的 WorkPoint 锚点。
+func _prepare_arrived_access(order: TwiglingTransferOrder, target: Node2D) -> bool:
+	var work_point := _order_work_points.get(order.order_id) as WorkPointComp
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	if not is_instance_valid(work_point) or not is_instance_valid(twigling):
+		return false
+	if not work_point.has_access(order.order_id):
+		if not work_point.mark_arrived(order.order_id).succeeded:
+			return false
+		if not work_point.try_acquire_access(order.order_id, twigling).succeeded:
+			return false
+	var access_target := work_point.get_navigation_target(order.order_id)
+	if access_target == target:
+		return true
+	var navigation_result := twigling.nav_ctrl.try_navigate_to(access_target)
+	if navigation_result.succeeded:
+		return false
+	_release_order_work_point(order.order_id)
+	_get_task_ctrl().set_transfer_order_waiting(order, TwiglingTransferOrder.WaitReason.NO_PATH)
+	return false
+
+
+# 返回当前阶段对应的稳定端点和 WorkPoint。
+# order：已经具有 TO_SOURCE、TO_TARGET 或 RETURN_TO_SOURCE 阶段的订单。
+func _resolve_order_phase_endpoint(order: TwiglingTransferOrder) -> SystemResult:
+	if order.phase == TwiglingTransferOrder.Phase.TO_SOURCE:
+		return resolve_endpoint(order.source_endpoint, EndpointAccess.PICKUP)
+	if order.phase == TwiglingTransferOrder.Phase.TO_TARGET:
+		return resolve_endpoint(order.target_endpoint, EndpointAccess.DELIVERY)
+	if order.phase == TwiglingTransferOrder.Phase.RETURN_TO_SOURCE:
+		return resolve_endpoint(order.source_endpoint, EndpointAccess.DELIVERY)
+	return SystemResult.failure("搬运订单当前阶段没有 WorkPoint。")
+
+
+# 绑定 WorkPoint 的队列变化，并合并安排等待订单重试。
+# work_point：当前订单正在使用的空间操作点。
+func _connect_work_point(work_point: WorkPointComp) -> void:
+	var instance_id := work_point.get_instance_id()
+	if _connected_work_points.has(instance_id):
+		return
+	_connected_work_points[instance_id] = true
+	work_point.queue_changed.connect(_on_work_point_queue_changed.bind(work_point))
+	work_point.access_changed.connect(_on_work_point_access_changed.bind(work_point))
+
+
+func _on_work_point_queue_changed(work_point: WorkPointComp) -> void:
+	_schedule_work_point_retry(work_point)
+
+
+func _on_work_point_access_changed(_owner_id: StringName, work_point: WorkPointComp) -> void:
+	_schedule_work_point_retry(work_point)
+
+
+func _schedule_work_point_retry(work_point: WorkPointComp) -> void:
+	if _shutting_down or not is_instance_valid(work_point):
+		return
+	var instance_id := work_point.get_instance_id()
+	if _work_point_retry_scheduled.has(instance_id):
+		return
+	_work_point_retry_scheduled[instance_id] = true
+	_retry_work_point_orders.call_deferred(work_point)
+
+
+# 在领域事务外重试等待队列和已经到场但尚未获槽的订单。
+# work_point：刚刚释放队列容量或硬槽的操作点。
+func _retry_work_point_orders(work_point: WorkPointComp) -> void:
+	if not is_instance_valid(work_point):
+		return
+	_work_point_retry_scheduled.erase(work_point.get_instance_id())
+	var task_ctrl := _get_task_ctrl()
+	for order: TwiglingTransferOrder in task_ctrl.get_orders():
+		var endpoint_result := _resolve_order_phase_endpoint(order)
+		if not endpoint_result.succeeded or endpoint_result.changes["work_point"] != work_point:
+			continue
+		if order.status == TwiglingWorkOrder.Status.WAITING \
+			and order.wait_reason == TwiglingTransferOrder.WaitReason.ACCESS_BUSY:
+			if task_ctrl.begin_transfer_transaction(order.order_id):
+				resume_waiting_order(order)
+				task_ctrl.end_transfer_transaction()
+			return
+		if order.status != TwiglingWorkOrder.Status.ACTIVE or not work_point.has_arrived(order.order_id):
+			continue
+		var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+		if not is_instance_valid(twigling) or twigling.nav_ctrl.is_navigating():
+			continue
+		if not task_ctrl.begin_transfer_transaction(order.order_id):
+			_schedule_work_point_retry(work_point)
+			return
+		if work_point.try_acquire_access(order.order_id, twigling).succeeded:
+			start_order_navigation(order)
+		task_ctrl.end_transfer_transaction()
+		return
 
 
 # 绑定单只嫩枝的导航完成、失败、取消和退出事件。
@@ -659,29 +753,38 @@ func bind_twigling(twigling: TwiglingCtrl) -> void:
 # twigling_id：即将退出的小人稳定 ID。
 func _on_twigling_exiting(twigling_id: StringName) -> void:
 	_connected_twigling_ids.erase(twigling_id)
-# 删除某张订单的临时导航目标。
+
+
+# 删除某张订单的临时 WorkPoint 票据和硬占用。
 # order_id：订单稳定 ID。
 func clear_order_runtime(order_id: StringName) -> void:
-	var prefix := String(order_id) + "|"
-	var keys: Array[StringName] = []
-	for key: StringName in _arrival_targets:
-		if String(key).begins_with(prefix):
-			keys.append(key)
-	for key: StringName in keys:
-		var target := _arrival_targets[key]
-		if is_instance_valid(target):
-			target.queue_free()
-		_arrival_targets.erase(key)
+	_release_order_work_point(order_id)
+
+
+# 返回订单当前是否持有 WorkPoint 软票据，供领域不变量与测试查询。
+# order_id：订单稳定 ID。
+func has_order_work_point_ticket(order_id: StringName) -> bool:
+	var work_point := _order_work_points.get(order_id) as WorkPointComp
+	return is_instance_valid(work_point) and order_id in work_point.get_ticket_owner_ids()
+
+
+func _release_order_access(order_id: StringName) -> void:
+	var work_point := _order_work_points.get(order_id) as WorkPointComp
+	if is_instance_valid(work_point):
+		work_point.release_access(order_id)
+
+
+func _release_order_work_point(order_id: StringName) -> void:
+	var work_point := _order_work_points.get(order_id) as WorkPointComp
+	if is_instance_valid(work_point):
+		work_point.release(order_id)
+	_order_work_points.erase(order_id)
+
+
 # 返回父级任务控制器；使用 Node 避免两个领域控制器形成脚本加载环。
 # 形参：无。
 func _get_task_ctrl() -> Node:
 	return get_parent()
-
-
-# 构造订单和端点角色的临时目标键。
-# order_id：稳定订单 ID；role：source 或 target。
-func _target_key(order_id: StringName, role: String) -> StringName:
-	return StringName("%s|%s" % [String(order_id), role])
 
 
 # 按设施稳定 instance_id 查询区域存档组件。
@@ -726,22 +829,13 @@ func _find_endpoint_binder(endpoint: Dictionary) -> SystemResult:
 # 验证 Binder 是否允许当前物流用途。
 # binder：端点存储组；access：取出、交付或不限定用途。
 func _validate_binder_access(binder: FacilityStorageBinder, access: EndpointAccess) -> SystemResult:
+	if not is_instance_valid(binder) or not binder.can_serve_transfer():
+		return SystemResult.failure("搬运端点缺少有效 WorkPoint。", {"reason": &"WORK_POINT_MISSING"})
 	if access == EndpointAccess.PICKUP and not binder.can_transfer_pickup():
 		return SystemResult.failure("搬运来源端点不允许 pickup。", {"reason": &"PICKUP_FORBIDDEN"})
 	if access == EndpointAccess.DELIVERY and not binder.can_transfer_delivery():
 		return SystemResult.failure("搬运目标端点不允许 delivery。", {"reason": &"DELIVERY_FORBIDDEN"})
 	return SystemResult.success()
-
-
-# 找到设施根节点作为导航锚点；不把设施根写入任务存档。
-# facility_comp：设施身份组件。
-func _find_facility_anchor(facility_comp: FacilityComp) -> Node2D:
-	var cursor := facility_comp.get_parent()
-	while cursor != null:
-		if cursor is Node2D:
-			return cursor as Node2D
-		cursor = cursor.get_parent()
-	return null
 
 
 # 计算已有路径的实际像素距离。

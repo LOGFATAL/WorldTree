@@ -20,6 +20,7 @@ enum WaitReason {
 	REGION_INACTIVE,
 	SOURCE_INVALID,
 	TARGET_INVALID,
+	ACCESS_BUSY,
 }
 
 # 搬运订单存档的精确字段集合。

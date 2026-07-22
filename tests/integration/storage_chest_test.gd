@@ -98,6 +98,7 @@ func _test_facility_components(chest: Node2D) -> bool:
 	var facility := chest.get_node("FacilityComp") as FacilityComp
 	var container := chest.get_node("StorageContainer") as ItemContainerComp
 	var binder := chest.get_node("StorageBinder") as FacilityStorageBinder
+	var work_point := chest.get_node("StorageWorkPoint") as WorkPointComp
 	var ui_comp := chest.get_node("FacilityUiComp") as FacilityUiComp
 	var save_comp := chest.get_node("FacilitySaveComp") as FacilitySaveComp
 	var interactable := chest.get_node("MainInteractable") as InteractableComp
@@ -108,6 +109,10 @@ func _test_facility_components(chest: Node2D) -> bool:
 	if not _expect(binder.storage_key == &"storage" and binder.container == container, "StorageBinder 应该绑定唯一 storage 容器。"):
 		return false
 	if not _expect(binder.facility_comp == facility, "StorageBinder 应该属于同一 FacilityComp。"):
+		return false
+	if not _expect(binder.work_point == work_point and binder.can_serve_transfer(), "StorageBinder 应显式引用 WorkPoint。"):
+		return false
+	if not _expect(work_point.access_capacity == 2 and work_point.waiting_capacity == 2, "储物箱应提供双工位队列。"):
 		return false
 	if not _expect(ui_comp.detail_target == binder, "FacilityUiComp 应该把 StorageBinder 作为详情目标。"):
 		return false
