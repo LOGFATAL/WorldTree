@@ -41,6 +41,9 @@ extends Node
 # 净水器场景中的真实加工组件。
 @onready var _processing_comp: ProcessingComp = $SimplePurifier/ProcessingComp
 
+# 第二台净水器的加工组件，用于验证首选配方实例隔离。
+@onready var _recovery_processing_comp: ProcessingComp = $RecoveryPurifier/ProcessingComp
+
 # 净水器场景中的主交互组件。
 @onready var _interactable: InteractableComp = $SimplePurifier/MainInteractable
 
@@ -63,7 +66,11 @@ func _ready() -> void:
 		return
 	if not _test_cursor_return_and_shortcuts():
 		return
+	if not _test_preferred_recipe_memory():
+		return
 	if not _test_processing_view_start():
+		return
+	if not _test_output_block_highlight():
 		return
 	if not _test_output_put_permission():
 		return
@@ -161,6 +168,31 @@ func _test_cursor_return_and_shortcuts() -> bool:
 	return _expect(_player_inventory.try_remove_item(1000, 80), "快捷转移测试结束后应该能够清理污水。")
 
 
+# 验证玩家选择会保存在当前设施实例，关闭重开恢复且不影响另一实例。
+# 形参：无。
+func _test_preferred_recipe_memory() -> bool:
+	if not _expect(_open_panel(), "首选配方测试应该能够打开面板。"):
+		return false
+	var detail_host := _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
+	var processing_view := detail_host.get_child(0) as ProcessingView
+	var recipe_option := processing_view.get_node("RecipeRow/RecipeOption") as OptionButton
+	if not _expect(_processing_comp.preferred_recipe_id == 0, "首次打开不能自动写入首选配方。"):
+		return false
+	recipe_option.item_selected.emit(recipe_option.selected)
+	if not _expect(_processing_comp.preferred_recipe_id == 1000, "玩家选择后应该记录当前设施首选配方。"):
+		return false
+	if not _expect(_recovery_processing_comp.preferred_recipe_id == 0, "另一设施实例不能共享首选配方。"):
+		return false
+	if not _expect(_panel.try_close_panel().succeeded and _open_panel(), "首选配方测试应该能够关闭并重开面板。"):
+		return false
+	detail_host = _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
+	processing_view = detail_host.get_child(0) as ProcessingView
+	recipe_option = processing_view.get_node("RecipeRow/RecipeOption") as OptionButton
+	if not _expect(recipe_option.get_selected_id() == 1000, "重开面板应该恢复当前设施首选配方。"):
+		return false
+	return _expect(_panel.try_close_panel().succeeded, "首选配方测试结束后应该能够关闭面板。")
+
+
 # 验证 ProcessingView 在关闭重开后恢复运行状态，并能请求延迟停止。
 # 形参：无。
 func _test_processing_view_start() -> bool:
@@ -214,6 +246,59 @@ func _test_processing_view_start() -> bool:
 	if not _expect(_input_container.try_remove_item(1000, 1), "加工视图测试应该能够清理剩余污水。"):
 		return false
 	return _expect(_output_container.try_remove_item(1001, 1), "加工视图测试应该能够清理产出净水。")
+
+
+# 验证输出等待和阻塞状态高亮整个 OutputView，解除后立即恢复普通边框。
+# 形参：无。
+func _test_output_block_highlight() -> bool:
+	if not _expect(_input_container.try_add_item(1000, 2), "输出高亮测试应该能够加入两轮污水。"):
+		return false
+	if not _expect(_open_panel(), "输出高亮测试应该能够打开面板。"):
+		return false
+	var detail_host := _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
+	var processing_view := detail_host.get_child(0) as ProcessingView
+	var output_panel := processing_view.get_node("StorageRow/OutputPanel") as PanelContainer
+	var process_button := processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
+	var normal_style := output_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if not _expect(is_zero_approx(normal_style.border_color.a), "空闲时输出边框应该透明。"):
+		return false
+	process_button.pressed.emit()
+	if not _expect(_output_container.try_add_item(1001, 50), "当前轮运行期间应该能够占满输出仓。"):
+		return false
+	_processing_comp._process(_processing_comp.active_duration)
+	var blocked_style := output_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if not _expect(_processing_comp.state == ProcessingComp.State.BLOCKED_OUTPUT, "输出占满后应该进入 BLOCKED_OUTPUT。"):
+		return false
+	if not _expect(blocked_style.border_color.a > 0.9, "BLOCKED_OUTPUT 应该高亮输出边框。"):
+		return false
+	if not _expect(_panel.try_close_panel().succeeded and _open_panel(), "阻塞状态应该能够关闭并重开面板。"):
+		return false
+	detail_host = _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
+	processing_view = detail_host.get_child(0) as ProcessingView
+	output_panel = processing_view.get_node("StorageRow/OutputPanel") as PanelContainer
+	var reopened_style := output_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if not _expect(reopened_style.border_color.a > 0.9, "重开面板应该恢复输出阻塞高亮。"):
+		return false
+	if not _expect(reopened_style.get_border_width(SIDE_LEFT) == 2, "普通和阻塞边框必须保持固定尺寸。"):
+		return false
+	if not _expect(_output_container.try_remove_item(1001, 1), "阻塞测试应该能够腾出当前轮空间。"):
+		return false
+	_processing_comp._process(0.0)
+	if not _expect(_processing_comp.state == ProcessingComp.State.WAITING_OUTPUT, "下一轮空间不足应该进入 WAITING_OUTPUT。"):
+		return false
+	if not _expect(_output_container.try_remove_item(1001, 1), "等待输出测试应该能够腾出下一轮空间。"):
+		return false
+	_processing_comp._process(0.0)
+	var running_style := output_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if not _expect(_processing_comp.state == ProcessingComp.State.RUNNING, "输出空间恢复后应该继续下一轮。"):
+		return false
+	if not _expect(is_zero_approx(running_style.border_color.a), "恢复 RUNNING 后输出边框应该立即透明。"):
+		return false
+	_processing_comp.request_stop()
+	_processing_comp._process(_processing_comp.active_duration)
+	if not _expect(_panel.try_close_panel().succeeded, "输出高亮测试结束后应该能够关闭面板。"):
+		return false
+	return _expect(_output_container.try_remove_item(1001, 50), "输出高亮测试应该能够清理全部净水。")
 
 
 # 验证 output 绑定只能取出，不能手动放入物品。

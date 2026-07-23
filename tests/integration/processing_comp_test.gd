@@ -15,6 +15,8 @@ var _fixture_index: int = 0
 func _ready() -> void:
 	if not _expect(ConfigDb.is_loaded(), "ConfigDb 应在加工测试开始前完成加载。"):
 		return
+	if not _test_preferred_recipe_contract():
+		return
 	if not _test_first_start_guards():
 		return
 	if not _test_multiple_cycles_and_input_shortage():
@@ -34,6 +36,32 @@ func _ready() -> void:
 
 	print("[WorldTreeTest] FLOW-04 continuous processing passed")
 	get_tree().quit(0)
+
+
+# 验证首选配方只在 IDLE 更新、实例隔离且不进入加工存档。
+# 形参：无。
+func _test_preferred_recipe_contract() -> bool:
+	var fixture := _make_fixture()
+	var input := fixture["input"] as ItemContainerComp
+	var processing := fixture["processing"] as ProcessingComp
+	if not _expect(processing.preferred_recipe_id == 0, "新加工实例不应预设首选配方。"):
+		return false
+	if not _expect(not processing.set_preferred_recipe(999999).succeeded, "无效配方不能成为首选。"):
+		return false
+	if not _expect(processing.set_preferred_recipe(RECIPE_ID).succeeded, "空闲设施应该接受有效首选配方。"):
+		return false
+	if not _expect(input.try_add_items(_build_cycle_items(false)), "首选配方测试应该能够加入一轮原料。"):
+		return false
+	if not _expect(processing.try_start(RECIPE_ID).succeeded, "首选配方测试应该能够启动加工。"):
+		return false
+	if not _expect(not processing.set_preferred_recipe(RECIPE_ID).succeeded, "运行中不能修改首选配方。"):
+		return false
+	processing.request_stop()
+	processing._process(processing.active_duration)
+	var saved := processing.get_save_data()
+	var result := processing.preferred_recipe_id == RECIPE_ID and not saved.has("preferred_recipe_id")
+	(fixture["root"] as Node).free()
+	return _expect(result, "首选配方应保留在实例中但不能进入加工存档。")
 
 
 # 验证首次启动必须同时具备输入和输出空间，失败时没有副作用。

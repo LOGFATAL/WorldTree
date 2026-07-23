@@ -18,6 +18,9 @@ class_name ProcessingView
 # 显示设施可选触媒仓的容器视图。
 @onready var _catalyst_view: ItemContainerView = %CatalystView
 
+# 为输出仓提供尺寸稳定的状态边框。
+@onready var _output_panel: PanelContainer = %OutputPanel
+
 # 显示设施输出仓的容器视图。
 @onready var _output_view: ItemContainerView = %OutputView
 
@@ -45,6 +48,10 @@ var _selected_recipe_id: int = 0
 # 暴露给公共设施面板的容器绑定规则。
 var _container_bindings: Array[ItemContainerBinding] = []
 
+# 输出仓普通状态和阻塞状态的固定尺寸边框样式。
+var _output_normal_style: StyleBoxFlat = null
+var _output_blocked_style: StyleBoxFlat = null
+
 
 # 节点就绪时验证必要的容器视图。
 # 形参：无。
@@ -53,12 +60,16 @@ func _ready() -> void:
 	assert(_catalyst_section != null, "ProcessingView：缺少 CatalystSection。")
 	assert(_catalyst_requirement_label != null, "ProcessingView：缺少 CatalystRequirementLabel。")
 	assert(_catalyst_view != null, "ProcessingView：缺少 CatalystView。")
+	assert(_output_panel != null, "ProcessingView：缺少 OutputPanel。")
 	assert(_output_view != null, "ProcessingView：缺少 OutputView。")
 	assert(_status_label != null, "ProcessingView：缺少 StatusLabel。")
 	assert(_recipe_option != null, "ProcessingView：缺少 RecipeOption。")
 	assert(_process_label != null, "ProcessingView：缺少 ProcessLabel。")
 	assert(_progress_bar != null, "ProcessingView：缺少 ProgressBar。")
 	assert(_process_button != null, "ProcessingView：缺少 ProcessButton。")
+	_output_normal_style = _build_output_panel_style(Color(0.0, 0.0, 0.0, 0.0))
+	_output_blocked_style = _build_output_panel_style(Color(0.92, 0.62, 0.18, 0.95))
+	_output_panel.add_theme_stylebox_override("panel", _output_normal_style)
 	set_process(false)
 
 
@@ -110,6 +121,7 @@ func teardown() -> void:
 	if is_instance_valid(_processing_comp) and _processing_comp.has_catalyst_container():
 		_catalyst_view.unbind_container()
 	_output_view.unbind_container()
+	_output_panel.add_theme_stylebox_override("panel", _output_normal_style)
 	_catalyst_section.hide()
 	_recipe_option.clear()
 	_selected_recipe_id = 0
@@ -177,10 +189,13 @@ func _setup_recipe_options() -> void:
 	assert(processing_info != null, "ProcessingView：当前设施缺少加工配置。")
 
 	var selected_index := 0
+	var preferred_recipe_id := _processing_comp.active_recipe_id
+	if preferred_recipe_id <= 0:
+		preferred_recipe_id = _processing_comp.preferred_recipe_id
 	for recipe_info: GlobalConfig.RecipeInfo in processing_info.infos:
 		var index := _recipe_option.item_count
 		_recipe_option.add_item(_get_recipe_display_name(recipe_info.recipe_id), recipe_info.recipe_id)
-		if recipe_info.recipe_id == _processing_comp.active_recipe_id:
+		if recipe_info.recipe_id == preferred_recipe_id:
 			selected_index = index
 
 	if _recipe_option.item_count > 0:
@@ -191,7 +206,14 @@ func _setup_recipe_options() -> void:
 # 记录玩家在配方选项中选择的配方。
 # index：被选中选项的索引。
 func _on_recipe_option_selected(index: int) -> void:
-	_selected_recipe_id = _recipe_option.get_item_id(index)
+	var recipe_id := _recipe_option.get_item_id(index)
+	var result := _processing_comp.set_preferred_recipe(recipe_id)
+	if not result.succeeded:
+		feedback_requested.emit(result.message)
+		_setup_recipe_options()
+		_refresh_processing_controls()
+		return
+	_selected_recipe_id = recipe_id
 	_refresh_processing_controls()
 
 
@@ -260,6 +282,7 @@ func _refresh_processing_controls() -> void:
 	var is_stopping := _processing_comp.is_stopping()
 	var craft_controlled := _processing_comp.get_control_owner_kind() == ProcessingComp.ControlOwnerKind.CRAFT_BATCH
 	_refresh_catalyst_section()
+	_refresh_output_highlight()
 
 	match _processing_comp.state:
 		ProcessingComp.State.IDLE:
@@ -333,6 +356,28 @@ func _refresh_processing_controls() -> void:
 	else:
 		_process_button.text = "停止加工"
 		_process_button.disabled = false
+
+
+# 根据输出等待状态切换尺寸稳定的 OutputView 外框。
+# 形参：无。
+func _refresh_output_highlight() -> void:
+	var highlighted := _processing_comp.state in [
+		ProcessingComp.State.WAITING_OUTPUT,
+		ProcessingComp.State.BLOCKED_OUTPUT,
+	]
+	var style := _output_blocked_style if highlighted else _output_normal_style
+	_output_panel.add_theme_stylebox_override("panel", style)
+
+
+# 构建固定 2 px 边框，普通状态仅把边框颜色设为透明。
+# border_color：当前边框颜色。
+func _build_output_panel_style(border_color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	style.border_color = border_color
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	return style
 
 
 # 根据当前轮或当前选择的配方刷新可选触媒区。

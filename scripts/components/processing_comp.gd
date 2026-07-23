@@ -90,6 +90,9 @@ var state: State = State.IDLE
 # 当前正在处理的配方 ID。
 var active_recipe_id: int = 0
 
+# 当前设施实例在本次运行期间记住的首选配方，不进入存档。
+var preferred_recipe_id: int = 0
+
 # 当前加工剩余秒数。
 var remaining_time: float = 0.0
 
@@ -211,6 +214,20 @@ func request_stop() -> SystemResult:
 # 形参：无。
 func is_stopping() -> bool:
 	return state != State.IDLE and (not _continuous_requested or _craft_stop_requested)
+
+
+# 在空闲状态记录当前设施实例的首选配方。
+# recipe_id：必须是当前设施等级支持的有效配方。
+func set_preferred_recipe(recipe_id: int) -> SystemResult:
+	if state != State.IDLE:
+		return SystemResult.failure("加工运行期间不能修改首选配方。")
+	if recipe_id <= 0:
+		return SystemResult.failure("首选配方 ID 无效。")
+	var recipe_info := ConfigDb.facility.get_processing_recipe(facility_comp.facility_id, facility_comp.level, recipe_id)
+	if recipe_info == null:
+		return SystemResult.failure("当前设施等级不支持该首选配方。")
+	preferred_recipe_id = recipe_id
+	return SystemResult.success("首选配方已经更新。")
 
 
 # 由制作订单启动有限加工批次。
