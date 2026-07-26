@@ -14,8 +14,10 @@ Use `worldtree-quality-gate` for quality-gate commands and interpretation; do no
 
 - Treat `D:\github\WorldTree` as the only authoritative root. Never introduce the old C-drive junction path.
 - Treat the latest frozen feature document as behavior authority.
-- Treat `HEAD` and `origin/main` as completion and implementation-baseline authority.
-- Never let an unstaged planning row downgrade an item that a reachable commit already completed.
+- Treat the single WorldTree planning table under `docs/planning/` as the sole authority for real WT status, order,
+  and dependencies.
+- Treat `HEAD` and `origin/main` only as implementation-baseline and evidence sources, never as status authority.
+- Never infer completion from a commit message, design status, delegated report, or passing tests alone.
 - Keep one WT item per implementation cycle, commit, and push. Stop after reporting the next item.
 - Do not create feature tutorials unless the user explicitly requests one.
 - Keep complete GDScript statements on one line when the line is at most 120 characters.
@@ -59,14 +61,16 @@ Do not replay the project's conversation history when the repository and frozen 
 Run one bounded discovery batch:
 
 1. Read `git status -sb` and the latest short commit log.
-2. Confirm `HEAD` and `origin/main`, then read the WT row from the committed planning file.
-3. Read the worktree planning row separately only to identify concurrent uncommitted edits.
+2. Read the WT row from the current on-disk WorldTree planning table under `docs/planning/`; this is the
+   authoritative status.
+3. Compare `HEAD` and `origin/main` only to understand implementation evidence and concurrent delivery.
 4. Read the design heading index.
-5. Read only the status, frozen conclusions, configuration section, file boundary, implementation order, and matrix.
-6. Read other sections only when a concrete implementation decision depends on them.
+5. Read only the design status, frozen conclusions, configuration section, file boundary, implementation order, and
+   matrix.
+6. Read other design sections only when a concrete implementation decision depends on them.
 
-When committed and worktree planning rows disagree, report both. A dirty row may add a later design state, but it is
-not evidence that committed implementation disappeared.
+If the table says an item is not complete, treat it as not complete even when a commit or delegated report claims the
+code is done. Report the missing status maintenance and repair it only within the current WT ownership boundary.
 
 Do not read a long design with `Get-Content -Raw`. Do not combine a full design dump with a broad repository search.
 
@@ -135,15 +139,17 @@ Read only the summary first. On failure, read only the failed step's bounded log
 
 After implementation and required validation:
 
-1. Update only the WT row and directly superseded design/status text justified by the implementation.
-2. Review `git diff --check`, `git diff --stat`, and the exact changed-name list.
-3. Stage files individually or stage selected hunks when a shared file contains unrelated changes.
-4. Confirm no protected configuration, generated output, assets, or unrelated files are staged.
-5. Commit with the WT number and behavior in the message.
-6. Push the current branch.
-7. Recheck `git status --short` to confirm unrelated work remains untouched.
-8. Report the commit, push, quality result, schema impact, configuration impact, and next WT item.
-9. Stop until the user says to continue.
+1. Update the WT row in the WorldTree planning table under `docs/planning/` before reporting completion. The row must
+   record the real status, implementation evidence, dependencies, and directly superseded WT entries where applicable.
+2. Update only directly superseded design/status text justified by the implementation.
+3. Review `git diff --check`, `git diff --stat`, and the exact changed-name list.
+4. Stage files individually or stage selected hunks when a shared file contains unrelated changes.
+5. Confirm no protected configuration, generated output, assets, or unrelated files are staged.
+6. Commit with the WT number and behavior in the message.
+7. Push the current branch.
+8. Recheck `git status --short` to confirm unrelated work remains untouched.
+9. Report the commit, push, quality result, schema impact, configuration impact, and next WT item.
+10. Stop until the user says to continue.
 
 ## Escalate Instead Of Guessing
 
