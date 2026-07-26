@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 12
+const CURRENT_SCHEMA_VERSION: int = 13
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -728,10 +728,14 @@ func _validate_processing_data(raw_data: Variant) -> SystemResult:
 
 	var state := String(data["state"])
 	if state == "IDLE":
-		return SystemResult.success() if _has_exact_keys(data, ["state"]) else SystemResult.failure("IDLE 包含多余字段。")
+		if not _has_exact_keys(data, ["state", "selected_recipe_id"]):
+			return SystemResult.failure("IDLE processing 字段无效。")
+		if not _is_integer_value(data["selected_recipe_id"]) or int(data["selected_recipe_id"]) < 0:
+			return SystemResult.failure("IDLE selected_recipe_id 无效。")
+		return SystemResult.success()
 	var control_keys := [
-		"state", "recipe_id", "continuous_requested", "control_owner_kind", "control_owner_id",
-		"craft_order_id", "cycle_limit", "cycles_completed", "craft_stop_requested",
+		"state", "selected_recipe_id", "active_recipe_id", "control_owner_kind", "control_owner_id",
+		"cycle_limit", "cycles_completed", "craft_stop_requested",
 	]
 	if state in ["WAITING_OUTPUT", "WAITING_SUPPLY", "AWAITING_RELEASE"]:
 		if not _has_exact_keys(data, control_keys):
@@ -763,11 +767,13 @@ func _validate_processing_data(raw_data: Variant) -> SystemResult:
 # 验证活动加工快照的玩家或制作订单 owner 字段组合。
 # data/state：非空闲 processing 快照及其状态名。
 func _validate_processing_control(data: Dictionary, state: String) -> SystemResult:
-	if not _is_positive_integer(data.get("recipe_id")) or not data.get("continuous_requested") is bool:
-		return SystemResult.failure("processing 配方或连续意图无效。")
+	if not _is_integer_value(data.get("selected_recipe_id")) or int(data["selected_recipe_id"]) < 0:
+		return SystemResult.failure("processing selected_recipe_id 无效。")
+	if not _is_positive_integer(data.get("active_recipe_id")):
+		return SystemResult.failure("processing active_recipe_id 无效。")
 	if not _is_integer_value(data.get("control_owner_kind")):
 		return SystemResult.failure("processing owner 类型无效。")
-	if not data.get("control_owner_id") is String or not data.get("craft_order_id") is String:
+	if not data.get("control_owner_id") is String:
 		return SystemResult.failure("processing owner 身份无效。")
 	if not _is_integer_value(data.get("cycle_limit")) or int(data["cycle_limit"]) < 0:
 		return SystemResult.failure("processing cycle_limit 无效。")
@@ -777,25 +783,28 @@ func _validate_processing_control(data: Dictionary, state: String) -> SystemResu
 		return SystemResult.failure("processing craft_stop_requested 无效。")
 	var owner_kind := int(data["control_owner_kind"])
 	var owner_id := String(data["control_owner_id"])
-	var craft_order_id := String(data["craft_order_id"])
 	var cycle_limit := int(data["cycle_limit"])
 	var cycles_completed := int(data["cycles_completed"])
-	if owner_kind == ProcessingComp.ControlOwnerKind.PLAYER_CONTINUOUS:
-		if not owner_id.is_empty() or not craft_order_id.is_empty() or cycle_limit != 0 or cycles_completed != 0:
-			return SystemResult.failure("玩家 processing 不能保存制作订单字段。")
+	if owner_kind == ProcessingComp.ControlOwnerKind.AUTO:
+		var selected_id := int(data["selected_recipe_id"])
+		var active_id := int(data["active_recipe_id"])
+		if selected_id not in [0, active_id]:
+			return SystemResult.failure("自动 processing 选择与当前轮不一致。")
+		if state == "WAITING_OUTPUT" and selected_id != active_id:
+			return SystemResult.failure("自动 WAITING_OUTPUT 不能保存无选择。")
+		if not owner_id.is_empty() or cycle_limit != 0 or cycles_completed != 0:
+			return SystemResult.failure("自动 processing 不能保存制作订单字段。")
 		if bool(data["craft_stop_requested"]):
-			return SystemResult.failure("玩家 processing 不能保存制作停止意图。")
+			return SystemResult.failure("自动 processing 不能保存制作停止意图。")
 		if state in ["WAITING_SUPPLY", "AWAITING_RELEASE"]:
-			return SystemResult.failure("玩家 processing 不能使用制作等待状态。")
+			return SystemResult.failure("自动 processing 不能使用制作等待状态。")
 		return SystemResult.success()
 	if owner_kind != ProcessingComp.ControlOwnerKind.CRAFT_BATCH:
 		return SystemResult.failure("活动 processing 缺少合法 owner。")
-	if owner_id.is_empty() or owner_id != craft_order_id:
-		return SystemResult.failure("制作 processing owner 与订单 ID 不一致。")
+	if owner_id.is_empty():
+		return SystemResult.failure("制作 processing owner 不能为空。")
 	if cycle_limit <= 0 or cycles_completed > cycle_limit:
 		return SystemResult.failure("制作 processing 有限轮次无效。")
-	if state == "AWAITING_RELEASE" and bool(data["continuous_requested"]):
-		return SystemResult.failure("AWAITING_RELEASE 不能继续加工。")
 	return SystemResult.success()
 
 

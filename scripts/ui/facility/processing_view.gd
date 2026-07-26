@@ -1,7 +1,7 @@
 extends FacilityDetailView
 class_name ProcessingView
 
-# 加工详情视图：显示加工状态、配方和容器，并向 ProcessingComp 发送开始或停止命令。
+# 加工详情视图：显示加工状态、配方和容器，并向 ProcessingComp 发送选择变化。
 
 # 是否允许玩家向 output 放入物品；普通设施默认关闭，世界树中央水槽开启。
 @export var allow_output_put: bool = false
@@ -36,9 +36,6 @@ class_name ProcessingView
 # 显示当前加工完成比例。
 @onready var _progress_bar: ProgressBar = %ProgressBar
 
-# 根据当前加工状态启动连续加工或请求延迟停止。
-@onready var _process_button: Button = %ProcessButton
-
 # 当前视图绑定的加工组件。
 var _processing_comp: ProcessingComp = null
 
@@ -66,7 +63,6 @@ func _ready() -> void:
 	assert(_recipe_option != null, "ProcessingView：缺少 RecipeOption。")
 	assert(_process_label != null, "ProcessingView：缺少 ProcessLabel。")
 	assert(_progress_bar != null, "ProcessingView：缺少 ProgressBar。")
-	assert(_process_button != null, "ProcessingView：缺少 ProcessButton。")
 	_output_normal_style = _build_output_panel_style(Color(0.0, 0.0, 0.0, 0.0))
 	_output_blocked_style = _build_output_panel_style(Color(0.92, 0.62, 0.18, 0.95))
 	_output_panel.add_theme_stylebox_override("panel", _output_normal_style)
@@ -146,10 +142,9 @@ func _process(_delta: float) -> void:
 # 形参：无。
 func _connect_signals() -> void:
 	_recipe_option.item_selected.connect(_on_recipe_option_selected)
-	_process_button.pressed.connect(_on_process_button_pressed)
 	_processing_comp.state_changed.connect(_on_processing_state_changed)
-	_processing_comp.stop_requested.connect(_on_stop_requested)
 	_processing_comp.cycle_completed.connect(_on_cycle_completed)
+	_processing_comp.selected_recipe_changed.connect(_on_selected_recipe_changed)
 	_processing_comp.tree_exiting.connect(_on_processing_target_tree_exiting)
 	if _processing_comp.has_catalyst_container():
 		_processing_comp.catalyst_container.item_amount_changed.connect(_on_catalyst_amount_changed)
@@ -160,17 +155,15 @@ func _connect_signals() -> void:
 func _disconnect_signals() -> void:
 	if _recipe_option.item_selected.is_connected(_on_recipe_option_selected):
 		_recipe_option.item_selected.disconnect(_on_recipe_option_selected)
-	if _process_button.pressed.is_connected(_on_process_button_pressed):
-		_process_button.pressed.disconnect(_on_process_button_pressed)
 
 	if not is_instance_valid(_processing_comp):
 		return
 	if _processing_comp.state_changed.is_connected(_on_processing_state_changed):
 		_processing_comp.state_changed.disconnect(_on_processing_state_changed)
-	if _processing_comp.stop_requested.is_connected(_on_stop_requested):
-		_processing_comp.stop_requested.disconnect(_on_stop_requested)
 	if _processing_comp.cycle_completed.is_connected(_on_cycle_completed):
 		_processing_comp.cycle_completed.disconnect(_on_cycle_completed)
+	if _processing_comp.selected_recipe_changed.is_connected(_on_selected_recipe_changed):
+		_processing_comp.selected_recipe_changed.disconnect(_on_selected_recipe_changed)
 	if _processing_comp.tree_exiting.is_connected(_on_processing_target_tree_exiting):
 		_processing_comp.tree_exiting.disconnect(_on_processing_target_tree_exiting)
 	if _processing_comp.has_catalyst_container():
@@ -182,60 +175,40 @@ func _disconnect_signals() -> void:
 # 形参：无。
 func _setup_recipe_options() -> void:
 	_recipe_option.clear()
-	_selected_recipe_id = 0
+	_recipe_option.add_item("无")
+	_recipe_option.set_item_metadata(0, 0)
+	_selected_recipe_id = _processing_comp.get_selected_recipe_id()
 
 	var facility_comp := _processing_comp.facility_comp
 	var processing_info := ConfigDb.facility.get_processing_info(facility_comp.facility_id, facility_comp.level)
-	assert(processing_info != null, "ProcessingView：当前设施缺少加工配置。")
+	if processing_info == null:
+		_recipe_option.select(0)
+		_selected_recipe_id = 0
+		return
 
 	var selected_index := 0
-	var preferred_recipe_id := _processing_comp.active_recipe_id
-	if preferred_recipe_id <= 0:
-		preferred_recipe_id = _processing_comp.preferred_recipe_id
 	for recipe_info: GlobalConfig.RecipeInfo in processing_info.infos:
 		var index := _recipe_option.item_count
 		_recipe_option.add_item(_get_recipe_display_name(recipe_info.recipe_id), recipe_info.recipe_id)
-		if recipe_info.recipe_id == preferred_recipe_id:
+		_recipe_option.set_item_metadata(index, recipe_info.recipe_id)
+		if recipe_info.recipe_id == _selected_recipe_id:
 			selected_index = index
 
-	if _recipe_option.item_count > 0:
-		_recipe_option.select(selected_index)
-		_selected_recipe_id = _recipe_option.get_item_id(selected_index)
+	_recipe_option.select(selected_index)
+	_selected_recipe_id = int(_recipe_option.get_item_metadata(selected_index))
 
 
 # 记录玩家在配方选项中选择的配方。
 # index：被选中选项的索引。
 func _on_recipe_option_selected(index: int) -> void:
-	var recipe_id := _recipe_option.get_item_id(index)
-	var result := _processing_comp.set_preferred_recipe(recipe_id)
+	var recipe_id := int(_recipe_option.get_item_metadata(index))
+	var result := _processing_comp.set_selected_recipe(recipe_id)
 	if not result.succeeded:
 		feedback_requested.emit(result.message)
 		_setup_recipe_options()
 		_refresh_processing_controls()
 		return
 	_selected_recipe_id = recipe_id
-	_refresh_processing_controls()
-
-
-# 根据当前状态启动连续加工或请求延迟停止。
-# 形参：无。
-func _on_process_button_pressed() -> void:
-	if _processing_comp.get_control_owner_kind() == ProcessingComp.ControlOwnerKind.CRAFT_BATCH:
-		feedback_requested.emit("当前设施由制作小人控制。")
-		return
-	var result: SystemResult
-
-	if _processing_comp.state == ProcessingComp.State.IDLE:
-		if _selected_recipe_id <= 0:
-			feedback_requested.emit("当前没有可用配方。")
-			return
-		result = _processing_comp.try_start(_selected_recipe_id)
-	else:
-		if _processing_comp.is_stopping():
-			return
-		result = _processing_comp.request_stop()
-
-	feedback_requested.emit(result.message)
 	_refresh_processing_controls()
 
 
@@ -247,15 +220,16 @@ func _on_processing_state_changed(_previous_state: int, current_state: int) -> v
 	_refresh_processing_controls()
 
 
-# 加工进入延迟停止时立即刷新按钮状态。
-# 形参：无。
-func _on_stop_requested() -> void:
-	_refresh_processing_controls()
-
-
 # 一轮产物写入后刷新当前轮显示，不发送公共完成提示。
 # _recipe_id：刚刚完成的配方 ID，本函数不直接使用。
 func _on_cycle_completed(_recipe_id: int) -> void:
+	_refresh_processing_controls()
+
+
+# 普通配方选择从其他运行时入口变化时刷新视图。
+# recipe_id：当前普通自动加工选择。
+func _on_selected_recipe_changed(recipe_id: int) -> void:
+	_selected_recipe_id = recipe_id
 	_refresh_processing_controls()
 
 
@@ -281,6 +255,7 @@ func _refresh_processing_controls() -> void:
 	var is_idle := _processing_comp.state == ProcessingComp.State.IDLE
 	var is_stopping := _processing_comp.is_stopping()
 	var craft_controlled := _processing_comp.get_control_owner_kind() == ProcessingComp.ControlOwnerKind.CRAFT_BATCH
+	_selected_recipe_id = _processing_comp.get_selected_recipe_id()
 	_refresh_catalyst_section()
 	_refresh_output_highlight()
 
@@ -289,7 +264,7 @@ func _refresh_processing_controls() -> void:
 			_status_label.text = "状态：空闲"
 			_progress_bar.value = 0.0
 			if _selected_recipe_id <= 0:
-				_process_label.text = "没有可用配方"
+				_process_label.text = "未选择配方"
 			else:
 				match _processing_comp.last_stop_reason:
 					ProcessingComp.StopReason.MANUAL:
@@ -327,7 +302,7 @@ func _refresh_processing_controls() -> void:
 				_status_label.text = "状态：停止中"
 				_process_label.text = "当前轮完成后停止"
 			else:
-				_status_label.text = "状态：加工中"
+				_status_label.text = "状态：自动加工中"
 				_process_label.text = "剩余 %.1f 秒" % _processing_comp.remaining_time
 
 		ProcessingComp.State.BLOCKED_OUTPUT:
@@ -342,20 +317,9 @@ func _refresh_processing_controls() -> void:
 				_status_label.text = "状态：输出受阻"
 				_process_label.text = "输出仓空间不足，等待取出"
 
-	_recipe_option.disabled = not is_idle or craft_controlled
-
-	if craft_controlled:
-		_process_button.text = "小人加工中"
-		_process_button.disabled = true
-	elif is_idle:
-		_process_button.text = "开始加工"
-		_process_button.disabled = _selected_recipe_id <= 0
-	elif is_stopping:
-		_process_button.text = "停止中"
-		_process_button.disabled = true
-	else:
-		_process_button.text = "停止加工"
-		_process_button.disabled = false
+	_recipe_option.disabled = craft_controlled
+	for index: int in _recipe_option.item_count:
+		_recipe_option.set_item_disabled(index, not is_idle and index != 0)
 
 
 # 根据输出等待状态切换尺寸稳定的 OutputView 外框。
@@ -389,7 +353,7 @@ func _refresh_catalyst_section() -> void:
 
 	var recipe_id := _processing_comp.active_recipe_id
 	if _processing_comp.state == ProcessingComp.State.IDLE:
-		recipe_id = _selected_recipe_id
+		recipe_id = _processing_comp.get_selected_recipe_id()
 	var catalysts := _processing_comp.get_cycle_catalysts(recipe_id)
 	var has_inventory := _processing_comp.catalyst_container.get_total_amount() > 0
 	_catalyst_section.visible = not catalysts.is_empty() or has_inventory

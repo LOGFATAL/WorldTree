@@ -443,20 +443,35 @@ func is_follow_learning(twigling_id: StringName) -> bool:
 	return _followers.has(twigling_id)
 
 
-func teach_followers(recipe_id: int, teaching_player: PlayerCtrl) -> void:
-	if not is_instance_valid(teaching_player):
+func _teach_followers_at_processing(recipe_id: int, processing: ProcessingComp) -> void:
+	if not is_instance_valid(player) or not is_instance_valid(processing):
+		return
+	var facility_node := processing.get_parent() as Node2D
+	if not is_instance_valid(facility_node):
+		return
+	var facility_region_id := _find_processing_region_id(processing)
+	if facility_region_id.is_empty() or facility_region_id != region_host_ctrl.get_active_region_id():
+		return
+	if player.global_position.distance_to(facility_node.global_position) > TEACHING_DISTANCE:
 		return
 	for twigling_id: StringName in _followers.keys():
 		var twigling := twigling_roster_ctrl.get_twigling(twigling_id)
-		if not is_instance_valid(twigling) or _followers.get(twigling_id) != teaching_player:
+		if not is_instance_valid(twigling) or _followers.get(twigling_id) != player:
 			continue
-		if not is_instance_valid(twigling.get_region_ctrl()):
+		if not can_follow_learning(twigling, player).succeeded:
 			continue
-		if twigling.get_region_ctrl().region_id != region_host_ctrl.get_active_region_id():
-			continue
-		if twigling.global_position.distance_to(teaching_player.global_position) > TEACHING_DISTANCE:
+		if twigling.global_position.distance_to(facility_node.global_position) > TEACHING_DISTANCE:
 			continue
 		twigling.try_learn_recipe(recipe_id)
+
+
+# 返回加工组件所属正式区域，不依赖制作端点候选资格。
+# processing：刚提交普通自动轮的加工组件。
+func _find_processing_region_id(processing: ProcessingComp) -> StringName:
+	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
+		if is_instance_valid(region) and region.is_ancestor_of(processing):
+			return region.region_id
+	return &""
 
 
 func stop_all_follow_learning() -> void:
@@ -703,11 +718,21 @@ func _stage_and_start_processing(order: TwiglingCraftOrder) -> void:
 		_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.FACILITY_INVALID)
 		return
 	var processing := facility.changes["processing"] as ProcessingComp
+	if not processing.is_controlled_by_craft_order(order.order_id):
+		var acquired := processing.try_acquire_craft_batch(
+			order.current_recipe_id, order.order_id, order.current_batch_cycles_total
+		)
+		if not acquired.succeeded:
+			_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.FACILITY_BUSY)
+			return
 	var input_items := _manifest_missing_from_container(order.input_manifest, processing.input_container)
 	var catalyst_items := _manifest_missing_from_container(order.catalyst_manifest, processing.catalyst_container)
 	if not input_items.is_empty() \
 		and not twigling.inventory.try_transfer_items_to(processing.input_container, input_items):
 		_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.INPUT_SHORTAGE)
+		return
+	if not catalyst_items.is_empty() and not is_instance_valid(processing.catalyst_container):
+		_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.CATALYST_SHORTAGE)
 		return
 	if not catalyst_items.is_empty() \
 		and not twigling.inventory.try_transfer_items_to(processing.catalyst_container, catalyst_items):
@@ -715,18 +740,11 @@ func _stage_and_start_processing(order: TwiglingCraftOrder) -> void:
 		return
 	order.cargo_manifest = _inventory_manifest(twigling)
 	_connect_processing(processing)
-	var started := processing.try_resume_craft_batch(order.order_id) \
-		if processing.is_controlled_by_craft_order(order.order_id) \
-		else processing.try_start_craft_batch(
-			order.current_recipe_id, order.order_id, order.current_batch_cycles_total
-		)
-	if not started.succeeded:
-		_task_ctrl.set_craft_order_waiting(order, _processing_wait_reason(started.message))
-		return
 	order.phase = TwiglingCraftOrder.Phase.PROCESSING
 	order.status = TwiglingWorkOrder.Status.ACTIVE
 	order.wait_reason = TwiglingCraftOrder.WaitReason.NONE
 	_task_ctrl.notify_craft_order_changed(order)
+	processing.request_auto_check()
 
 
 func _connect_processing(processing: ProcessingComp) -> void:
@@ -749,9 +767,10 @@ func _on_cycle_committed(
 	outputs: Array[ItemStack],
 	processing: ProcessingComp
 ) -> void:
+	if owner_kind == ProcessingComp.ControlOwnerKind.AUTO:
+		_teach_followers_at_processing(recipe_id, processing)
+		return
 	if owner_kind != ProcessingComp.ControlOwnerKind.CRAFT_BATCH:
-		if owner_kind == ProcessingComp.ControlOwnerKind.PLAYER_CONTINUOUS:
-			teach_followers(recipe_id, player)
 		return
 	var order := _task_ctrl.get_order(owner_id) as TwiglingCraftOrder
 	if not is_instance_valid(order) or not _task_ctrl.begin_order_transaction(order.order_id):
@@ -798,6 +817,8 @@ func _on_processing_state_changed(
 	processing: ProcessingComp
 ) -> void:
 	if processing.get_control_owner_kind() != ProcessingComp.ControlOwnerKind.CRAFT_BATCH:
+		if current == ProcessingComp.State.IDLE:
+			_task_ctrl.mark_all_requests_dirty()
 		return
 	var order_id := processing.get_control_owner_id()
 	if current == ProcessingComp.State.AWAITING_RELEASE:

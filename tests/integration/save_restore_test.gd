@@ -97,8 +97,9 @@ func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
 		inputs.append(ItemStack.new(pair.id, pair.amount * recipe_info.batch_size * 2))
 	if not _expect(input.try_add_items(inputs), "测试应准备连续加工原料。"):
 		return false
-	if not _expect(processing.try_start(1000).succeeded, "测试应启动 RUNNING 加工。"):
+	if not _expect(processing.set_selected_recipe(1000).succeeded, "测试应选择自动加工配方。"):
 		return false
+	processing._run_auto_check()
 	processing._process(processing.active_duration * 0.35)
 
 	var costs := world_tree.get_next_upgrade_costs()

@@ -195,14 +195,17 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl, m
 	if not _expect(detail_ready, "FacilityPanel 应该创建正式 ProcessingView。"):
 		return false
 	var processing_view := detail_host.get_child(0) as ProcessingView
-	var process_button := processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
+	var recipe_option := processing_view.get_node("RecipeRow/RecipeOption") as OptionButton
 	var observed := {"cycles": 0}
 	processing.cycle_completed.connect(func(_recipe_id: int) -> void: observed["cycles"] += 1)
-	process_button.pressed.emit()
-	if not _expect(processing.state == ProcessingComp.State.RUNNING, "ProcessingView 按钮应该启动现有 ProcessingComp。"):
+	recipe_option.item_selected.emit(1)
+	processing._run_auto_check()
+	if not _expect(processing.state == ProcessingComp.State.RUNNING, "ProcessingView 选择应该启动自动 ProcessingComp。"):
 		return false
 	processing._process(processing.active_duration)
+	processing._run_auto_check()
 	processing._process(processing.active_duration)
+	processing._run_auto_check()
 	if not _expect(observed["cycles"] == 2, "修复后的净水器应该至少连续完成两轮加工。"):
 		return false
 	if not _expect(processing.state == ProcessingComp.State.IDLE, "两轮原料耗尽后应该正常停止。"):

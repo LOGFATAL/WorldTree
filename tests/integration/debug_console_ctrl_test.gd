@@ -282,8 +282,9 @@ func _test_commands_history_and_completion() -> bool:
 func _test_processing_continues() -> bool:
 	if not _expect(_purifier_input.try_add_item(1000, 3), "加工测试应该准备三轮污水。"):
 		return false
-	if not _expect(_processing.try_start(1000).succeeded, "加工测试应该启动正式连续加工。"):
+	if not _expect(_processing.set_selected_recipe(1000).succeeded, "加工测试应该选择正式自动配方。"):
 		return false
+	_processing._run_auto_check()
 	if not _expect(_console.try_open_console(), "加工期间应该能够打开控制台。"):
 		return false
 	await get_tree().create_timer(0.15).timeout
@@ -291,7 +292,7 @@ func _test_processing_continues() -> bool:
 		return false
 	_console.close_console()
 	if _processing.state != ProcessingComp.State.IDLE:
-		_processing.request_stop()
+		_processing.set_selected_recipe(0)
 		_processing._process(_processing.active_duration)
 	var remaining_input := _purifier_input.get_amount(1000)
 	var produced_output := _purifier_output.get_amount(1001)

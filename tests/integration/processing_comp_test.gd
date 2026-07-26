@@ -1,6 +1,6 @@
 extends Node
 
-# 通用加工组件连续加工、输出等待、输出阻塞和延迟停止的集成测试。
+# 通用加工组件自动加工、输出等待、输出阻塞和存档的集成测试。
 
 # 正式净水器和污水净化配方 ID。
 const FACILITY_ID: int = 11000
@@ -15,7 +15,7 @@ var _fixture_index: int = 0
 func _ready() -> void:
 	if not _expect(ConfigDb.is_loaded(), "ConfigDb 应在加工测试开始前完成加载。"):
 		return
-	if not _test_preferred_recipe_contract():
+	if not _test_selected_recipe_contract():
 		return
 	if not _test_first_start_guards():
 		return
@@ -29,6 +29,8 @@ func _ready() -> void:
 		return
 	if not await _test_idle_signal_reentrant_restart():
 		return
+	if not await _test_craft_takeover_priority():
+		return
 	if not _test_save_round_trip_states():
 		return
 	if not _test_recipe_unavailable_after_current_cycle():
@@ -38,30 +40,30 @@ func _ready() -> void:
 	get_tree().quit(0)
 
 
-# 验证首选配方只在 IDLE 更新、实例隔离且不进入加工存档。
+# 验证普通配方选择只在安全状态更新，并完整进入加工存档。
 # 形参：无。
-func _test_preferred_recipe_contract() -> bool:
+func _test_selected_recipe_contract() -> bool:
 	var fixture := _make_fixture()
 	var input := fixture["input"] as ItemContainerComp
 	var processing := fixture["processing"] as ProcessingComp
-	if not _expect(processing.preferred_recipe_id == 0, "新加工实例不应预设首选配方。"):
+	if not _expect(processing.get_selected_recipe_id() == 0, "新加工实例不应预设配方选择。"):
 		return false
-	if not _expect(not processing.set_preferred_recipe(999999).succeeded, "无效配方不能成为首选。"):
+	if not _expect(not processing.set_selected_recipe(999999).succeeded, "无效配方不能成为普通选择。"):
 		return false
-	if not _expect(processing.set_preferred_recipe(RECIPE_ID).succeeded, "空闲设施应该接受有效首选配方。"):
+	if not _expect(processing.set_selected_recipe(RECIPE_ID).succeeded, "空闲设施应该接受有效普通配方。"):
 		return false
 	if not _expect(input.try_add_items(_build_cycle_items(false)), "首选配方测试应该能够加入一轮原料。"):
 		return false
-	if not _expect(processing.try_start(RECIPE_ID).succeeded, "首选配方测试应该能够启动加工。"):
+	if not _expect(_select_and_check(processing, RECIPE_ID).succeeded, "普通配方选择应该能够启动加工。"):
 		return false
-	if not _expect(not processing.set_preferred_recipe(RECIPE_ID).succeeded, "运行中不能修改首选配方。"):
+	if not _expect(not processing.set_selected_recipe(RECIPE_ID).succeeded, "运行中不能修改普通配方。"):
 		return false
-	processing.request_stop()
+	processing.set_selected_recipe(0)
 	processing._process(processing.active_duration)
 	var saved := processing.get_save_data()
-	var result := processing.preferred_recipe_id == RECIPE_ID and not saved.has("preferred_recipe_id")
+	var result := processing.get_selected_recipe_id() == 0 and saved == {"state": "IDLE", "selected_recipe_id": 0}
 	(fixture["root"] as Node).free()
-	return _expect(result, "首选配方应保留在实例中但不能进入加工存档。")
+	return _expect(result, "普通配方选择应在加工停止后保存为无。")
 
 
 # 验证首次启动必须同时具备输入和输出空间，失败时没有副作用。
@@ -74,8 +76,10 @@ func _test_first_start_guards() -> bool:
 	var inputs := _build_cycle_items(false)
 	var outputs := _build_cycle_items(true)
 
-	var missing_input := processing.try_start(RECIPE_ID)
-	if not _expect(not missing_input.succeeded and processing.state == ProcessingComp.State.IDLE, "缺少原料时不能启动加工。"):
+	if not _expect(processing.set_selected_recipe(RECIPE_ID).succeeded, "缺少原料时仍应能够保存普通选择。"):
+		return false
+	processing._run_auto_check()
+	if not _expect(processing.state == ProcessingComp.State.IDLE, "缺少原料时不能启动加工。"):
 		return false
 	if not _expect(input.try_add_items(inputs), "首次启动测试应该能够加入一轮原料。"):
 		return false
@@ -84,10 +88,8 @@ func _test_first_start_guards() -> bool:
 
 	var input_snapshot := input.get_all_item_amounts()
 	var output_snapshot := output.get_all_item_amounts()
-	var blocked_start := processing.try_start(RECIPE_ID)
-	if not _expect(not blocked_start.succeeded, "首次启动时输出仓已满必须直接失败。"):
-		return false
-	if not _expect(processing.state == ProcessingComp.State.IDLE, "首次输出预检失败不能进入等待状态。"):
+	processing._run_auto_check()
+	if not _expect(processing.state == ProcessingComp.State.WAITING_OUTPUT, "输出仓已满时应该进入等待状态。"):
 		return false
 	if not _expect(input.get_all_item_amounts() == input_snapshot, "首次输出预检失败不能扣除原料。"):
 		return false
@@ -113,11 +115,12 @@ func _test_multiple_cycles_and_input_shortage() -> bool:
 
 	if not _expect(input.try_add_items(_multiply_items(_build_cycle_items(false), 3)), "应该能够加入三轮原料。"):
 		return false
-	if not _expect(processing.try_start(RECIPE_ID).succeeded, "原料和输出空间充足时应该启动连续加工。"):
+	if not _expect(_select_and_check(processing, RECIPE_ID).succeeded, "原料和输出空间充足时应该启动自动加工。"):
 		return false
 
 	for _cycle: int in range(3):
 		processing._process(processing.active_duration)
+		processing._run_auto_check()
 
 	if not _expect(observed["cycles"] == 3 and observed["stops"] == 1, "连续加工应该完整提交三轮后停机。"):
 		return false
@@ -152,16 +155,16 @@ func _test_waiting_output_stop_and_resume() -> bool:
 		return false
 	if not _expect(_fill_output_leaving_one_cycle(stopped_output, outputs), "应该只为当前轮保留输出空间。"):
 		return false
-	if not _expect(stopped_processing.try_start(RECIPE_ID).succeeded, "等待输出测试应该成功启动。"):
+	if not _expect(_select_and_check(stopped_processing, RECIPE_ID).succeeded, "等待输出测试应该成功启动。"):
 		return false
 	stopped_processing._process(stopped_processing.active_duration)
+	stopped_processing._run_auto_check()
 	if not _expect(stopped_processing.state == ProcessingComp.State.WAITING_OUTPUT, "下一轮空间不足应进入 WAITING_OUTPUT。"):
 		return false
 	if not _expect(_contains_items(stopped_input, inputs), "WAITING_OUTPUT 不能提前扣除下一轮原料。"):
 		return false
-	if not _expect(stopped_processing.request_stop().succeeded, "等待输出时应该允许立即停止。"):
+	if not _expect(stopped_processing.set_selected_recipe(0).succeeded, "等待输出时应该允许选择无。"):
 		return false
-	stopped_processing.request_stop()
 	if not _expect(stopped_processing.state == ProcessingComp.State.IDLE, "等待输出停止后应该回到空闲状态。"):
 		return false
 	if not _expect(stopped_observed["stops"] == 1, "重复停止请求不能重复发送 processing_stopped。"):
@@ -176,16 +179,17 @@ func _test_waiting_output_stop_and_resume() -> bool:
 		return false
 	if not _expect(_fill_output_leaving_one_cycle(resumed_output, outputs), "恢复测试应该只保留一轮输出空间。"):
 		return false
-	resumed_processing.try_start(RECIPE_ID)
+	_select_and_check(resumed_processing, RECIPE_ID)
 	resumed_processing._process(resumed_processing.active_duration)
 	if not _expect(resumed_output.try_remove_items(outputs), "恢复测试应该能够腾出一轮输出空间。"):
 		return false
 	resumed_processing._process(0.0)
+	resumed_processing._run_auto_check()
 	if not _expect(resumed_processing.state == ProcessingComp.State.RUNNING, "输出空间恢复后应该启动下一轮。"):
 		return false
 	if not _expect(resumed_input.get_total_amount() == 0, "恢复下一轮时应该同步扣除本轮原料。"):
 		return false
-	resumed_processing.request_stop()
+	resumed_processing.set_selected_recipe(0)
 	resumed_processing._process(resumed_processing.active_duration)
 	(resumed_fixture["root"] as Node).free()
 	return true
@@ -199,17 +203,15 @@ func _test_running_delayed_stop() -> bool:
 	var output := fixture["output"] as ItemContainerComp
 	var processing := fixture["processing"] as ProcessingComp
 	var inputs := _build_cycle_items(false)
-	var observed := {"requested": 0, "stops": 0}
-	processing.stop_requested.connect(func() -> void: observed["requested"] += 1)
+	var observed := {"stops": 0}
 	processing.processing_stopped.connect(
 		func(_recipe_id: int, _reason: ProcessingComp.StopReason) -> void: observed["stops"] += 1
 	)
 
 	input.try_add_items(_multiply_items(inputs, 2))
-	processing.try_start(RECIPE_ID)
-	processing.request_stop()
-	processing.request_stop()
-	if not _expect(processing.is_stopping() and observed["requested"] == 1, "重复停止请求必须保持幂等。"):
+	_select_and_check(processing, RECIPE_ID)
+	processing.set_selected_recipe(0)
+	if not _expect(processing.is_stopping() and observed["stops"] == 0, "选择无应该等待当前轮安全结束。"):
 		return false
 	processing._process(processing.active_duration)
 	if not _expect(processing.state == ProcessingComp.State.IDLE and observed["stops"] == 1, "当前轮完成后应该正式停止一次。"):
@@ -234,14 +236,13 @@ func _test_blocked_output_delayed_stop() -> bool:
 	var processing := fixture["processing"] as ProcessingComp
 	var inputs := _build_cycle_items(false)
 	var outputs := _build_cycle_items(true)
-	var observed := {"requested": 0, "cycles": 0}
-	processing.stop_requested.connect(func() -> void: observed["requested"] += 1)
+	var observed := {"cycles": 0}
 	processing.cycle_completed.connect(func(_recipe_id: int) -> void: observed["cycles"] += 1)
 
 	input.try_add_items(inputs)
 	if not _expect(_fill_output_leaving_one_cycle(output, outputs), "阻塞测试应该只保留一轮输出空间。"):
 		return false
-	processing.try_start(RECIPE_ID)
+	_select_and_check(processing, RECIPE_ID)
 	if not _expect(output.try_add_items(outputs), "当前轮运行期间应该能够被其他逻辑占满输出仓。"):
 		return false
 	processing._process(processing.active_duration)
@@ -249,13 +250,13 @@ func _test_blocked_output_delayed_stop() -> bool:
 		return false
 	if not _expect(observed["cycles"] == 0, "待产物尚未写入时不能发出 cycle_completed。"):
 		return false
-	processing.request_stop()
-	processing.request_stop()
-	if not _expect(processing.is_stopping() and observed["requested"] == 1, "输出阻塞期间停止请求也必须幂等。"):
+	processing.set_selected_recipe(0)
+	if not _expect(processing.is_stopping(), "输出阻塞期间选择无应该等待产物提交。"):
 		return false
 	if not _expect(output.try_remove_items(outputs), "阻塞测试应该能够腾出一轮产物空间。"):
 		return false
 	processing._process(0.0)
+	processing._run_auto_check()
 	if not _expect(processing.state == ProcessingComp.State.IDLE and observed["cycles"] == 1, "产物写入后应该完成当前轮并停止。"):
 		return false
 	if not _expect(processing.last_stop_reason == ProcessingComp.StopReason.MANUAL, "阻塞恢复后应该按手动请求停止。"):
@@ -279,18 +280,19 @@ func _test_idle_signal_reentrant_restart() -> bool:
 			return
 		observed["attempted"] = true
 		var restored := input.try_add_items(inputs)
-		observed["restarted"] = restored and processing.try_start(RECIPE_ID).succeeded
+		observed["restarted"] = restored
 	)
 
 	if not _expect(input.try_add_items(inputs), "重入测试应该能够加入第一轮原料。"):
 		return false
-	if not _expect(processing.try_start(RECIPE_ID).succeeded, "重入测试应该能够启动第一轮加工。"):
+	if not _expect(_select_and_check(processing, RECIPE_ID).succeeded, "重入测试应该能够启动第一轮加工。"):
 		return false
 	processing._process(processing.active_duration)
 
 	if not _expect(observed["attempted"] and observed["restarted"], "IDLE 回调应该成功补料并立即重启。"):
 		return false
-	var remained_running := processing.state == ProcessingComp.State.RUNNING and processing.is_processing()
+	await get_tree().process_frame
+	var remained_running := processing.state == ProcessingComp.State.RUNNING
 	if not _expect(remained_running, "回调重启后必须保持 RUNNING 和逐帧处理。"):
 		return false
 
@@ -303,6 +305,40 @@ func _test_idle_signal_reentrant_restart() -> bool:
 	return true
 
 
+# 验证自动轮安全结束后，已排队制作接管先于普通下一轮。
+# 形参：无。
+func _test_craft_takeover_priority() -> bool:
+	var fixture := _make_fixture()
+	var input := fixture["input"] as ItemContainerComp
+	var processing := fixture["processing"] as ProcessingComp
+	var observed := {"queued": false, "acquired": false}
+	processing.state_changed.connect(func(_previous: ProcessingComp.State, current: ProcessingComp.State) -> void:
+		if current != ProcessingComp.State.IDLE or observed["queued"]:
+			return
+		observed["queued"] = true
+		_acquire_craft_at_boundary.call_deferred(processing, observed)
+	)
+	if not _expect(input.try_add_items(_multiply_items(_build_cycle_items(false), 2)), "接管测试应该准备两轮原料。"):
+		return false
+	if not _expect(_select_and_check(processing, RECIPE_ID).succeeded, "接管测试应该启动普通自动轮。"):
+		return false
+	await get_tree().process_frame
+	processing._process(processing.active_duration)
+	await get_tree().process_frame
+	var craft_controls := processing.get_control_owner_kind() == ProcessingComp.ControlOwnerKind.CRAFT_BATCH
+	var selection_preserved := processing.get_selected_recipe_id() == RECIPE_ID
+	var result: bool = bool(observed["acquired"]) and craft_controls and selection_preserved
+	(fixture["root"] as Node).free()
+	return _expect(result, "等待中的制作接管必须优先于普通自动下一轮，且不能覆盖普通选择。")
+
+
+# 在状态安全边界模拟任务调度器取得制作控制权。
+# processing/observed：测试加工组件和可观察结果。
+func _acquire_craft_at_boundary(processing: ProcessingComp, observed: Dictionary) -> void:
+	var result := processing.try_acquire_craft_batch(RECIPE_ID, &"craft_priority_order", 1)
+	observed["acquired"] = result.succeeded
+
+
 # 验证 IDLE、WAITING、RUNNING、BLOCKED_OUTPUT 的静默存档往返和非法数据拒绝。
 # 形参：无。
 func _test_save_round_trip_states() -> bool:
@@ -310,35 +346,34 @@ func _test_save_round_trip_states() -> bool:
 	for output: ItemStack in _build_cycle_items(true):
 		pending_outputs.append({"item_id": output.item_id, "amount": output.amount})
 	var cases: Array[Dictionary] = [
-		{"state": "IDLE"},
-		{"state": "WAITING_OUTPUT", "recipe_id": RECIPE_ID, "continuous_requested": true},
+		{"state": "IDLE", "selected_recipe_id": RECIPE_ID},
+		{"state": "WAITING_OUTPUT", "selected_recipe_id": RECIPE_ID, "active_recipe_id": RECIPE_ID},
 		{
 			"state": "RUNNING",
-			"recipe_id": RECIPE_ID,
+			"selected_recipe_id": RECIPE_ID,
+			"active_recipe_id": RECIPE_ID,
 			"active_duration": 5.0,
 			"remaining_time": 2.5,
-			"continuous_requested": false,
 			"pending_outputs": pending_outputs,
 		},
 		{
 			"state": "BLOCKED_OUTPUT",
-			"recipe_id": RECIPE_ID,
+			"selected_recipe_id": RECIPE_ID,
+			"active_recipe_id": RECIPE_ID,
 			"active_duration": 5.0,
 			"remaining_time": 0.0,
-			"continuous_requested": true,
 			"pending_outputs": pending_outputs,
 		},
 	]
-	var player_control := {
-		"control_owner_kind": ProcessingComp.ControlOwnerKind.PLAYER_CONTINUOUS,
+	var auto_control := {
+		"control_owner_kind": ProcessingComp.ControlOwnerKind.AUTO,
 		"control_owner_id": "",
-		"craft_order_id": "",
 		"cycle_limit": 0,
 		"cycles_completed": 0,
 		"craft_stop_requested": false,
 	}
 	for index: int in range(1, cases.size()):
-		cases[index].merge(player_control)
+		cases[index].merge(auto_control)
 
 	for save_data: Dictionary in cases:
 		var fixture := _make_fixture()
@@ -388,9 +423,10 @@ func _test_recipe_unavailable_after_current_cycle() -> bool:
 	var inputs := _build_cycle_items(false)
 
 	input.try_add_items(_multiply_items(inputs, 2))
-	processing.try_start(RECIPE_ID)
+	_select_and_check(processing, RECIPE_ID)
 	facility.set_level(999)
 	processing._process(processing.active_duration)
+	processing._run_auto_check()
 	if not _expect(processing.state == ProcessingComp.State.IDLE, "下一轮配方不可用时应该停止加工。"):
 		return false
 	if not _expect(processing.last_stop_reason == ProcessingComp.StopReason.RECIPE_UNAVAILABLE, "应该记录配方不可用原因。"):
@@ -484,6 +520,15 @@ func _contains_items(container: ItemContainerComp, items: Array[ItemStack]) -> b
 		if not container.has_item(item.item_id, item.amount):
 			return false
 	return true
+
+
+# 选择普通配方并立即执行一次测试专用自动检查。
+# processing/recipe_id：测试加工组件和普通配方。
+func _select_and_check(processing: ProcessingComp, recipe_id: int) -> SystemResult:
+	var result := processing.set_selected_recipe(recipe_id)
+	if result.succeeded:
+		processing._run_auto_check()
+	return result
 
 
 # 验证测试条件，失败时输出错误并结束测试。

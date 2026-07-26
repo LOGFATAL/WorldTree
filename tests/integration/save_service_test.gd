@@ -162,7 +162,7 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 			"pending_upgrade_level": 0,
 			"input_slots": [],
 			"water_slots": [],
-			"processing": {"state": "IDLE"},
+			"processing": {"state": "IDLE", "selected_recipe_id": 0},
 		},
 		"world_unlock": {"acknowledged_unlock_ids": []},
 		"twiglings": {"next_twigling_index": 1, "units": {}},

@@ -176,12 +176,20 @@ func _test_preferred_recipe_memory() -> bool:
 	var detail_host := _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
 	var processing_view := detail_host.get_child(0) as ProcessingView
 	var recipe_option := processing_view.get_node("RecipeRow/RecipeOption") as OptionButton
-	if not _expect(_processing_comp.preferred_recipe_id == 0, "首次打开不能自动写入首选配方。"):
+	var none_option_valid := recipe_option.get_item_text(0) == "无"
+	none_option_valid = none_option_valid and int(recipe_option.get_item_metadata(0)) == 0
+	if not _expect(none_option_valid, "第一项必须是元数据为 0 的无。"):
 		return false
-	recipe_option.item_selected.emit(recipe_option.selected)
-	if not _expect(_processing_comp.preferred_recipe_id == 1000, "玩家选择后应该记录当前设施首选配方。"):
+	var action_box := processing_view.get_node("StorageRow/ActionCenter/ActionVBox")
+	var has_command_button := action_box.get_children().any(func(child: Node) -> bool: return child is Button)
+	if not _expect(not has_command_button, "加工视图不得保留命令按钮。"):
 		return false
-	if not _expect(_recovery_processing_comp.preferred_recipe_id == 0, "另一设施实例不能共享首选配方。"):
+	if not _expect(_processing_comp.get_selected_recipe_id() == 0, "首次打开不能自动写入普通配方选择。"):
+		return false
+	recipe_option.item_selected.emit(1)
+	if not _expect(_processing_comp.get_selected_recipe_id() == 1000, "玩家选择后应该记录普通配方选择。"):
+		return false
+	if not _expect(_recovery_processing_comp.get_selected_recipe_id() == 0, "另一设施实例不能共享普通配方选择。"):
 		return false
 	if not _expect(_panel.try_close_panel().succeeded and _open_panel(), "首选配方测试应该能够关闭并重开面板。"):
 		return false
@@ -193,7 +201,7 @@ func _test_preferred_recipe_memory() -> bool:
 	return _expect(_panel.try_close_panel().succeeded, "首选配方测试结束后应该能够关闭面板。")
 
 
-# 验证 ProcessingView 在关闭重开后恢复运行状态，并能请求延迟停止。
+# 验证 ProcessingView 在关闭重开后恢复自动加工状态。
 # 形参：无。
 func _test_processing_view_start() -> bool:
 	if not _expect(_input_container.try_add_item(1000, 2), "加工视图测试应该能够加入两份污水。"):
@@ -206,13 +214,12 @@ func _test_processing_view_start() -> bool:
 	if not _expect(processing_view != null, "加工视图测试应该取得 ProcessingView。"):
 		return false
 
-	var process_button := processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
-	process_button.pressed.emit()
-	if not _expect(_processing_comp.state == ProcessingComp.State.RUNNING, "点击开始加工后 ProcessingComp 应进入运行状态。"):
+	var recipe_option := processing_view.get_node("RecipeRow/RecipeOption") as OptionButton
+	recipe_option.item_selected.emit(1)
+	_processing_comp._run_auto_check()
+	if not _expect(_processing_comp.state == ProcessingComp.State.RUNNING, "选择配方后 ProcessingComp 应进入运行状态。"):
 		return false
 	if not _expect(_input_container.get_amount(1000) == 1, "开始加工后应该只扣除当前轮的一份污水。"):
-		return false
-	if not _expect(process_button.text == "停止加工", "连续加工启动后按钮应该切换为停止加工。"):
 		return false
 
 	if not _expect(_panel.try_close_panel().succeeded, "关闭设施面板不应该停止加工。"):
@@ -224,12 +231,12 @@ func _test_processing_view_start() -> bool:
 
 	detail_host = _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
 	processing_view = detail_host.get_child(0) as ProcessingView
-	process_button = processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
-	if not _expect(process_button.text == "停止加工", "重新打开面板后应该恢复连续加工按钮状态。"):
+	if not _expect(_processing_comp.state == ProcessingComp.State.RUNNING, "重新打开面板后应该恢复自动加工状态。"):
 		return false
 
-	process_button.pressed.emit()
-	if not _expect(_processing_comp.is_stopping() and process_button.text == "停止中", "停止请求应该等待当前轮完成。"):
+	recipe_option = processing_view.get_node("RecipeRow/RecipeOption") as OptionButton
+	recipe_option.item_selected.emit(0)
+	if not _expect(_processing_comp.is_stopping(), "选择无应该等待当前轮完成。"):
 		return false
 
 	_processing_comp._process(_processing_comp.active_duration)
@@ -238,8 +245,6 @@ func _test_processing_view_start() -> bool:
 	if not _expect(_processing_comp.last_stop_reason == ProcessingComp.StopReason.MANUAL, "延迟停止应该记录手动停机原因。"):
 		return false
 	if not _expect(_input_container.get_amount(1000) == 1 and _output_container.get_amount(1001) == 1, "延迟停止不能提前扣除下一轮原料。"):
-		return false
-	if not _expect(process_button.text == "开始加工", "state_changed(IDLE) 应该立即把当前加工按钮恢复为开始状态。"):
 		return false
 	if not _expect(_panel.try_close_panel().succeeded, "加工视图测试结束后应该能够关闭面板。"):
 		return false
@@ -258,12 +263,13 @@ func _test_output_block_highlight() -> bool:
 	var detail_host := _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
 	var processing_view := detail_host.get_child(0) as ProcessingView
 	var output_panel := processing_view.get_node("StorageRow/OutputPanel") as PanelContainer
-	var process_button := processing_view.get_node("StorageRow/ActionCenter/ActionVBox/ProcessButton") as Button
 	var normal_style := output_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if not _expect(is_zero_approx(normal_style.border_color.a), "空闲时输出边框应该透明。"):
 		return false
-	process_button.pressed.emit()
-	if not _expect(_output_container.try_add_item(1001, 50), "当前轮运行期间应该能够占满输出仓。"):
+	var recipe_option := processing_view.get_node("RecipeRow/RecipeOption") as OptionButton
+	recipe_option.item_selected.emit(1)
+	_processing_comp._run_auto_check()
+	if not _expect(_fill_output(_output_container, _build_cycle_items(true)), "当前轮运行期间应该能够占满输出仓。"):
 		return false
 	_processing_comp._process(_processing_comp.active_duration)
 	var blocked_style := output_panel.get_theme_stylebox("panel") as StyleBoxFlat
@@ -284,17 +290,20 @@ func _test_output_block_highlight() -> bool:
 	if not _expect(_output_container.try_remove_item(1001, 1), "阻塞测试应该能够腾出当前轮空间。"):
 		return false
 	_processing_comp._process(0.0)
+	_processing_comp._run_auto_check()
+	_processing_comp._run_auto_check()
 	if not _expect(_processing_comp.state == ProcessingComp.State.WAITING_OUTPUT, "下一轮空间不足应该进入 WAITING_OUTPUT。"):
 		return false
 	if not _expect(_output_container.try_remove_item(1001, 1), "等待输出测试应该能够腾出下一轮空间。"):
 		return false
 	_processing_comp._process(0.0)
+	_processing_comp._run_auto_check()
 	var running_style := output_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if not _expect(_processing_comp.state == ProcessingComp.State.RUNNING, "输出空间恢复后应该继续下一轮。"):
 		return false
 	if not _expect(is_zero_approx(running_style.border_color.a), "恢复 RUNNING 后输出边框应该立即透明。"):
 		return false
-	_processing_comp.request_stop()
+	_processing_comp.set_selected_recipe(0)
 	_processing_comp._process(_processing_comp.active_duration)
 	if not _expect(_panel.try_close_panel().succeeded, "输出高亮测试结束后应该能够关闭面板。"):
 		return false
@@ -566,6 +575,27 @@ func _make_role_test_slot_infos() -> Array[GlobalConfig.StorageSlotInfo]:
 		"item_types": [],
 	})
 	return [slot_info]
+
+
+# 按正式净水配方构建一轮输入或输出物品。
+# outputs：是否构建产物。
+func _build_cycle_items(outputs: bool) -> Array[ItemStack]:
+	var recipe := ConfigDb.recipe.get_recipe(1000)
+	var info := ConfigDb.facility.get_processing_recipe(11000, 1, 1000)
+	var pairs: Array[GlobalConfig.ItemPair] = recipe.outputs if outputs else recipe.inputs
+	var result: Array[ItemStack] = []
+	for pair: GlobalConfig.ItemPair in pairs:
+		result.append(ItemStack.new(pair.id, pair.amount * info.batch_size))
+	return result
+
+
+# 填满输出仓，确保下一轮检查只会在释放空间后进行。
+# output/items：准备填充的容器和单轮产物。
+func _fill_output(output: ItemContainerComp, items: Array[ItemStack]) -> bool:
+	while output.can_add_items(items):
+		if not output.try_add_items(items):
+			return false
+	return true
 
 
 # 验证测试条件，失败时输出错误并结束测试。

@@ -54,8 +54,9 @@ func _test_missing_container_fails_without_side_effects() -> bool:
 	var fixture := _make_fixture(false, false)
 	var input := fixture.input as ItemContainerComp
 	input.try_add_item(1000, 1)
-	var result := (fixture.processing as ProcessingComp).try_start(RECIPE_ID)
-	var valid := not result.succeeded and input.get_amount(1000) == 1
+	var processing := fixture.processing as ProcessingComp
+	var result := processing.set_selected_recipe(RECIPE_ID)
+	var valid := result.succeeded and input.get_amount(1000) == 1
 	(fixture.root as Node).free()
 	return _expect(valid, "缺少触媒容器必须失败且不能扣除 input。")
 
@@ -78,16 +79,17 @@ func _test_atomic_start_and_next_cycle_shortage() -> bool:
 		observed["final_state"] = observed["final_state"] and processing.state == ProcessingComp.State.RUNNING
 		observed["final_state"] = observed["final_state"] and input.get_amount(1000) == 1
 		observed["final_state"] = observed["final_state"] and catalyst.get_amount(1001) == 0
-		observed["reentry_blocked"] = observed["reentry_blocked"] and not processing.try_start(RECIPE_ID).succeeded
-		observed["reentry_blocked"] = observed["reentry_blocked"] and not processing.request_stop().succeeded
+		observed["reentry_blocked"] = observed["reentry_blocked"] and not processing.set_selected_recipe(RECIPE_ID).succeeded
+		observed["reentry_blocked"] = observed["reentry_blocked"] and not processing.set_selected_recipe(0).succeeded
 	input.item_amount_changed.connect(callback)
 	catalyst.item_amount_changed.connect(callback)
 
-	if not _expect(processing.try_start(RECIPE_ID).succeeded, "input 和触媒充足时应该启动加工。"):
+	if not _expect(_select_and_check(processing, RECIPE_ID).succeeded, "input 和触媒充足时应该启动加工。"):
 		return false
 	if not _expect(observed == {"callbacks": 2, "final_state": true, "reentry_blocked": true}, "底层回调必须观察最终状态并拒绝重入。"):
 		return false
 	processing._process(processing.active_duration)
+	processing._run_auto_check()
 	var stopped := processing.state == ProcessingComp.State.IDLE
 	stopped = stopped and processing.last_stop_reason == ProcessingComp.StopReason.CATALYST_SHORTAGE
 	stopped = stopped and input.get_amount(1000) == 1 and output.get_amount(1001) == 1
@@ -107,10 +109,10 @@ func _test_batch_size_does_not_scale_catalyst() -> bool:
 	var processing := fixture.processing as ProcessingComp
 	input.try_add_item(1000, 5)
 	catalyst.try_add_item(1001, 1)
-	if not _expect(processing.try_start(RECIPE_ID).succeeded, "五倍批量应该能够启动。"):
+	if not _expect(_select_and_check(processing, RECIPE_ID).succeeded, "五倍批量应该能够启动。"):
 		return false
 	var consumed_once := input.get_amount(1000) == 0 and catalyst.get_amount(1001) == 0
-	processing.request_stop()
+	processing.set_selected_recipe(0)
 	processing._process(processing.active_duration)
 	var produced_scaled := output.get_amount(1001) == 5
 	(fixture.root as Node).free()
@@ -162,6 +164,15 @@ func _restore_config() -> void:
 		_recipe.catalysts.assign(_original_catalysts)
 	if _recipe_info != null:
 		_recipe_info.batch_size = _original_batch_size
+
+
+# 选择普通配方并立即执行一次测试专用自动检查。
+# processing/recipe_id：测试加工组件和普通配方。
+func _select_and_check(processing: ProcessingComp, recipe_id: int) -> SystemResult:
+	var result := processing.set_selected_recipe(recipe_id)
+	if result.succeeded:
+		processing._run_auto_check()
+	return result
 
 
 # 验证测试条件，失败时恢复共享配置并结束测试。

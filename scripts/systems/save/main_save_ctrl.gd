@@ -281,7 +281,7 @@ func _record_craft_processing_owner(
 	owners[owner_id] = {
 		"region_id": region_id,
 		"facility_instance_id": facility_instance_id,
-		"recipe_id": int(processing.get("recipe_id", 0)),
+		"recipe_id": int(processing.get("active_recipe_id", 0)),
 	}
 	return SystemResult.success()
 
@@ -718,6 +718,7 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var session_result := region_host_ctrl.load_save_data(snapshot["session"])
 	if not session_result.succeeded:
 		return session_result
+	_request_processing_auto_checks()
 
 	for entry: Dictionary in plan.get("removed_audit", []):
 		GameLog.warn(GameLog.INVENTORY, "存档容器中的物品配置已失效并按规则移除。", entry)
@@ -727,6 +728,19 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 		int(roster_plan.changes["fallback_count"])
 	)
 	return SystemResult.success("全部领域状态已经静默提交。")
+
+
+# 全部存档分区提交后统一请求一次普通自动加工检查。
+# 形参：无。
+func _request_processing_auto_checks() -> void:
+	if is_instance_valid(world_tree_ctrl.processing_comp):
+		world_tree_ctrl.processing_comp.request_auto_check()
+	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
+		if not is_instance_valid(region) or not is_instance_valid(region.region_save_ctrl):
+			continue
+		for facility: FacilitySaveComp in region.region_save_ctrl.facilities:
+			if is_instance_valid(facility.processing_comp):
+				facility.processing_comp.request_auto_check()
 
 
 # 按删除和 overflow 汇总生成至多一条读档内容调整反馈。

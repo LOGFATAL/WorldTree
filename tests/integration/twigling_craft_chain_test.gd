@@ -60,7 +60,7 @@ func _ready() -> void:
 	if not _expect(snapshot_result.succeeded, "加工中制作快照应该能够构建：%s" % snapshot_result.message):
 		return
 	var snapshot := snapshot_result.changes["snapshot"] as Dictionary
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 12, "WT-086 必须使用 schema v12。"):
+	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 13, "WT-092 必须使用 schema v13。"):
 		return
 	source.queue_free()
 	await get_tree().process_frame

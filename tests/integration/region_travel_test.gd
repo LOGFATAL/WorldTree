@@ -137,8 +137,9 @@ func _test_manual_routes_and_persistent_state() -> bool:
 	var long_run_inputs := _build_processing_items(false, 40)
 	if not _expect(input.try_add_items(long_run_inputs), "世界树应该能够加入连续净水原料。"):
 		return false
-	if not _expect(processing.try_start(RECIPE_ID).succeeded, "世界树应该能够启动连续净水。"):
+	if not _expect(processing.set_selected_recipe(RECIPE_ID).succeeded, "世界树应该能够选择自动净水。"):
 		return false
+	processing._run_auto_check()
 	var remaining_before_travel := processing.remaining_time
 
 	var player_id := _player.get_instance_id()
@@ -162,7 +163,7 @@ func _test_manual_routes_and_persistent_state() -> bool:
 	processing_advanced = processing_advanced and processing.state == ProcessingComp.State.RUNNING
 	if not _expect(processing_advanced, "地表隐藏期间加工时间必须继续推进。"):
 		return false
-	processing.request_stop()
+	processing.set_selected_recipe(0)
 	processing._process(processing.active_duration)
 	var return_passage := middle.get_node("Interactables/RootSurfaceReturn") as Node2D
 	if not _expect_passage(

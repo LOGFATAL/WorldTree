@@ -50,17 +50,17 @@ func _test_finite_processing_owner() -> bool:
 	var input := fixture.input as ItemContainerComp
 	var output := fixture.output as ItemContainerComp
 	input.try_add_item(1000, 2)
-	var started := processing.try_start_craft_batch(1000, &"twigling_work_order_7", 2)
-	if not _expect(started.succeeded, "制作 owner 应该启动两轮有限加工。"):
+	var started := processing.try_acquire_craft_batch(1000, &"twigling_work_order_7", 2)
+	if not _expect(started.succeeded, "制作 owner 应该取得两轮有限加工。"):
 		return false
-	if not _expect(not processing.try_start(1000).succeeded, "玩家不能抢占制作 owner。"):
-		return false
-	if not _expect(not processing.request_stop().succeeded, "玩家不能停止制作 owner。"):
-		return false
+	processing.request_auto_check()
+	processing._run_auto_check()
 	processing._process(processing.active_duration)
+	processing._run_auto_check()
 	if not _expect(processing.state == ProcessingComp.State.RUNNING, "第一轮后应该自动开始第二轮。"):
 		return false
 	processing._process(processing.active_duration)
+	processing._run_auto_check()
 	var finished := processing.state == ProcessingComp.State.AWAITING_RELEASE
 	finished = finished and processing.get_craft_cycles_completed() == 2 and output.get_amount(1001) == 2
 	if not _expect(finished, "两轮真实产出后应该等待订单收尾。"):

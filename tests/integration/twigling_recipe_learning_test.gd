@@ -42,11 +42,17 @@ func _ready() -> void:
 	if not _expect(work_ctrl.request_follow_learning(craft, player, true).succeeded, "制作小人应该开始跟学。"):
 		return
 	var processing := host.world_tree_ctrl.processing_comp
-	if not _expect(host.world_tree_ctrl.input_container.try_add_item(1000, 1), "测试应该准备一份污水。"):
+	if not _expect(host.world_tree_ctrl.input_container.try_add_item(1000, 2), "测试应该准备两份污水。"):
 		return
-	if not _expect(processing.try_start(1000).succeeded, "玩家应该能够启动世界树净水。"):
+	if not _expect(processing.set_selected_recipe(1000).succeeded, "玩家应该能够选择世界树净水。"):
 		return
-	processing.request_stop()
+	player.global_position += Vector2(320.0, 0.0)
+	processing._run_auto_check()
+	processing._process(processing.active_duration)
+	if not _expect(not craft.has_learned_recipe(1000), "玩家不在加工设施教学范围内时不能教学。"):
+		return
+	player.global_position = craft.global_position
+	processing._run_auto_check()
 	processing._process(processing.active_duration)
 	if not _expect(craft.has_learned_recipe(1000), "教学范围内跟学小人应该学会真实完成的配方。"):
 		return
