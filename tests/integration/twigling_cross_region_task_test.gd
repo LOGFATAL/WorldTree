@@ -23,6 +23,12 @@ func _ready() -> void:
 	var nest := host.get_registered_region(&"twigling_nest")
 	var root := host.get_registered_region(&"root_surface")
 	var source := _add_storage_chest(nest, &"facility_11002_wt042_cross", Vector2(352, 400))
+	var registry := main.get_node("ServicesRoot/FacilityRegistryCtrl") as FacilityRegistryCtrl
+	if not _expect(
+		registry.register_facility(nest, source.get_node("FacilityComp") as FacilityComp).succeeded,
+		"跨区域动态来源箱应该显式登记。"
+	):
+		return
 	var source_container := source.get_node("StorageContainer") as ItemContainerComp
 	var target_container := root.get_node("Interactables/StorageChest01/StorageContainer") as ItemContainerComp
 	if not _expect(source_container.try_add_item(1000, 3), "跨区域来源箱应该写入污水。"):

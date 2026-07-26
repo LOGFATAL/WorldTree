@@ -51,6 +51,9 @@ const REGION_DEFAULT_SPAWNS: Dictionary[StringName, StringName] = {
 # Main 启动时已经存在的地表区域。
 @export var initial_region: RegionCtrl = null
 
+# Main 当前会话唯一的设施身份注册表。
+@export var facility_registry_ctrl: FacilityRegistryCtrl = null
+
 # Main 永久持有的唯一玩家。
 @export var player: PlayerCtrl = null
 
@@ -105,6 +108,7 @@ var _world_seed: int = 0
 # 形参：无。
 func _ready() -> void:
 	assert(is_instance_valid(initial_region), "RegionHostCtrl：缺少初始区域。")
+	assert(is_instance_valid(facility_registry_ctrl), "RegionHostCtrl：缺少 FacilityRegistryCtrl。")
 	assert(is_instance_valid(player), "RegionHostCtrl：缺少永久玩家。")
 	assert(is_instance_valid(player.collect_ctrl), "RegionHostCtrl：永久玩家缺少 PlayerCollectCtrl。")
 	assert(is_instance_valid(game_input_ctrl), "RegionHostCtrl：缺少 GameInputCtrl。")
@@ -127,6 +131,11 @@ func _ready() -> void:
 	if not sync_result.succeeded:
 		GameLog.error(GameLog.SYSTEM, sync_result.message, {"region_id": ROOT_SURFACE_REGION_ID})
 		assert(sync_result.succeeded, sync_result.message)
+		return
+	var facility_registration := facility_registry_ctrl.register_region(initial_region)
+	if not facility_registration.succeeded:
+		GameLog.error(GameLog.FACILITY, facility_registration.message, {"region_id": ROOT_SURFACE_REGION_ID})
+		assert(facility_registration.succeeded, facility_registration.message)
 		return
 
 	_regions[ROOT_SURFACE_REGION_ID] = initial_region
@@ -792,6 +801,12 @@ func _prepare_region(region_id: StringName, spawn_id: StringName, initialize_res
 			GameLog.error(GameLog.SYSTEM, target_validation.message, {"region_id": region_id})
 			region.free()
 			return null
+
+	var facility_registration := facility_registry_ctrl.register_region(region)
+	if not facility_registration.succeeded:
+		GameLog.error(GameLog.FACILITY, facility_registration.message, {"region_id": region_id})
+		region.free()
+		return null
 
 	_regions[region_id] = region
 	_bind_travel_components(region)

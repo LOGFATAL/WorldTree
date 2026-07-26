@@ -12,6 +12,7 @@ const FOLLOW_DISTANCE := 64.0
 const TEACHING_DISTANCE := 112.0
 
 @export var region_host_ctrl: RegionHostCtrl = null
+@export var facility_registry_ctrl: FacilityRegistryCtrl = null
 @export var twigling_roster_ctrl: TwiglingRosterCtrl = null
 @export var player: PlayerCtrl = null
 
@@ -28,11 +29,12 @@ func _ready() -> void:
 	_task_ctrl = get_parent() as TwiglingTaskCtrl
 	assert(is_instance_valid(_task_ctrl), "TwiglingCraftWorkCtrl：必须直属 TwiglingTaskCtrl。")
 	assert(is_instance_valid(region_host_ctrl), "TwiglingCraftWorkCtrl：缺少 RegionHostCtrl。")
+	assert(is_instance_valid(facility_registry_ctrl), "TwiglingCraftWorkCtrl：缺少 FacilityRegistryCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "TwiglingCraftWorkCtrl：缺少 TwiglingRosterCtrl。")
 	assert(is_instance_valid(player), "TwiglingCraftWorkCtrl：缺少 Player。")
 	NightService.night_started.connect(_on_night_started)
 	twigling_roster_ctrl.twigling_created.connect(_on_twigling_created)
-	region_host_ctrl.region_registered.connect(_on_region_registered)
+	facility_registry_ctrl.facility_registered.connect(_on_facility_registered)
 	for twigling: TwiglingCtrl in twigling_roster_ctrl.get_twiglings():
 		bind_twigling(twigling)
 	_connect_all_processing()
@@ -991,15 +993,14 @@ func _get_processing_drop_context(processing: ProcessingComp) -> SystemResult:
 
 func _get_storage_records(access: int) -> Array[Dictionary]:
 	var records: Array[Dictionary] = []
-	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
-		if is_instance_valid(region.region_save_ctrl):
-			for facility: FacilitySaveComp in region.region_save_ctrl.facilities:
-				for binder: FacilityStorageBinder in facility.storage_binders:
-					_append_storage_record(records, region, facility.facility_comp, binder, access)
-		var world_tree := region_host_ctrl.world_tree_ctrl
-		if is_instance_valid(world_tree) and region.is_ancestor_of(world_tree):
-			_append_storage_record(records, region, world_tree.facility_comp, world_tree.input_storage_binder, access)
-			_append_storage_record(records, region, world_tree.facility_comp, world_tree.water_storage_binder, access)
+	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
+		var region := region_host_ctrl.get_registered_region(region_id)
+		if not is_instance_valid(region):
+			continue
+		for facility_comp: FacilityComp in facility_registry_ctrl.get_facilities_by_region(region_id):
+			var assembly := _get_facility_assembly(facility_comp)
+			for binder: FacilityStorageBinder in assembly.get("binders", []):
+				_append_storage_record(records, region, facility_comp, binder, access)
 	records.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		return String(left["sort_key"]) < String(right["sort_key"])
 	)
@@ -1035,21 +1036,44 @@ func _append_storage_record(
 
 func _get_facility_records(recipe_id: int) -> Array[Dictionary]:
 	var records: Array[Dictionary] = []
-	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
-		if is_instance_valid(region.region_save_ctrl):
-			for facility: FacilitySaveComp in region.region_save_ctrl.facilities:
-				_append_facility_record(
-					records, region, facility.facility_comp, facility.processing_comp, facility.storage_binders, recipe_id
-				)
-		var world_tree := region_host_ctrl.world_tree_ctrl
-		if is_instance_valid(world_tree) and region.is_ancestor_of(world_tree):
-			_append_facility_record(records, region, world_tree.facility_comp, world_tree.processing_comp, [
-				world_tree.input_storage_binder, world_tree.water_storage_binder,
-			], recipe_id)
+	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
+		var region := region_host_ctrl.get_registered_region(region_id)
+		if not is_instance_valid(region):
+			continue
+		for facility_comp: FacilityComp in facility_registry_ctrl.get_facilities_by_region(region_id):
+			var assembly := _get_facility_assembly(facility_comp)
+			_append_facility_record(
+				records,
+				region,
+				facility_comp,
+				assembly.get("processing") as ProcessingComp,
+				assembly.get("binders", []),
+				recipe_id
+			)
 	records.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		return String(left["sort_key"]) < String(right["sort_key"])
 	)
 	return records
+
+
+# 返回制作域需要的现有设施装配，不把能力判断放入注册表。
+# facility_comp：注册表返回的设施身份组件。
+func _get_facility_assembly(facility_comp: FacilityComp) -> Dictionary:
+	if not is_instance_valid(facility_comp) or not is_instance_valid(facility_comp.get_parent()):
+		return {}
+	for child: Node in facility_comp.get_parent().get_children():
+		if child is FacilitySaveComp:
+			var facility_save := child as FacilitySaveComp
+			if facility_save.facility_comp == facility_comp:
+				return {"processing": facility_save.processing_comp, "binders": facility_save.storage_binders}
+		elif child is WorldTreeCtrl:
+			var world_tree := child as WorldTreeCtrl
+			if world_tree.facility_comp == facility_comp:
+				return {
+					"processing": world_tree.processing_comp,
+					"binders": [world_tree.input_storage_binder, world_tree.water_storage_binder],
+				}
+	return {}
 
 
 func _append_facility_record(
@@ -1429,8 +1453,9 @@ func _on_twigling_created(twigling: TwiglingCtrl) -> void:
 	bind_twigling(twigling)
 
 
-func _on_region_registered(_region: RegionCtrl) -> void:
-	_connect_all_processing.call_deferred()
+func _on_facility_registered(facility: FacilityComp, _region_id: StringName) -> void:
+	var processing := _get_facility_assembly(facility).get("processing") as ProcessingComp
+	_connect_processing(processing)
 
 
 func _on_twigling_tree_exiting(twigling_id: StringName) -> void:

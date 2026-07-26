@@ -22,6 +22,13 @@ func _ready() -> void:
 		return
 	var source := _add_storage_chest(nest, &"facility_11002_wt042_source", Vector2(320, 400))
 	var target := _add_storage_chest(nest, &"facility_11002_wt042_target", Vector2(704, 400))
+	var registry := main.get_node("ServicesRoot/FacilityRegistryCtrl") as FacilityRegistryCtrl
+	if not _expect(
+		registry.register_facility(nest, source.get_node("FacilityComp") as FacilityComp).succeeded
+		and registry.register_facility(nest, target.get_node("FacilityComp") as FacilityComp).succeeded,
+		"inactive 动态储物箱应该显式登记。"
+	):
+		return
 	if not _expect(is_instance_valid(source) and is_instance_valid(target), "测试箱子应该完成动态装配。"):
 		return
 	var source_container := source.get_node("StorageContainer") as ItemContainerComp

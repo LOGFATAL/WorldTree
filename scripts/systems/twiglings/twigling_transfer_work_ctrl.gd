@@ -14,6 +14,9 @@ enum EndpointAccess {
 # 当前 Main 的永久区域宿主。
 @export var region_host_ctrl: RegionHostCtrl = null
 
+# 当前 Main 的设施身份注册表。
+@export var facility_registry_ctrl: FacilityRegistryCtrl = null
+
 # 当前 Main 的唯一嫩枝名册。
 @export var twigling_roster_ctrl: TwiglingRosterCtrl = null
 
@@ -37,6 +40,7 @@ var _shutting_down: bool = false
 # 形参：无。
 func _ready() -> void:
 	assert(is_instance_valid(region_host_ctrl), "TwiglingTransferWorkCtrl：缺少 RegionHostCtrl。")
+	assert(is_instance_valid(facility_registry_ctrl), "TwiglingTransferWorkCtrl：缺少 FacilityRegistryCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "TwiglingTransferWorkCtrl：缺少 TwiglingRosterCtrl。")
 	assert(get_parent() != null, "TwiglingTransferWorkCtrl：缺少父级任务控制器。")
 	twigling_roster_ctrl.twigling_created.connect(_on_twigling_created)
@@ -64,7 +68,10 @@ func resolve_endpoint(endpoint: Dictionary, access: EndpointAccess = EndpointAcc
 	var region := region_host_ctrl.get_registered_region(region_id)
 	if not is_instance_valid(region):
 		return SystemResult.failure("搬运端点所属区域尚未准备。", {"reason": &"REGION_INACTIVE"})
-	var facility := _find_facility(region, StringName(endpoint["facility_instance_id"]))
+	var facility_comp := facility_registry_ctrl.get_facility_in_region(
+		region_id, StringName(endpoint["facility_instance_id"])
+	)
+	var facility := _find_facility_save_comp(facility_comp)
 	if not is_instance_valid(facility) or not is_instance_valid(facility.facility_comp):
 		return SystemResult.failure("搬运端点设施不存在。", {"reason": &"SOURCE_INVALID"})
 	var binder := _find_binder(facility, StringName(endpoint["storage_key"]))
@@ -126,10 +133,12 @@ func get_endpoint_candidates(access: EndpointAccess) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if access not in [EndpointAccess.PICKUP, EndpointAccess.DELIVERY]:
 		return result
-	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
-		if not is_instance_valid(region) or not is_instance_valid(region.region_save_ctrl):
+	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
+		var region := region_host_ctrl.get_registered_region(region_id)
+		if not is_instance_valid(region):
 			continue
-		for facility: FacilitySaveComp in region.region_save_ctrl.facilities:
+		for facility_comp: FacilityComp in facility_registry_ctrl.get_facilities_by_region(region_id):
+			var facility := _find_facility_save_comp(facility_comp)
 			if not is_instance_valid(facility) or not is_instance_valid(facility.facility_comp):
 				continue
 			var info := ConfigDb.facility.get_facility(facility.facility_comp.facility_id)
@@ -208,7 +217,9 @@ func can_assign_order(order: TwiglingTransferOrder, twigling: TwiglingCtrl) -> S
 	var route_to_source: SystemResult = region_host_ctrl.can_route_region_actor(twigling, source_region.region_id)
 	if not route_to_source.succeeded:
 		return route_to_source
-	var route_to_target: SystemResult = region_host_ctrl.can_route_regions(source_region.region_id, target_region.region_id)
+	var route_to_target: SystemResult = region_host_ctrl.can_route_regions(
+		source_region.region_id, target_region.region_id
+	)
 	if not route_to_target.succeeded:
 		return route_to_target
 	var distance := float((route_to_source.changes.get("route", []) as Array).size()) * 100000.0
@@ -898,12 +909,14 @@ func _get_task_ctrl() -> Node:
 	return get_parent()
 
 
-# 按设施稳定 instance_id 查询区域存档组件。
-# region：所属区域；instance_id：设施稳定 ID。
-func _find_facility(region: RegionCtrl, instance_id: StringName) -> FacilitySaveComp:
-	for facility: FacilitySaveComp in region.region_save_ctrl.facilities:
-		if is_instance_valid(facility) and facility.get_facility_instance_id() == instance_id:
-			return facility
+# 从设施组合根取得现有普通设施存档组件。
+# facility_comp：注册表已经完成区域和实例校验的设施身份组件。
+func _find_facility_save_comp(facility_comp: FacilityComp) -> FacilitySaveComp:
+	if not is_instance_valid(facility_comp) or not is_instance_valid(facility_comp.get_parent()):
+		return null
+	for child: Node in facility_comp.get_parent().get_children():
+		if child is FacilitySaveComp and (child as FacilitySaveComp).facility_comp == facility_comp:
+			return child as FacilitySaveComp
 	return null
 
 
@@ -924,7 +937,10 @@ func _find_endpoint_binder(endpoint: Dictionary) -> SystemResult:
 	var region := region_host_ctrl.get_registered_region(StringName(endpoint["region_id"]))
 	if not is_instance_valid(region):
 		return SystemResult.failure("搬运端点所属区域尚未准备。")
-	var facility := _find_facility(region, StringName(endpoint["facility_instance_id"]))
+	var facility_comp := facility_registry_ctrl.get_facility_in_region(
+		region.region_id, StringName(endpoint["facility_instance_id"])
+	)
+	var facility := _find_facility_save_comp(facility_comp)
 	if not is_instance_valid(facility):
 		return SystemResult.failure("搬运端点设施不存在。")
 	var binder := _find_binder(facility, StringName(endpoint["storage_key"]))
