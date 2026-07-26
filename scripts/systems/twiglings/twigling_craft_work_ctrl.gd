@@ -11,6 +11,9 @@ enum StorageAccess {
 const FOLLOW_DISTANCE := 64.0
 const TEACHING_DISTANCE := 112.0
 
+# 跟学会话最终改变后发出，供只读 UI 刷新。
+signal follow_learning_changed(twigling_id: StringName, active: bool)
+
 @export var region_host_ctrl: RegionHostCtrl = null
 @export var facility_registry_ctrl: FacilityRegistryCtrl = null
 @export var twigling_roster_ctrl: TwiglingRosterCtrl = null
@@ -436,6 +439,7 @@ func request_follow_learning(twigling: TwiglingCtrl, session_player: PlayerCtrl,
 		return SystemResult.success("小人已经在跟学。")
 	_followers[twigling.actor_instance_id] = session_player
 	twigling.tree_exiting.connect(_on_twigling_tree_exiting.bind(twigling.actor_instance_id), CONNECT_ONE_SHOT)
+	follow_learning_changed.emit(twigling.actor_instance_id, true)
 	return SystemResult.success("小人开始跟学。")
 
 
@@ -1480,7 +1484,7 @@ func _calculate_path_distance(origin: Vector2, path: PackedVector2Array) -> floa
 
 
 func _stop_follow_learning(twigling_id: StringName) -> void:
-	_followers.erase(twigling_id)
+	var was_following := _followers.erase(twigling_id)
 	var target := _follow_targets.get(twigling_id) as Marker2D
 	var twigling := twigling_roster_ctrl.get_twigling(twigling_id) if is_instance_valid(twigling_roster_ctrl) else null
 	if is_instance_valid(twigling) and twigling.nav_ctrl.is_navigating():
@@ -1488,6 +1492,8 @@ func _stop_follow_learning(twigling_id: StringName) -> void:
 	if is_instance_valid(target):
 		target.queue_free()
 	_follow_targets.erase(twigling_id)
+	if was_following:
+		follow_learning_changed.emit(twigling_id, false)
 
 
 func _on_twigling_created(twigling: TwiglingCtrl) -> void:

@@ -34,6 +34,9 @@ const SLOT_VERTICAL_SEPARATION: float = 4.0
 # Inspector 中配置的稳定可见行数；它只控制视图高度，不限制容器容量。
 @export_range(1, 20, 1) var visible_rows: int = 2
 
+# 只读资料页使用的显示模式；只禁用槽位输入，不改变真实容器。
+@export var read_only: bool = false
+
 
 # 显示容器标题的节点。
 @onready var _title_label: Label = $Header/TitleLabel
@@ -120,6 +123,9 @@ func _rebuild_slots() -> void:
 
 		_slots_grid.add_child(slot_view)
 		slot_view.setup(slot_id, _container.get_stack(slot_id))
+		if read_only:
+			slot_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			slot_view.focus_mode = Control.FOCUS_NONE
 		slot_view.slot_clicked.connect(_on_slot_view_clicked)
 		_slot_views.append(slot_view)
 
@@ -199,6 +205,8 @@ func _restore_scroll_position(value: int, binding_version: int) -> void:
 # ctrl_pressed：触发时是否按住 Ctrl。
 # shift_pressed：触发时是否按住 Shift。
 func _on_slot_view_clicked(slot_id: int, button_index: int, ctrl_pressed: bool, shift_pressed: bool) -> void:
+	if read_only:
+		return
 	assert(slot_id >= 0 and slot_id < _slot_views.size(), "ItemContainerView：点击了无效槽位。")
 	assert(is_instance_valid(_container), "ItemContainerView：槽位输入缺少有效容器。")
 

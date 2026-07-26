@@ -13,8 +13,9 @@ var _opened_context: InteractionCtx = null
 # 测试期间收到的模态状态变化次数。
 var _modal_change_count: int = 0
 
-# 测试期间收到的任务布告栏上下文。
-var _task_board_context: InteractionCtx = null
+# 测试期间收到的小人管理来源和初始页签。
+var _management_source: Node = null
+var _management_tab: StringName = &""
 
 
 # 执行净水器 OPEN 动作、上下文传递和关闭清理验收。
@@ -25,7 +26,7 @@ func _ready() -> void:
 		assert(reset_result.succeeded, "OpenInteractionTest：测试初始化时清理模态状态失败。")
 	UiStateService.facility_panel_open_requested.connect(_on_facility_panel_open_requested)
 	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
-	UiStateService.task_board_open_requested.connect(_on_task_board_open_requested)
+	UiStateService.twigling_management_open_requested.connect(_on_twigling_management_open_requested)
 
 	var interactable := _purifier.get_node("MainInteractable") as InteractableComp
 	var processing := _purifier.get_node("ProcessingComp") as ProcessingComp
@@ -67,11 +68,11 @@ func _ready() -> void:
 	var board_result := board_interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
 	if not _expect(board_result.succeeded, "任务布告栏应该通过同一个 OPEN Handler 打开。"):
 		return
-	if not _expect(UiStateService.active_modal == UiStateService.ModalUi.TASK_BOARD, "布告栏 OPEN 应进入 TASK_BOARD 模态。"):
+	if not _expect(UiStateService.active_modal == UiStateService.ModalUi.TWIGLING_MANAGEMENT, "布告栏 OPEN 应进入小人管理模态。"):
 		return
-	if not _expect(_task_board_context != null and _task_board_context.action_target == board_comp, "布告栏上下文目标错误。"):
+	if not _expect(_management_source == board_comp and _management_tab == &"tasks", "布告栏管理入口参数错误。"):
 		return
-	if not _expect(UiStateService.commit_close(UiStateService.ModalUi.TASK_BOARD).succeeded, "任务布告栏应该能够关闭。"):
+	if not _expect(UiStateService.commit_close(UiStateService.ModalUi.TWIGLING_MANAGEMENT).succeeded, "任务布告栏应该能够关闭。"):
 		return
 	if not _expect(_modal_change_count == 4, "两种 OPEN 目标各自打开和关闭应该产生四次状态变化。"):
 		return
@@ -98,10 +99,10 @@ func _on_facility_panel_open_requested(ctx: InteractionCtx) -> void:
 	_opened_context = ctx
 
 
-# 记录任务布告栏打开请求携带的上下文。
-# ctx：UiStateService 发出的活动交互上下文。
-func _on_task_board_open_requested(ctx: InteractionCtx) -> void:
-	_task_board_context = ctx
+# 记录任务布告栏发起的小人管理打开请求。
+func _on_twigling_management_open_requested(_player: PlayerCtrl, source: Node, initial_tab: StringName) -> void:
+	_management_source = source
+	_management_tab = initial_tab
 
 
 # 记录模态状态变化次数。

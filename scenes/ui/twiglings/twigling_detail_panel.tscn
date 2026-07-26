@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/twiglings/twigling_detail_panel_ctrl.gd" id="1_ctrl"]
+[ext_resource type="PackedScene" path="res://scenes/ui/twiglings/twigling_profile_view.tscn" id="2_profile"]
 
 [node name="TwiglingDetailPanel" type="Control"]
 visible = false
@@ -32,7 +33,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(420, 360)
+custom_minimum_size = Vector2(520, 600)
 layout_mode = 2
 
 [node name="Margin" type="MarginContainer" parent="Center/Panel"]
@@ -49,11 +50,11 @@ theme_override_constants/separation = 10
 [node name="Header" type="HBoxContainer" parent="Center/Panel/Margin/Content"]
 layout_mode = 2
 
-[node name="NameLabel" type="Label" parent="Center/Panel/Margin/Content/Header"]
-unique_name_in_owner = true
+[node name="TitleLabel" type="Label" parent="Center/Panel/Margin/Content/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 20
+text = "小人详情"
 
 [node name="CloseButton" type="Button" parent="Center/Panel/Margin/Content/Header"]
 unique_name_in_owner = true
@@ -62,19 +63,15 @@ layout_mode = 2
 text = "X"
 tooltip_text = "关闭"
 
-[node name="WorkKindLabel" type="Label" parent="Center/Panel/Margin/Content"]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="RecipeTitle" type="Label" parent="Center/Panel/Margin/Content"]
-layout_mode = 2
-text = "已学配方"
-
-[node name="RecipeList" type="ItemList" parent="Center/Panel/Margin/Content"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 170)
+[node name="ProfileScroll" type="ScrollContainer" parent="Center/Panel/Margin/Content"]
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ProfileView" parent="Center/Panel/Margin/Content/ProfileScroll" instance=ExtResource("2_profile")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
 
 [node name="LearningRow" type="HBoxContainer" parent="Center/Panel/Margin/Content"]
 layout_mode = 2

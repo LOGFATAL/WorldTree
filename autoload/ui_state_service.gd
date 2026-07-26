@@ -17,7 +17,7 @@ enum ModalUi {
 	TALK,
 
 	# 任务布告栏面板。
-	TASK_BOARD,
+	TWIGLING_MANAGEMENT,
 
 	# 小人详情面板。
 	TWIGLING_DETAIL,
@@ -36,7 +36,7 @@ signal facility_panel_open_requested(ctx: InteractionCtx)
 signal talk_panel_open_requested(ctx: InteractionCtx)
 
 # 请求打开任务布告栏面板时发出。
-signal task_board_open_requested(ctx: InteractionCtx)
+signal twigling_management_open_requested(player: PlayerCtrl, source: Node, initial_tab: StringName)
 
 # 请求打开小人详情面板时发出。
 signal twigling_detail_open_requested(ctx: InteractionCtx)
@@ -106,21 +106,23 @@ func open_talk_panel(ctx: InteractionCtx) -> SystemResult:
 	return SystemResult.success("打开交谈界面。")
 
 
-# 请求打开 TASK_BOARD 模态面板。
+# 请求打开小人统一管理模态面板。
 # ctx：包含 Player 和 TaskBoardComp 的交互上下文。
-func open_task_board(ctx: InteractionCtx) -> SystemResult:
-	if ctx == null or not ctx.actor is PlayerCtrl or not ctx.action_target is TaskBoardComp:
-		return SystemResult.failure("任务布告栏缺少有效上下文。")
+func open_twigling_management(player: PlayerCtrl, source: Node, initial_tab: StringName) -> SystemResult:
+	if not is_instance_valid(player) or not is_instance_valid(source):
+		return SystemResult.failure("小人管理缺少有效玩家或入口。")
+	if initial_tab not in [&"tasks", &"twiglings"]:
+		return SystemResult.failure("小人管理初始页签无效。")
 	if active_modal != ModalUi.NONE:
 		return SystemResult.failure("当前已有模态界面打开。")
 
 	var previous := active_modal
-	active_modal = ModalUi.TASK_BOARD
-	active_player = ctx.actor as PlayerCtrl
-	active_context = ctx
+	active_modal = ModalUi.TWIGLING_MANAGEMENT
+	active_player = player
+	active_context = null
 	active_modal_changed.emit(previous, active_modal)
-	task_board_open_requested.emit(ctx)
-	return SystemResult.success("打开任务布告栏。")
+	twigling_management_open_requested.emit(player, source, initial_tab)
+	return SystemResult.success("打开小人管理。")
 
 
 # 请求打开 TWIGLING_DETAIL 模态面板。

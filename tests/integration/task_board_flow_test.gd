@@ -22,14 +22,14 @@ func _ready() -> void:
 	var board := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal/Interactables/TaskBoard01") as Node2D
 	var interactable := board.get_node("MainInteractable") as InteractableComp
 	var task_ctrl := main.get_node("ServicesRoot/TwiglingTaskCtrl") as TwiglingTaskCtrl
-	var panel := main.get_node("UiRoot/TaskBoardPanel") as TaskBoardPanelCtrl
+	var panel := main.get_node("UiRoot/TwiglingManagementPanel") as TwiglingManagementPanelCtrl
 	if not _test_candidate_catalogs(task_ctrl):
 		return
 	if not _expect(interactable.request_interaction(player, GlobalConfig.InteractCmd.PRIMARY).succeeded, "布告栏 OPEN 失败。"):
 		return
 	if not _expect(panel.visible and not player.is_movement_enabled(), "打开布告栏必须显示面板并冻结玩家。"):
 		return
-	var view := panel.get_node("Center/Window/Margin/RootVBox/TaskBoardView") as TaskBoardView
+	var view := panel.get_node("Center/Window/Margin/RootVBox/TaskHost/TaskBoardView") as TaskBoardView
 	(view.get_node("RootVBox/Toolbar/NewButton") as Button).pressed.emit()
 	var editor := view.find_child("TransferRequestEditorView", true, false) as TransferRequestEditorView
 	if not _expect(is_instance_valid(editor), "新建命令应该创建搬运需求编辑器。"):

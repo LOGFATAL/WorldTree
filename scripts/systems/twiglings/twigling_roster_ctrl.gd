@@ -7,6 +7,9 @@ class_name TwiglingRosterCtrl
 # twigling：已经挂入所属 RegionCtrl/Actors 的完整小人实例。
 signal twigling_created(twigling: TwiglingCtrl)
 
+# 一只正式小人被确认永久移出名册后发出。
+signal twigling_removed(twigling_id: StringName)
+
 # Main 会话级区域宿主。
 @export var region_host_ctrl: RegionHostCtrl = null
 
@@ -519,6 +522,7 @@ func _finalize_twigling_exit(instance_id: StringName) -> void:
 	_unpublished_creation_ids.erase(instance_id)
 	if not _shutting_down:
 		_twiglings.erase(instance_id)
+		twigling_removed.emit(instance_id)
 
 
 # RegionHost 完成重挂后立即恢复名册索引，避免后续任务回调观察到空索引。

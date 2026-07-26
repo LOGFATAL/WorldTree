@@ -30,4 +30,4 @@ func request_open(ctx: InteractionCtx) -> SystemResult:
 	var validation := can_open(ctx)
 	if not validation.succeeded:
 		return validation
-	return UiStateService.open_task_board(ctx)
+	return UiStateService.open_twigling_management(ctx.actor as PlayerCtrl, self, &"tasks")

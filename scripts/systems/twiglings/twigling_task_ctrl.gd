@@ -1,6 +1,15 @@
 extends Node
 class_name TwiglingTaskCtrl
 
+# 只读活动摘要使用的 UI 归一化主状态，不进入任务存档或调度真相。
+enum ActivityMainState {
+	IDLE,
+	FOLLOW_LEARNING,
+	WORKING,
+	WAITING,
+	WINDING_DOWN,
+}
+
 # 小人任务控制器：独占需求、订单、分配、交接、领域锁、稳定 ID 和任务存档。
 
 # 需求加入、进度、生命周期或可编辑配置完整提交后发出。
@@ -444,6 +453,48 @@ func get_harvest_reservation_counts(region_id: StringName) -> Dictionary:
 # twigling_id：名册中的稳定嫩枝 ID。
 func get_twigling_order_id(twigling_id: StringName) -> StringName:
 	return _twigling_order_ids.get(twigling_id, &"") as StringName
+
+
+# 返回一只小人的纯值活动摘要，避免 UI 读取具体订单私有字段。
+# twigling_id：稳定小人实例 ID；不存在时返回合法空摘要。
+func get_twigling_activity_snapshot(twigling_id: StringName) -> Dictionary:
+	var snapshot := {
+		"twigling_id": String(twigling_id), "main_state": ActivityMainState.IDLE, "request_id": "",
+		"order_id": "", "order_kind": -1, "order_status": -1, "order_phase": -1, "wait_reason": -1,
+		"progress_current": 0, "progress_target": 0,
+	}
+	var twigling := twigling_roster_ctrl.get_twigling(twigling_id) if is_instance_valid(twigling_roster_ctrl) else null
+	if not is_instance_valid(twigling):
+		return snapshot
+	var order_id := get_twigling_order_id(twigling_id)
+	if order_id.is_empty():
+		if is_instance_valid(craft_work_ctrl) and craft_work_ctrl.is_follow_learning(twigling_id):
+			snapshot["main_state"] = ActivityMainState.FOLLOW_LEARNING
+		return snapshot
+	var order := get_order(order_id)
+	if not is_instance_valid(order):
+		return snapshot
+	var request := get_request(order.request_id)
+	var main_state := ActivityMainState.WORKING
+	if is_instance_valid(request) and request.lifecycle in [
+		TwiglingWorkRequest.Lifecycle.PAUSING, TwiglingWorkRequest.Lifecycle.CANCELLING
+	]:
+		main_state = ActivityMainState.WINDING_DOWN
+	elif bool(order.call("is_in_cleanup_phase")):
+		main_state = ActivityMainState.WINDING_DOWN
+	elif order.status == TwiglingWorkOrder.Status.WAITING:
+		main_state = ActivityMainState.WAITING
+	if is_instance_valid(request):
+		snapshot["progress_current"] = int(request.call("get_completed_amount"))
+		snapshot["progress_target"] = int(request.call("get_target_amount"))
+	snapshot["request_id"] = String(order.request_id)
+	snapshot["order_kind"] = int(order.order_kind)
+	snapshot["order_status"] = int(order.status)
+	snapshot["order_phase"] = int(order.get("phase"))
+	snapshot["wait_reason"] = int(order.get("wait_reason"))
+	snapshot["order_id"] = String(order.order_id)
+	snapshot["main_state"] = main_state
+	return snapshot
 
 
 # 返回脱离内部可变索引的全部活动需求快照，按模式和 created_index 稳定排序。

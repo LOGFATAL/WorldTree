@@ -1,0 +1,77 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/twiglings/twigling_profile_view.gd" id="1_profile"]
+[ext_resource type="PackedScene" path="res://scenes/ui/components/item_container_view.tscn" id="2_inventory"]
+
+[node name="TwiglingProfileView" type="VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+script = ExtResource("1_profile")
+
+[node name="IdentityLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "未选择小人"
+
+[node name="CapabilityLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "能力："
+
+[node name="RegionLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "所在区域："
+
+[node name="ProgressionLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "等级："
+
+[node name="ProgressBar" type="ProgressBar" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+show_percentage = false
+
+[node name="ActivityLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "主要状态："
+
+[node name="RequestLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "所属任务：无"
+autowrap_mode = 3
+
+[node name="OrderLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "当前行动：无"
+autowrap_mode = 3
+
+[node name="RecipeSection" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="RecipeTitle" type="Label" parent="RecipeSection"]
+layout_mode = 2
+text = "已学配方"
+
+[node name="RecipeList" type="ItemList" parent="RecipeSection"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="InventoryView" parent="." instance=ExtResource("2_inventory")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
+size_flags_vertical = 3
+title_text = "小人背包（只读）"
+visible_rows = 2
+read_only = true

@@ -1,0 +1,76 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/twiglings/twigling_management_view.gd" id="1_management"]
+[ext_resource type="PackedScene" path="res://scenes/ui/twiglings/twigling_profile_view.tscn" id="2_profile"]
+
+[node name="TwiglingManagementView" type="VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 10
+script = ExtResource("1_management")
+
+[node name="Filters" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="NameSearch" type="LineEdit" parent="Filters"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(190, 0)
+layout_mode = 2
+placeholder_text = "搜索名字或实例 ID"
+
+[node name="WorkKindFilter" type="OptionButton" parent="Filters"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+
+[node name="RegionFilter" type="OptionButton" parent="Filters"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+
+[node name="StateFilter" type="OptionButton" parent="Filters"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+
+[node name="Split" type="HSplitContainer" parent="."]
+layout_mode = 2
+size_flags_vertical = 3
+split_offset = 300
+
+[node name="RosterColumn" type="VBoxContainer" parent="Split"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+
+[node name="TwiglingTree" type="Tree" parent="Split/RosterColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+hide_root = true
+columns = 1
+
+[node name="DetailColumn" type="VBoxContainer" parent="Split"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DetailScroll" type="ScrollContainer" parent="Split/DetailColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ProfileView" parent="Split/DetailColumn/DetailScroll" instance=ExtResource("2_profile")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(420, 0)
+layout_mode = 2
+
+[node name="EmptyDetail" type="Label" parent="Split/DetailColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "请选择一只小人"
+visible = false
+
+[node name="ViewRequestButton" type="Button" parent="Split/DetailColumn"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "查看对应任务"

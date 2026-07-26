@@ -95,6 +95,15 @@ func has_dirty_draft() -> bool:
 	return is_instance_valid(_editor) and _editor.has_dirty_draft()
 
 
+# 只读切换到指定需求，供小人管理页的“查看对应任务”使用。
+# request_id：仍存在的活动需求 ID。
+func select_request(request_id: StringName) -> bool:
+	if not is_instance_valid(_task_ctrl) or _task_ctrl.get_request_snapshot(request_id).is_empty():
+		return false
+	_select_request(request_id)
+	return true
+
+
 # 确认放弃草稿并执行此前被阻止的切换动作。
 # 形参：无。
 func confirm_discard_action() -> void:

@@ -20,8 +20,10 @@ var _last_reuse_item_session: bool = false
 # 最近收到的设施面板上下文。
 var _opened_context: InteractionCtx = null
 
-# 最近收到的任务布告栏上下文。
-var _opened_task_board_context: InteractionCtx = null
+# 最近收到的小人管理打开参数。
+var _opened_management_player: PlayerCtrl = null
+var _opened_management_source: Node = null
+var _opened_management_tab: StringName = &""
 
 
 # 验证全部模态状态转换和失败原子性。
@@ -30,7 +32,7 @@ func _ready() -> void:
 	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
 	UiStateService.player_panel_open_requested.connect(_on_player_panel_open_requested)
 	UiStateService.facility_panel_open_requested.connect(_on_facility_panel_open_requested)
-	UiStateService.task_board_open_requested.connect(_on_task_board_open_requested)
+	UiStateService.twigling_management_open_requested.connect(_on_twigling_management_open_requested)
 
 	var source := FacilityComp.new()
 	source.facility_id = 11000
@@ -102,28 +104,17 @@ func _ready() -> void:
 		return
 
 	var board := TaskBoardComp.new()
-	var board_source := FacilityComp.new()
-	board_source.facility_id = 11003
-	board_source.instance_id = &"facility_11003_test"
-	var board_ctx := InteractionCtx.new(
-		_player,
-		_target,
-		board,
-		board_source,
-		11003,
-		&"facility_11003_test",
-		&"main",
-		GlobalConfig.InteractCmd.PRIMARY
-	)
-	var board_opened := UiStateService.open_task_board(board_ctx)
+	var board_opened := UiStateService.open_twigling_management(_player, board, &"tasks")
 	if not _expect(
-		board_opened.succeeded and UiStateService.active_modal == UiStateService.ModalUi.TASK_BOARD,
+		board_opened.succeeded and UiStateService.active_modal == UiStateService.ModalUi.TWIGLING_MANAGEMENT,
 		"NONE 应该能够打开任务布告栏。"
 	):
 		return
-	if not _expect(_opened_task_board_context == board_ctx and UiStateService.active_context == board_ctx, "任务布告栏上下文错误。"):
+	var management_context_valid := _opened_management_player == _player and _opened_management_source == board
+	management_context_valid = management_context_valid and _opened_management_tab == &"tasks"
+	if not _expect(management_context_valid and UiStateService.active_context == null, "小人管理打开参数错误。"):
 		return
-	if not _expect(UiStateService.commit_close(UiStateService.ModalUi.TASK_BOARD).succeeded, "任务布告栏应该能够提交关闭。"):
+	if not _expect(UiStateService.commit_close(UiStateService.ModalUi.TWIGLING_MANAGEMENT).succeeded, "任务布告栏应该能够提交关闭。"):
 		return
 	if not _expect(_modal_change_count == 7, "完整测试应该产生七次有效模态状态变化。"):
 		return
@@ -158,10 +149,11 @@ func _on_facility_panel_open_requested(ctx: InteractionCtx) -> void:
 	_opened_context = ctx
 
 
-# 记录任务布告栏打开请求携带的上下文。
-# ctx：当前布告栏交互上下文。
-func _on_task_board_open_requested(ctx: InteractionCtx) -> void:
-	_opened_task_board_context = ctx
+# 记录小人管理打开请求携带的来源和初始页签。
+func _on_twigling_management_open_requested(player: PlayerCtrl, source: Node, initial_tab: StringName) -> void:
+	_opened_management_player = player
+	_opened_management_source = source
+	_opened_management_tab = initial_tab
 
 
 # 验证测试条件，失败时输出错误并结束测试。

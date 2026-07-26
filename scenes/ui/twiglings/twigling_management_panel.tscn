@@ -1,9 +1,10 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/task_board/task_board_panel_ctrl.gd" id="1_panel"]
-[ext_resource type="PackedScene" path="res://scenes/ui/task_board/task_board_view.tscn" id="2_view"]
+[ext_resource type="Script" path="res://scripts/ui/twiglings/twigling_management_panel_ctrl.gd" id="1_panel"]
+[ext_resource type="PackedScene" path="res://scenes/ui/task_board/task_board_view.tscn" id="2_task"]
+[ext_resource type="PackedScene" path="res://scenes/ui/twiglings/twigling_management_view.tscn" id="3_twiglings"]
 
-[node name="TaskBoardPanel" type="Control"]
+[node name="TwiglingManagementPanel" type="Control"]
 visible = false
 layout_mode = 3
 anchors_preset = 15
@@ -31,7 +32,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Window" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(960, 560)
+custom_minimum_size = Vector2(1040, 650)
 layout_mode = 2
 
 [node name="Margin" type="MarginContainer" parent="Center/Window"]
@@ -43,7 +44,7 @@ theme_override_constants/margin_bottom = 20
 
 [node name="RootVBox" type="VBoxContainer" parent="Center/Window/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="Header" type="HBoxContainer" parent="Center/Window/Margin/RootVBox"]
 custom_minimum_size = Vector2(0, 36)
@@ -53,7 +54,7 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 20
-text = "任务布告栏"
+text = "小人管理"
 
 [node name="CloseButton" type="Button" parent="Center/Window/Margin/RootVBox/Header"]
 unique_name_in_owner = true
@@ -63,10 +64,39 @@ tooltip_text = "关闭"
 focus_mode = 0
 text = "X"
 
-[node name="TaskBoardView" parent="Center/Window/Margin/RootVBox" instance=ExtResource("2_view")]
+[node name="ManagementTabs" type="TabBar" parent="Center/Window/Margin/RootVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+tab_count = 2
+current_tab = 0
+tab_0/title = "任务"
+tab_1/title = "小人"
+
+[node name="TaskHost" type="MarginContainer" parent="Center/Window/Margin/RootVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
+
+[node name="TaskBoardView" parent="Center/Window/Margin/RootVBox/TaskHost" instance=ExtResource("2_task")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TwiglingHost" type="MarginContainer" parent="Center/Window/Margin/RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+visible = false
+
+[node name="TwiglingManagementView" parent="Center/Window/Margin/RootVBox/TwiglingHost" instance=ExtResource("3_twiglings")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FeedbackLabel" type="Label" parent="Center/Window/Margin/RootVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+autowrap_mode = 3
 
 [node name="DiscardDialog" type="ConfirmationDialog" parent="."]
 unique_name_in_owner = true

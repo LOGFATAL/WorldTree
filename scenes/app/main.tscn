@@ -21,7 +21,7 @@
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_task_ctrl.gd" id="13_twigling_task"]
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_transfer_work_ctrl.gd" id="14_transfer_work"]
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_harvest_work_ctrl.gd" id="14_harvest_work"]
-[ext_resource type="PackedScene" path="res://scenes/ui/task_board/task_board_panel.tscn" id="15_task_board_panel"]
+[ext_resource type="PackedScene" path="res://scenes/ui/twiglings/twigling_management_panel.tscn" id="15_management"]
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_craft_work_ctrl.gd" id="16_craft_work"]
 [ext_resource type="PackedScene" path="res://scenes/ui/twiglings/twigling_detail_panel.tscn" id="17_twigling_detail"]
 [ext_resource type="Script" path="res://scripts/systems/facilities/facility_registry_ctrl.gd" id="18_facility_registry"]
@@ -130,8 +130,11 @@ item_ui_session = NodePath("../ItemUiSession")
 [node name="PlayerPanel" parent="UiRoot" unique_id=1006326823 node_paths=PackedStringArray("item_ui_session") instance=ExtResource("5_laar2")]
 item_ui_session = NodePath("../ItemUiSession")
 
-[node name="TaskBoardPanel" parent="UiRoot" node_paths=PackedStringArray("task_ctrl") instance=ExtResource("15_task_board_panel")]
+[node name="TwiglingManagementPanel" parent="UiRoot" node_paths=PackedStringArray("task_ctrl", "roster_ctrl", "region_host_ctrl", "craft_work_ctrl") instance=ExtResource("15_management")]
 task_ctrl = NodePath("../../ServicesRoot/TwiglingTaskCtrl")
+roster_ctrl = NodePath("../../ServicesRoot/TwiglingRosterCtrl")
+region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
+craft_work_ctrl = NodePath("../../ServicesRoot/TwiglingTaskCtrl/TwiglingCraftWorkCtrl")
 
 [node name="TwiglingDetailPanel" parent="UiRoot" node_paths=PackedStringArray("craft_work_ctrl") instance=ExtResource("17_twigling_detail")]
 craft_work_ctrl = NodePath("../../ServicesRoot/TwiglingTaskCtrl/TwiglingCraftWorkCtrl")
@@ -159,14 +162,14 @@ player = NodePath("../../WorldRoot/ActorsRoot/Player")
 region_host = NodePath("../../WorldRoot/RegionHost")
 game_input_ctrl = NodePath("../../GameInputCtrl")
 
-[node name="GameInputCtrl" type="Node" parent="." unique_id=648172959 node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel", "talk_panel", "task_board_panel", "twigling_detail_panel")]
+[node name="GameInputCtrl" type="Node" parent="." unique_id=648172959 node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel", "talk_panel", "twigling_management_panel", "twigling_detail_panel")]
 script = ExtResource("8_hbcfe")
 player = NodePath("../WorldRoot/ActorsRoot/Player")
 player_interactor = NodePath("../WorldRoot/ActorsRoot/Player/InteractionDetector")
 player_panel = NodePath("../UiRoot/PlayerPanel")
 facility_panel = NodePath("../UiRoot/FacilityPanel")
 talk_panel = NodePath("../UiRoot/TalkPanel")
-task_board_panel = NodePath("../UiRoot/TaskBoardPanel")
+twigling_management_panel = NodePath("../UiRoot/TwiglingManagementPanel")
 twigling_detail_panel = NodePath("../UiRoot/TwiglingDetailPanel")
 metadata/_custom_type_script = "uid://csl75s8n46ayf"
 

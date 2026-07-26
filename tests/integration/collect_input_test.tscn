@@ -8,7 +8,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/components/item_ui_session.tscn" id="6_session"]
 [ext_resource type="Script" path="res://scripts/input/game_input_ctrl.gd" id="7_input"]
 [ext_resource type="PackedScene" path="res://scenes/ui/talk/talk_panel.tscn" id="8_talk_panel"]
-[ext_resource type="Script" path="res://tests/fixtures/task_board_panel_stub.gd" id="9_task_board_stub"]
+[ext_resource type="Script" path="res://tests/fixtures/twigling_management_panel_stub.gd" id="9_management_stub"]
 [ext_resource type="Script" path="res://tests/fixtures/twigling_detail_panel_stub.gd" id="10_detail_stub"]
 
 [node name="CollectInputTest" type="Node"]
@@ -28,18 +28,18 @@ item_ui_session = NodePath("../ItemUiSession")
 
 [node name="TalkPanel" parent="." instance=ExtResource("8_talk_panel")]
 
-[node name="TaskBoardPanel" type="Control" parent="."]
-script = ExtResource("9_task_board_stub")
+[node name="TwiglingManagementPanel" type="Control" parent="."]
+script = ExtResource("9_management_stub")
 
 [node name="TwiglingDetailPanel" type="Control" parent="."]
 script = ExtResource("10_detail_stub")
 
-[node name="GameInputCtrl" type="Node" parent="." node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel", "talk_panel", "task_board_panel", "twigling_detail_panel")]
+[node name="GameInputCtrl" type="Node" parent="." node_paths=PackedStringArray("player", "player_interactor", "player_panel", "facility_panel", "talk_panel", "twigling_management_panel", "twigling_detail_panel")]
 script = ExtResource("7_input")
 player = NodePath("../Player")
 player_interactor = NodePath("../Player/InteractionDetector")
 player_panel = NodePath("../PlayerPanel")
 facility_panel = NodePath("../FacilityPanel")
 talk_panel = NodePath("../TalkPanel")
-task_board_panel = NodePath("../TaskBoardPanel")
+twigling_management_panel = NodePath("../TwiglingManagementPanel")
 twigling_detail_panel = NodePath("../TwiglingDetailPanel")
