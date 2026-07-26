@@ -7,6 +7,7 @@ const INTERACTION_PROMPT_SCENE: PackedScene = preload("res://scenes/ui/interacti
 
 # 正式非模态修复 Overlay 场景。
 const REPAIR_OVERLAY_SCENE: PackedScene = preload("res://scenes/ui/repair_overlay.tscn")
+const FACILITY_STATUS_OVERLAY_SCENE: PackedScene = preload("res://scenes/ui/facility/facility_status_overlay.tscn")
 
 # 记录测试期间实际完成的业务交互次数。
 var _interaction_request_finished_count: int = 0
@@ -45,11 +46,14 @@ func _ready() -> void:
 	add_child(prompt)
 	var repair_overlay := REPAIR_OVERLAY_SCENE.instantiate() as RepairOverlay
 	add_child(repair_overlay)
+	var facility_status_overlay := FACILITY_STATUS_OVERLAY_SCENE.instantiate() as FacilityStatusOverlay
+	add_child(facility_status_overlay)
 
 	var ctrl := InteractionUiCtrl.new()
 	ctrl.player_interactor = interactor
 	ctrl.interaction_prompt = prompt
 	ctrl.repair_overlay = repair_overlay
+	ctrl.facility_status_overlay = facility_status_overlay
 	add_child(ctrl)
 
 	var player := PlayerCtrl.new()
@@ -106,6 +110,7 @@ func _ready() -> void:
 	target_root.free()
 	ctrl.free()
 	repair_overlay.free()
+	facility_status_overlay.free()
 	prompt.free()
 	interactor.free()
 	player.free()
@@ -127,10 +132,13 @@ func _test_live_interactable_state_refresh() -> bool:
 	add_child(prompt)
 	var overlay := REPAIR_OVERLAY_SCENE.instantiate() as RepairOverlay
 	add_child(overlay)
+	var facility_status_overlay := FACILITY_STATUS_OVERLAY_SCENE.instantiate() as FacilityStatusOverlay
+	add_child(facility_status_overlay)
 	var ctrl := InteractionUiCtrl.new()
 	ctrl.player_interactor = interactor
 	ctrl.interaction_prompt = prompt
 	ctrl.repair_overlay = overlay
+	ctrl.facility_status_overlay = facility_status_overlay
 	add_child(ctrl)
 
 	var target_root := Node2D.new()
@@ -194,6 +202,7 @@ func _test_live_interactable_state_refresh() -> bool:
 	farther_root.free()
 	ctrl.free()
 	overlay.free()
+	facility_status_overlay.free()
 	prompt.free()
 	player.free()
 	return true

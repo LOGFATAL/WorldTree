@@ -16,6 +16,9 @@ signal upgrade_submitted(target_level: int)
 # current_level：升级后等级。
 signal upgrade_completed(previous_level: int, current_level: int)
 
+# 世界树公共设施状态摘要可能变化时发出。
+signal facility_status_changed()
+
 # 保存世界树当前等级的设施身份组件。
 @export var facility_comp: FacilityComp = null
 
@@ -97,6 +100,17 @@ func get_next_upgrade_costs() -> Dictionary[int, int]:
 # 判断世界树是否已有等待夜晚完成的升级。形参：无。
 func has_pending_upgrade() -> bool:
 	return pending_upgrade_level > 0
+
+
+# 返回等待夜晚升级摘要；没有待升级时不提供候选。
+func get_facility_status_summary() -> FacilityStatusSummary:
+	if not has_pending_upgrade():
+		return null
+	return FacilityStatusSummary.new(
+		FacilityStatusSummary.PENDING_UPGRADE,
+		100,
+		FacilityStatusSummary.Severity.NORMAL
+	)
 
 
 # 无副作用地检查当前待升级是否能在夜晚安全完成。形参：无。
@@ -181,6 +195,7 @@ func try_submit_upgrade(player_items: ItemContainerComp) -> SystemResult:
 		_transaction_locked = false
 		return SystemResult.failure("世界树升级资源通知失败。")
 	upgrade_submitted.emit(pending_upgrade_level)
+	facility_status_changed.emit()
 	_transaction_locked = false
 	return SystemResult.success("世界树升级已经提交，将在夜晚完成。")
 
@@ -220,6 +235,7 @@ func complete_pending_upgrade() -> SystemResult:
 		_transaction_locked = false
 		return SystemResult.failure("世界树水槽升级通知失败。")
 	upgrade_completed.emit(previous_level, facility_comp.level)
+	facility_status_changed.emit()
 	_transaction_locked = false
 	return SystemResult.success("世界树升级已经完成。")
 
@@ -296,6 +312,7 @@ func load_save_data(data: Dictionary) -> SystemResult:
 		return processing_result
 
 	pending_upgrade_level = int(data["pending_upgrade_level"])
+	facility_status_changed.emit()
 	return SystemResult.success("世界树状态已经恢复。")
 
 

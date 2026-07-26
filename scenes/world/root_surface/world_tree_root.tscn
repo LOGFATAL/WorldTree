@@ -68,11 +68,16 @@ input_storage_binder = NodePath("../InputStorageBinder")
 processing_comp = NodePath("../ProcessingComp")
 metadata/_custom_type_script = "uid://chr5u4qh4ora1"
 
-[node name="FacilityUiComp" type="Node" parent="." unique_id=652228409 node_paths=PackedStringArray("facility_comp", "detail_target")]
+[node name="StatusUiAnchor" type="Marker2D" parent="."]
+position = Vector2(0, -132)
+
+[node name="FacilityUiComp" type="Node" parent="." unique_id=652228409 node_paths=PackedStringArray("facility_comp", "detail_target", "status_ui_anchor", "status_sources")]
 script = ExtResource("6_byh71")
 facility_comp = NodePath("../FacilityComp")
 detail_scene = ExtResource("7_yhk6h")
 detail_target = NodePath("../WorldTreeCtrl")
+status_ui_anchor = NodePath("../StatusUiAnchor")
+status_sources = [NodePath("../WorldTreeCtrl"), NodePath("../ProcessingComp")]
 metadata/_custom_type_script = "uid://buewtpj0i06no"
 
 [node name="MainInteractable" type="Area2D" parent="." unique_id=405277639 node_paths=PackedStringArray("source_comp", "action_target")]

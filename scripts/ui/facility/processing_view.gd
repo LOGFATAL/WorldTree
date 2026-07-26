@@ -145,6 +145,7 @@ func _connect_signals() -> void:
 	_processing_comp.state_changed.connect(_on_processing_state_changed)
 	_processing_comp.cycle_completed.connect(_on_cycle_completed)
 	_processing_comp.selected_recipe_changed.connect(_on_selected_recipe_changed)
+	_processing_comp.facility_status_changed.connect(_on_facility_status_changed)
 	_processing_comp.tree_exiting.connect(_on_processing_target_tree_exiting)
 	if _processing_comp.has_catalyst_container():
 		_processing_comp.catalyst_container.item_amount_changed.connect(_on_catalyst_amount_changed)
@@ -164,6 +165,8 @@ func _disconnect_signals() -> void:
 		_processing_comp.cycle_completed.disconnect(_on_cycle_completed)
 	if _processing_comp.selected_recipe_changed.is_connected(_on_selected_recipe_changed):
 		_processing_comp.selected_recipe_changed.disconnect(_on_selected_recipe_changed)
+	if _processing_comp.facility_status_changed.is_connected(_on_facility_status_changed):
+		_processing_comp.facility_status_changed.disconnect(_on_facility_status_changed)
 	if _processing_comp.tree_exiting.is_connected(_on_processing_target_tree_exiting):
 		_processing_comp.tree_exiting.disconnect(_on_processing_target_tree_exiting)
 	if _processing_comp.has_catalyst_container():
@@ -233,6 +236,11 @@ func _on_selected_recipe_changed(recipe_id: int) -> void:
 	_refresh_processing_controls()
 
 
+# 公共加工摘要变化时刷新统一状态文本。
+func _on_facility_status_changed() -> void:
+	_refresh_processing_controls()
+
+
 # 触媒库存变化时刷新触媒区显示，确保无需求的剩余物仍可取回。
 # _item_id、_previous_amount、_current_amount：本次容器数量变化，本函数只需重新读取最终状态。
 func _on_catalyst_amount_changed(_item_id: int, _previous_amount: int, _current_amount: int) -> void:
@@ -258,13 +266,15 @@ func _refresh_processing_controls() -> void:
 	_selected_recipe_id = _processing_comp.get_selected_recipe_id()
 	_refresh_catalyst_section()
 	_refresh_output_highlight()
+	_status_label.text = "状态：%s" % FacilityStatusText.format_summary(
+		_processing_comp.get_facility_status_summary()
+	)
 
 	match _processing_comp.state:
 		ProcessingComp.State.IDLE:
-			_status_label.text = "状态：空闲"
 			_progress_bar.value = 0.0
 			if _selected_recipe_id <= 0:
-				_process_label.text = "未选择配方"
+				_process_label.text = "请选择自动加工配方"
 			else:
 				match _processing_comp.last_stop_reason:
 					ProcessingComp.StopReason.MANUAL:
@@ -279,42 +289,33 @@ func _refresh_processing_controls() -> void:
 						_process_label.text = "等待开始"
 
 		ProcessingComp.State.WAITING_OUTPUT:
-			_status_label.text = "状态：等待输出"
 			_process_label.text = "小人等待输出空间" if craft_controlled else "输出仓空间不足"
 			_progress_bar.value = 0.0
 
 		ProcessingComp.State.WAITING_SUPPLY:
-			_status_label.text = "状态：等待供给"
 			_process_label.text = "等待原料或触媒"
 			_progress_bar.value = 0.0
 
 		ProcessingComp.State.AWAITING_RELEASE:
-			_status_label.text = "状态：加工收尾"
 			_process_label.text = "小人正在收取产物"
 			_progress_bar.value = 1.0
 
 		ProcessingComp.State.RUNNING:
 			_progress_bar.value = _processing_comp.get_progress_ratio()
 			if craft_controlled:
-				_status_label.text = "状态：小人加工中"
 				_process_label.text = "剩余 %.1f 秒" % _processing_comp.remaining_time
 			elif is_stopping:
-				_status_label.text = "状态：停止中"
-				_process_label.text = "当前轮完成后停止"
+				_process_label.text = "本轮仍会完成并写入产物"
 			else:
-				_status_label.text = "状态：自动加工中"
 				_process_label.text = "剩余 %.1f 秒" % _processing_comp.remaining_time
 
 		ProcessingComp.State.BLOCKED_OUTPUT:
 			_progress_bar.value = 1.0
 			if craft_controlled:
-				_status_label.text = "状态：小人等待输出"
 				_process_label.text = "输出仓空间不足，等待取出"
 			elif is_stopping:
-				_status_label.text = "状态：停止中"
 				_process_label.text = "取出产物后停止"
 			else:
-				_status_label.text = "状态：输出受阻"
 				_process_label.text = "输出仓空间不足，等待取出"
 
 	_recipe_option.disabled = craft_controlled

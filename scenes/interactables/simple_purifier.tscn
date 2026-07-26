@@ -65,11 +65,16 @@ action_target = NodePath("../FacilityUiComp")
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MainInteractable" unique_id=249788475]
 shape = SubResource("CircleShape2D_wxuo1")
 
-[node name="FacilityUiComp" type="Node" parent="." unique_id=70559424 node_paths=PackedStringArray("facility_comp", "detail_target")]
+[node name="StatusUiAnchor" type="Marker2D" parent="."]
+position = Vector2(0, -64)
+
+[node name="FacilityUiComp" type="Node" parent="." unique_id=70559424 node_paths=PackedStringArray("facility_comp", "detail_target", "status_ui_anchor", "status_sources")]
 script = ExtResource("7_urscx")
 facility_comp = NodePath("../FacilityComp")
 detail_scene = ExtResource("8_3mgt4")
 detail_target = NodePath("../ProcessingComp")
+status_ui_anchor = NodePath("../StatusUiAnchor")
+status_sources = [NodePath("../ProcessingComp")]
 
 [node name="FacilitySaveComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "storage_binders", "processing_comp")]
 script = ExtResource("9_save")

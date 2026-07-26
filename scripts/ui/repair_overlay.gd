@@ -4,11 +4,8 @@ class_name RepairOverlay
 # 非模态设施修复视图：显示材料、发起正式 REPAIR 交互并跟随世界锚点。
 # 它不直接扣材料、修改设施等级或决定修复事务。
 
-# 面板与视口边缘之间保留的安全距离。
-const VIEWPORT_MARGIN: float = 12.0
-
-# 面板与设施世界锚点之间的垂直距离。
-const ANCHOR_GAP: float = 12.0
+const VIEWPORT_MARGIN: float = WorldOverlayPositioner.VIEWPORT_MARGIN
+const ANCHOR_GAP: float = WorldOverlayPositioner.ANCHOR_GAP
 
 # 修复内容的可视面板。
 @onready var _repair_panel: PanelContainer = %RepairPanel
@@ -111,22 +108,7 @@ func _process(_delta: float) -> void:
 		clear_repair()
 		return
 
-	var anchor_position := _repair_comp.repair_ui_anchor.get_global_transform_with_canvas().origin
-	var panel_size := _repair_panel.size
-	var viewport_size := get_viewport_rect().size
-	var target_position := anchor_position - Vector2(panel_size.x * 0.5, panel_size.y + ANCHOR_GAP)
-
-	target_position.x = clampf(
-		target_position.x,
-		VIEWPORT_MARGIN,
-		maxf(viewport_size.x - panel_size.x - VIEWPORT_MARGIN, VIEWPORT_MARGIN)
-	)
-	target_position.y = clampf(
-		target_position.y,
-		VIEWPORT_MARGIN,
-		maxf(viewport_size.y - panel_size.y - VIEWPORT_MARGIN, VIEWPORT_MARGIN)
-	)
-	_repair_panel.position = target_position
+	WorldOverlayPositioner.update_panel(_repair_panel, _repair_comp.repair_ui_anchor, get_viewport_rect())
 
 
 # 重新读取设施名称、材料数量和当前修复预检结果。

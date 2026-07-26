@@ -109,6 +109,14 @@ func _test_open_dynamic_detail_and_close() -> bool:
 		return false
 	if not _expect(detail_host.get_child(0) is ProcessingView, "净水器应该动态加载 ProcessingView。"):
 		return false
+	var header := "Center/WindowPanel/PanelMargin/RootVBox/Header"
+	var title := _panel.get_node(header + "/IdentityColumn/FacilityTitle") as Label
+	var status := _panel.get_node(header + "/IdentityColumn/FacilityStatusLabel") as Label
+	var level := _panel.get_node(header + "/LevelLabel") as Label
+	if not _expect(title.text == "净水器" and level.text == "Lv.1", "设施面板头部应显示正式名称和等级。"):
+		return false
+	if not _expect(status.text == "未选择配方", "设施面板头部应显示设施级统一摘要。"):
+		return false
 
 	var active_context := UiStateService.active_context
 	var duplicate := _interactable.request_interaction(_player, GlobalConfig.InteractCmd.PRIMARY)
@@ -219,6 +227,16 @@ func _test_processing_view_start() -> bool:
 	_processing_comp._run_auto_check()
 	if not _expect(_processing_comp.state == ProcessingComp.State.RUNNING, "选择配方后 ProcessingComp 应进入运行状态。"):
 		return false
+	var status_label := processing_view.get_node("StatusRow/StatusLabel") as Label
+	var panel_status := _panel.get_node(
+		"Center/WindowPanel/PanelMargin/RootVBox/Header/IdentityColumn/FacilityStatusLabel"
+	) as Label
+	if not _expect(
+		status_label.text == "状态：自动加工中" and panel_status.text == "自动加工中",
+		"ProcessingView 和 FacilityPanel 应复用自动加工摘要文本：detail=%s panel=%s。"
+		% [status_label.text, panel_status.text]
+	):
+		return false
 	if not _expect(_input_container.get_amount(1000) == 1, "开始加工后应该只扣除当前轮的一份污水。"):
 		return false
 
@@ -231,6 +249,7 @@ func _test_processing_view_start() -> bool:
 
 	detail_host = _panel.get_node("Center/WindowPanel/PanelMargin/RootVBox/DetailHost")
 	processing_view = detail_host.get_child(0) as ProcessingView
+	status_label = processing_view.get_node("StatusRow/StatusLabel") as Label
 	if not _expect(_processing_comp.state == ProcessingComp.State.RUNNING, "重新打开面板后应该恢复自动加工状态。"):
 		return false
 
@@ -238,11 +257,19 @@ func _test_processing_view_start() -> bool:
 	recipe_option.item_selected.emit(0)
 	if not _expect(_processing_comp.is_stopping(), "选择无应该等待当前轮完成。"):
 		return false
+	if not _expect(
+		status_label.text == "状态：当前轮完成后停止" and panel_status.text == "当前轮完成后停止",
+		"停止意图应同时刷新加工详情和设施面板头部：detail=%s panel=%s。"
+		% [status_label.text, panel_status.text]
+	):
+		return false
 
 	_processing_comp._process(_processing_comp.active_duration)
 	if not _expect(_processing_comp.state == ProcessingComp.State.IDLE, "当前轮完成后应该正式停止加工。"):
 		return false
 	if not _expect(_processing_comp.last_stop_reason == ProcessingComp.StopReason.MANUAL, "延迟停止应该记录手动停机原因。"):
+		return false
+	if not _expect(status_label.text == "状态：未选择配方" and panel_status.text == "未选择配方", "完成停止后统一摘要应恢复未选择配方。"):
 		return false
 	if not _expect(_input_container.get_amount(1000) == 1 and _output_container.get_amount(1001) == 1, "延迟停止不能提前扣除下一轮原料。"):
 		return false

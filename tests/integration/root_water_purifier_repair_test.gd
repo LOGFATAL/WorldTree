@@ -121,6 +121,7 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl, m
 	var main_info := ConfigDb.interaction.get_interact_info(11000, &"main", GlobalConfig.InteractCmd.PRIMARY)
 	var interactor := player.get_node("InteractionDetector") as PlayerInteractor
 	var repair_overlay := main.get_node("UiRoot/RepairOverlay") as RepairOverlay
+	var status_overlay := main.get_node("UiRoot/FacilityStatusOverlay") as FacilityStatusOverlay
 	var prompt := main.get_node("UiRoot/InteractionPrompt") as InteractionPromptCtrl
 	var facility_panel := main.get_node("UiRoot/FacilityPanel") as FacilityPanelCtrl
 
@@ -171,8 +172,8 @@ func _test_repair_and_processing(root_surface: RegionCtrl, player: PlayerCtrl, m
 		return false
 	if not _expect(interactable.get_prompt_text() == main_info.prompt, "修复后提示必须使用当前 main 配置。"):
 		return false
-	var open_prompt_ready := not repair_overlay.visible and prompt.visible and prompt.text == main_info.prompt
-	if not _expect(open_prompt_ready, "修复完成后应该切换为正式 OPEN 提示。"):
+	var open_status_ready := not repair_overlay.visible and status_overlay.visible and not prompt.visible
+	if not _expect(open_status_ready, "修复完成后应该切换为正式设施状态条。"):
 		return false
 	var expected_input_slots := ConfigDb.facility.get_storage_slots(11000, 1, &"input").size()
 	if not _expect(input.get_slot_count() == expected_input_slots, "修复后应该应用 Lv1 输入仓配置。"):

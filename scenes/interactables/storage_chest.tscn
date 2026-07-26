@@ -55,11 +55,16 @@ storage_key = &"storage"
 work_point = NodePath("../StorageWorkPoint")
 container = NodePath("../StorageContainer")
 
-[node name="FacilityUiComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "detail_target")]
+[node name="StatusUiAnchor" type="Marker2D" parent="."]
+position = Vector2(0, -32)
+
+[node name="FacilityUiComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "detail_target", "status_ui_anchor", "status_sources")]
 script = ExtResource("5_ui")
 facility_comp = NodePath("../FacilityComp")
 detail_scene = ExtResource("6_view")
 detail_target = NodePath("../StorageBinder")
+status_ui_anchor = NodePath("../StatusUiAnchor")
+status_sources = []
 
 [node name="FacilitySaveComp" type="Node" parent="." node_paths=PackedStringArray("facility_comp", "storage_binders")]
 script = ExtResource("7_save")

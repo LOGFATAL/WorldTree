@@ -12,6 +12,7 @@
 [ext_resource type="Script" uid="uid://byu0yfyvn1ln3" path="res://scripts/ui/interaction_ui_ctrl.gd" id="5_b3uu4"]
 [ext_resource type="PackedScene" uid="uid://tq4omgbr8xly" path="res://scenes/ui/player/player_panel.tscn" id="5_laar2"]
 [ext_resource type="PackedScene" path="res://scenes/ui/repair_overlay.tscn" id="5_repair"]
+[ext_resource type="PackedScene" path="res://scenes/ui/facility/facility_status_overlay.tscn" id="5_status"]
 [ext_resource type="PackedScene" path="res://scenes/ui/debug/debug_console.tscn" id="6_debug_console"]
 [ext_resource type="Script" uid="uid://csl75s8n46ayf" path="res://scripts/input/game_input_ctrl.gd" id="8_hbcfe"]
 [ext_resource type="Script" path="res://scripts/systems/save/main_save_ctrl.gd" id="9_save"]
@@ -122,6 +123,8 @@ zoom = Vector2(2, 2)
 
 [node name="RepairOverlay" parent="UiRoot" unique_id=973793090 instance=ExtResource("5_repair")]
 
+[node name="FacilityStatusOverlay" parent="UiRoot" instance=ExtResource("5_status")]
+
 [node name="TalkPanel" parent="UiRoot" instance=ExtResource("12_talk_panel")]
 
 [node name="FacilityPanel" parent="UiRoot" unique_id=2143169831 node_paths=PackedStringArray("item_ui_session") instance=ExtResource("4_r51t7")]
@@ -142,11 +145,12 @@ craft_work_ctrl = NodePath("../../ServicesRoot/TwiglingTaskCtrl/TwiglingCraftWor
 [node name="ItemUiSession" parent="UiRoot" unique_id=1972833727 node_paths=PackedStringArray("region_host_ctrl") instance=ExtResource("5_0h4a7")]
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 
-[node name="InteractionUiCtrl" type="Node" parent="UiRoot" unique_id=1167860503 node_paths=PackedStringArray("player_interactor", "interaction_prompt", "repair_overlay")]
+[node name="InteractionUiCtrl" type="Node" parent="UiRoot" unique_id=1167860503 node_paths=PackedStringArray("player_interactor", "interaction_prompt", "repair_overlay", "facility_status_overlay")]
 script = ExtResource("5_b3uu4")
 player_interactor = NodePath("../../WorldRoot/ActorsRoot/Player/InteractionDetector")
 interaction_prompt = NodePath("../InteractionPrompt")
 repair_overlay = NodePath("../RepairOverlay")
+facility_status_overlay = NodePath("../FacilityStatusOverlay")
 
 [node name="TravelFade" type="ColorRect" parent="UiRoot" unique_id=1540316300]
 visible = false

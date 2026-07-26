@@ -7,6 +7,12 @@ class_name FacilityPanelCtrl
 # 显示当前设施名称。
 @onready var _facility_title: Label = %FacilityTitle
 
+# 显示当前设施级最高优先级摘要。
+@onready var _facility_status_label: Label = %FacilityStatusLabel
+
+# 显示当前设施等级。
+@onready var _level_label: Label = %LevelLabel
+
 # 关闭当前设施面板的按钮。
 @onready var _close_button: Button = %CloseButton
 
@@ -40,6 +46,8 @@ var _container_bindings: Array[ItemContainerBinding] = []
 func _ready() -> void:
 	assert(item_ui_session != null, "FacilityPanelCtrl：缺少 ItemUiSessionCtrl。")
 	assert(_facility_title != null, "FacilityPanelCtrl：缺少 FacilityTitle。")
+	assert(_facility_status_label != null, "FacilityPanelCtrl：缺少 FacilityStatusLabel。")
+	assert(_level_label != null, "FacilityPanelCtrl：缺少 LevelLabel。")
 	assert(_close_button != null, "FacilityPanelCtrl：缺少 CloseButton。")
 	assert(_detail_host != null, "FacilityPanelCtrl：缺少 DetailHost。")
 	assert(_player_view != null, "FacilityPanelCtrl：缺少 PlayerInventoryView。")
@@ -72,6 +80,7 @@ func _on_facility_panel_open_requested(ctx: InteractionCtx) -> void:
 	_facility_ui_comp = facility_ui
 	_detail_target = facility_ui.detail_target
 	_facility_title.text = facility.name
+	_refresh_facility_header()
 	_feedback_label.text = ""
 
 	_player_view.bind_container(_player_container)
@@ -80,6 +89,9 @@ func _on_facility_panel_open_requested(ctx: InteractionCtx) -> void:
 	assert(session_result.succeeded, "FacilityPanelCtrl：启动公共物品会话失败：%s" % session_result.message)
 
 	_detail_target.tree_exiting.connect(_on_detail_target_tree_exiting, CONNECT_ONE_SHOT)
+	_facility_ui_comp.facility_status_changed.connect(_on_facility_status_changed)
+	if _facility_ui_comp != _detail_target:
+		_facility_ui_comp.tree_exiting.connect(_on_detail_target_tree_exiting, CONNECT_ONE_SHOT)
 	show()
 
 
@@ -140,6 +152,8 @@ func _close_after_prepare() -> SystemResult:
 	_player_container = null
 	_facility_ui_comp = null
 	_facility_title.text = ""
+	_facility_status_label.text = ""
+	_level_label.text = ""
 	_feedback_label.text = ""
 	_container_bindings.clear()
 
@@ -168,6 +182,8 @@ func _on_detail_target_tree_exiting() -> void:
 		_player_container = null
 		_facility_ui_comp = null
 		_facility_title.text = ""
+		_facility_status_label.text = ""
+		_level_label.text = ""
 		_feedback_label.text = ""
 
 		var recovery_result := UiStateService.recover_facility_to_player_panel()
@@ -201,6 +217,21 @@ func _on_detail_feedback_requested(message: String) -> void:
 	_feedback_label.text = message
 
 
+# 从当前 FacilityUiComp 重新读取公共头部身份和摘要。
+func _refresh_facility_header() -> void:
+	if not is_instance_valid(_facility_ui_comp) or not is_instance_valid(_facility_ui_comp.facility_comp):
+		return
+	_level_label.text = "Lv.%d" % _facility_ui_comp.facility_comp.level
+	_facility_status_label.text = FacilityStatusText.format_summary(
+		_facility_ui_comp.get_facility_status_summary()
+	)
+
+
+# 领域来源或设施等级变化时刷新公共头部。
+func _on_facility_status_changed() -> void:
+	_refresh_facility_header()
+
+
 # 清理并释放当前动态创建的详情视图。
 # 形参：无。
 func _clear_detail_view() -> void:
@@ -226,5 +257,10 @@ func _disconnect_detail_target() -> void:
 	if is_instance_valid(_detail_target):
 		if _detail_target.tree_exiting.is_connected(_on_detail_target_tree_exiting):
 			_detail_target.tree_exiting.disconnect(_on_detail_target_tree_exiting)
+	if is_instance_valid(_facility_ui_comp):
+		if _facility_ui_comp.facility_status_changed.is_connected(_on_facility_status_changed):
+			_facility_ui_comp.facility_status_changed.disconnect(_on_facility_status_changed)
+		if _facility_ui_comp.tree_exiting.is_connected(_on_detail_target_tree_exiting):
+			_facility_ui_comp.tree_exiting.disconnect(_on_detail_target_tree_exiting)
 
 	_detail_target = null

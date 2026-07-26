@@ -72,6 +72,9 @@ signal cycle_committed(
 # reason：本次正式停止的原因。
 signal processing_stopped(recipe_id: int, reason: StopReason)
 
+# 公共设施状态摘要可能变化时发出。
+signal facility_status_changed()
+
 # 当前设施身份组件。
 @export var facility_comp: FacilityComp
 
@@ -149,6 +152,34 @@ func get_selected_recipe_id() -> int:
 	return selected_recipe_id
 
 
+# 返回当前最终加工字段对应的只读设施状态摘要。
+func get_facility_status_summary() -> FacilityStatusSummary:
+	if _transaction_faulted:
+		return _make_status(FacilityStatusSummary.FAULTED, 130, FacilityStatusSummary.Severity.ERROR)
+	if last_stop_reason == StopReason.RECIPE_UNAVAILABLE:
+		return _make_status(FacilityStatusSummary.RECIPE_UNAVAILABLE, 120, FacilityStatusSummary.Severity.ERROR)
+	if state in [State.WAITING_OUTPUT, State.BLOCKED_OUTPUT]:
+		return _make_status(FacilityStatusSummary.OUTPUT_BLOCKED, 110, FacilityStatusSummary.Severity.WARNING)
+	if is_stopping():
+		return _make_status(FacilityStatusSummary.AUTO_FINISHING, 90, FacilityStatusSummary.Severity.NORMAL)
+	if state == State.WAITING_SUPPLY:
+		return _make_status(FacilityStatusSummary.WAITING_SUPPLY, 80, FacilityStatusSummary.Severity.WARNING)
+	if state == State.AWAITING_RELEASE:
+		return _make_status(FacilityStatusSummary.AWAITING_RELEASE, 60, FacilityStatusSummary.Severity.NORMAL)
+	if state == State.RUNNING:
+		var code := FacilityStatusSummary.CRAFT_RUNNING
+		if _control_owner_kind == ControlOwnerKind.AUTO:
+			code = FacilityStatusSummary.AUTO_RUNNING
+		return _make_status(code, 50, FacilityStatusSummary.Severity.NORMAL)
+	if selected_recipe_id == 0:
+		return _make_status(FacilityStatusSummary.NO_RECIPE, 10, FacilityStatusSummary.Severity.NORMAL)
+	if last_stop_reason == StopReason.INPUT_SHORTAGE:
+		return _make_status(FacilityStatusSummary.WAITING_INPUT, 70, FacilityStatusSummary.Severity.WARNING)
+	if last_stop_reason == StopReason.CATALYST_SHORTAGE:
+		return _make_status(FacilityStatusSummary.WAITING_CATALYST, 70, FacilityStatusSummary.Severity.WARNING)
+	return _make_status(FacilityStatusSummary.IDLE, 10, FacilityStatusSummary.Severity.NORMAL)
+
+
 # 设置普通自动加工选择；0 表示无，当前轮不会因此被取消。
 # recipe_id：0 或当前设施等级支持的配方 ID。
 func set_selected_recipe(recipe_id: int) -> SystemResult:
@@ -171,6 +202,7 @@ func set_selected_recipe(recipe_id: int) -> SystemResult:
 	if recipe_id > 0:
 		last_stop_reason = StopReason.NONE
 	selected_recipe_changed.emit(selected_recipe_id)
+	facility_status_changed.emit()
 	if recipe_id == 0 and state == State.WAITING_OUTPUT:
 		_stop_processing(StopReason.MANUAL)
 	else:
@@ -224,6 +256,7 @@ func try_acquire_craft_batch(recipe_id: int, craft_order_id: StringName, cycle_l
 	last_stop_reason = StopReason.NONE
 	state = State.WAITING_SUPPLY
 	set_process(false)
+	facility_status_changed.emit()
 	return SystemResult.success("制作批次已经取得加工控制权。")
 
 
@@ -237,6 +270,8 @@ func request_stop_craft_batch(craft_order_id: StringName) -> SystemResult:
 	_craft_stop_requested = true
 	if state in [State.WAITING_SUPPLY, State.WAITING_OUTPUT]:
 		_enter_awaiting_release()
+	else:
+		facility_status_changed.emit()
 	return SystemResult.success("制作批次停止请求已经受理。")
 
 
@@ -490,6 +525,7 @@ func load_save_data(data: Dictionary) -> SystemResult:
 		_craft_stop_requested = bool(data["craft_stop_requested"])
 
 	set_process(state == State.RUNNING)
+	facility_status_changed.emit()
 	return SystemResult.success("加工状态已经恢复。")
 
 
@@ -783,12 +819,13 @@ func _try_complete_cycle() -> void:
 	active_recipe_id = 0
 	_reset_control_owner()
 	set_process(false)
-	_set_state(State.IDLE)
 	if selected_recipe_id == 0:
 		last_stop_reason = StopReason.MANUAL
-		processing_stopped.emit(completed_recipe_id, StopReason.MANUAL)
 	else:
 		last_stop_reason = StopReason.NONE
+	_set_state(State.IDLE)
+	if selected_recipe_id == 0:
+		processing_stopped.emit(completed_recipe_id, StopReason.MANUAL)
 	request_auto_check()
 
 
@@ -899,6 +936,7 @@ func _begin_cycle(
 		_transaction_locked = false
 		return SystemResult.failure("加工原料与触媒通知失败。")
 	state_changed.emit(previous_state, state)
+	facility_status_changed.emit()
 	_transaction_locked = false
 	return SystemResult.success("当前加工轮次已经开始。")
 
@@ -961,12 +999,15 @@ func _commit_slot_plans(plans: Array[Dictionary]) -> bool:
 		if is_instance_valid(container) and container.commit_slot_plan(plan, false):
 			committed_count += 1
 			continue
+		var was_faulted := _transaction_faulted
 		for index: int in range(committed_count - 1, -1, -1):
 			var committed_entry := plans[index]
 			var committed_container := committed_entry.get("container") as ItemContainerComp
 			var committed_plan := committed_entry.get("plan", {}) as Dictionary
 			if not committed_container.rollback_slot_plan(committed_plan):
 				_transaction_faulted = true
+		if _transaction_faulted and not was_faulted:
+			facility_status_changed.emit()
 		GameLog.error(GameLog.FACILITY, "加工容器计划提交失败。", {"rollback_faulted": _transaction_faulted})
 		assert(false, "ProcessingComp：容器计划提交违反预检不变量。")
 		return false
@@ -982,6 +1023,7 @@ func _publish_slot_plans(plans: Array[Dictionary]) -> bool:
 		if is_instance_valid(container) and container.publish_slot_plan(plan):
 			continue
 		_transaction_faulted = true
+		facility_status_changed.emit()
 		GameLog.error(GameLog.FACILITY, "加工容器计划发布失败。")
 		assert(false, "ProcessingComp：容器计划发布违反预检不变量。")
 		return false
@@ -1007,6 +1049,16 @@ func _stop_processing(reason: StopReason) -> void:
 	set_process(false)
 	_set_state(State.IDLE)
 	processing_stopped.emit(stopped_recipe_id, reason)
+	facility_status_changed.emit()
+
+
+# 创建当前来源返回的独立摘要快照。
+func _make_status(
+	code: StringName,
+	priority: int,
+	severity: FacilityStatusSummary.Severity
+) -> FacilityStatusSummary:
+	return FacilityStatusSummary.new(code, priority, severity)
 
 
 # 清理 ProcessingComp 的控制者和有限批次字段。
@@ -1047,3 +1099,4 @@ func _set_state(next_state: State) -> void:
 	var previous_state := state
 	state = next_state
 	state_changed.emit(previous_state, state)
+	facility_status_changed.emit()

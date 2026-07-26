@@ -12,6 +12,7 @@ const BROKEN_FACILITY_SCENE: PackedScene = preload("res://tests/fixtures/test_br
 const PLAYER_SCENE: PackedScene = preload("res://scenes/actors/player/player.tscn")
 const INTERACTION_PROMPT_SCENE: PackedScene = preload("res://scenes/ui/interaction_prompt.tscn")
 const REPAIR_OVERLAY_SCENE: PackedScene = preload("res://scenes/ui/repair_overlay.tscn")
+const FACILITY_STATUS_OVERLAY_SCENE: PackedScene = preload("res://scenes/ui/facility/facility_status_overlay.tscn")
 
 # 测试前 ConfigDb 使用的正式仓库。
 var _previous_facility_repo: FacilityConfigRepo = null
@@ -245,10 +246,13 @@ func _test_complete_repair_flow() -> bool:
 	add_child(prompt)
 	var overlay := REPAIR_OVERLAY_SCENE.instantiate() as RepairOverlay
 	add_child(overlay)
+	var status_overlay := FACILITY_STATUS_OVERLAY_SCENE.instantiate() as FacilityStatusOverlay
+	add_child(status_overlay)
 	var ui_ctrl := InteractionUiCtrl.new()
 	ui_ctrl.player_interactor = interactor
 	ui_ctrl.interaction_prompt = prompt
 	ui_ctrl.repair_overlay = overlay
+	ui_ctrl.facility_status_overlay = status_overlay
 	add_child(ui_ctrl)
 
 	interactor._on_area_entered(farther_interactable)
@@ -387,6 +391,7 @@ func _test_complete_repair_flow() -> bool:
 	InteractionService.interaction_request_finished.disconnect(_on_interaction_request_finished)
 	ui_ctrl.free()
 	overlay.free()
+	status_overlay.free()
 	prompt.free()
 	fixture.free()
 	farther_fixture.free()

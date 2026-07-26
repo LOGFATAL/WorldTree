@@ -111,9 +111,14 @@ func _test_submit_and_complete_upgrade() -> bool:
 	var submitted_levels: Array[int] = []
 	var completed_levels: Array[Vector2i] = []
 	var signal_order: Array[StringName] = []
+	var status_codes: Array[StringName] = []
 	var level_observation := {"state_ready": false}
 	var callback_observation := {"water": false, "submitted": false, "level": false, "completed": false}
 	var reentry_blocked := {"water": false, "submitted": false, "level": false, "completed": false}
+	ctrl.facility_status_changed.connect(func() -> void:
+		var summary := ctrl.get_facility_status_summary()
+		status_codes.append(summary.code if summary != null else &"")
+	)
 	ctrl.upgrade_submitted.connect(func(target_level: int) -> void:
 		submitted_levels.append(target_level)
 		callback_observation["submitted"] = ctrl.pending_upgrade_level == 2 and water.get_amount(1001) == 10
@@ -160,6 +165,8 @@ func _test_submit_and_complete_upgrade() -> bool:
 		return false
 	if not _expect(submitted_levels == [2], "upgrade_submitted 信号参数错误。"):
 		return false
+	if not _expect(status_codes == [FacilityStatusSummary.PENDING_UPGRADE], "提交升级应发布 pending 摘要。"):
+		return false
 	if not _expect(callback_observation["water"] and callback_observation["submitted"], "升级提交回调必须看到全部最终状态。"):
 		return false
 	if not _expect(reentry_blocked["water"] and reentry_blocked["submitted"], "升级提交回调内必须拒绝同领域命令重入。"):
@@ -185,6 +192,8 @@ func _test_submit_and_complete_upgrade() -> bool:
 	if not _expect(not water.try_add_item(1001, 1), "世界树二级水槽容量应该受配置限制。"):
 		return false
 	if not _expect(completed_levels == [Vector2i(1, 2)], "upgrade_completed 信号参数错误。"):
+		return false
+	if not _expect(status_codes == [FacilityStatusSummary.PENDING_UPGRADE, &""], "完成升级应清除 pending 摘要。"):
 		return false
 	if not _expect(callback_observation["level"] and callback_observation["completed"], "升级完成回调必须看到全部最终状态。"):
 		return false

@@ -1,7 +1,7 @@
 extends Node
 class_name InteractionUiCtrl
 
-# 交互 UI 路由控制器：在普通提示和非模态 RepairOverlay 之间切换。
+# 交互 UI 路由控制器：在修复、设施状态和普通提示之间三选一。
 # 它只负责界面路由，不执行任何交互业务。
 
 # 当前地图中的玩家交互检测器。
@@ -13,6 +13,9 @@ class_name InteractionUiCtrl
 # 显示当前破损设施修复材料和按钮的非模态视图。
 @export var repair_overlay: RepairOverlay = null
 
+# 显示当前正常设施名称、等级、摘要和交互提示的顶部状态条。
+@export var facility_status_overlay: FacilityStatusOverlay = null
+
 # 当前为成功修复后重新路由而监听的修复组件。
 var _active_repair_comp: FacilityRepairComp = null
 
@@ -22,6 +25,7 @@ func _ready() -> void:
 	assert(player_interactor != null, "InteractionUiCtrl：缺少 PlayerInteractor。")
 	assert(interaction_prompt != null, "InteractionUiCtrl：缺少 InteractionPrompt。")
 	assert(repair_overlay != null, "InteractionUiCtrl：缺少 RepairOverlay。")
+	assert(facility_status_overlay != null, "InteractionUiCtrl：缺少 FacilityStatusOverlay。")
 
 	player_interactor.active_interactable_changed.connect(_on_active_interactable_changed)
 	UiStateService.active_modal_changed.connect(_on_active_modal_changed)
@@ -46,8 +50,13 @@ func _on_active_interactable_changed(interactable: Area2D) -> void:
 		assert(player != null, "InteractionUiCtrl：PlayerInteractor 的父节点必须是 PlayerCtrl。")
 		_show_repair_route(typed_interactable, repair_comp, player)
 		return
+	var facility_ui := typed_interactable.action_target as FacilityUiComp if typed_interactable != null else null
+	if facility_ui != null and facility_ui.facility_comp != null and facility_ui.facility_comp.level > 0:
+		_show_facility_route(typed_interactable, facility_ui)
+		return
 
 	_clear_repair_route()
+	facility_status_overlay.clear_facility()
 	interaction_prompt.show_interactable(interactable)
 
 
@@ -69,6 +78,7 @@ func _on_active_modal_changed(_previous: UiStateService.ModalUi, current: UiStat
 # player：当前玩家。
 func _show_repair_route(interactable: InteractableComp, repair_comp: FacilityRepairComp, player: PlayerCtrl) -> void:
 	interaction_prompt.clear_prompt()
+	facility_status_overlay.clear_facility()
 	if _active_repair_comp != repair_comp:
 		_clear_repair_route()
 		_active_repair_comp = repair_comp
@@ -76,11 +86,19 @@ func _show_repair_route(interactable: InteractableComp, repair_comp: FacilityRep
 	repair_overlay.show_repair(interactable, repair_comp, player)
 
 
+# 显示当前正常设施顶部状态条，并清理其他两种非模态提示。
+func _show_facility_route(interactable: InteractableComp, facility_ui: FacilityUiComp) -> void:
+	interaction_prompt.clear_prompt()
+	_clear_repair_route()
+	facility_status_overlay.show_facility(interactable, facility_ui)
+
+
 # 清理普通提示和修复 Overlay。
 # 形参：无。
 func _clear_routes() -> void:
 	interaction_prompt.clear_prompt()
 	_clear_repair_route()
+	facility_status_overlay.clear_facility()
 
 
 # 断开当前修复组件并隐藏 RepairOverlay。

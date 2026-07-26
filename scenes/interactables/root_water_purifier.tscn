@@ -70,11 +70,16 @@ facility_comp = NodePath("../FacilityComp")
 input_container = NodePath("../InputContainer")
 output_container = NodePath("../OutputContainer")
 
-[node name="FacilityUiComp" type="Node" parent="." unique_id=70559424 node_paths=PackedStringArray("facility_comp", "detail_target")]
+[node name="StatusUiAnchor" type="Marker2D" parent="."]
+position = Vector2(0, -76)
+
+[node name="FacilityUiComp" type="Node" parent="." unique_id=70559424 node_paths=PackedStringArray("facility_comp", "detail_target", "status_ui_anchor", "status_sources")]
 script = ExtResource("7_0cn63")
 facility_comp = NodePath("../FacilityComp")
 detail_scene = ExtResource("8_v1ist")
 detail_target = NodePath("../ProcessingComp")
+status_ui_anchor = NodePath("../StatusUiAnchor")
+status_sources = [NodePath("../ProcessingComp")]
 
 [node name="FacilityRepairComp" type="Node" parent="." unique_id=1919959703 node_paths=PackedStringArray("facility_comp", "interactable_comp", "broken_visual", "active_visual", "repair_ui_anchor", "main_action_target", "storage_binders")]
 script = ExtResource("9_yjh68")
