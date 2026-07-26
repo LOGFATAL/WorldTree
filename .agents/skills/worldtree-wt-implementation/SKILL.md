@@ -1,0 +1,140 @@
+---
+name: worldtree-wt-implementation
+description: Implement and close frozen WorldTree WT items with bounded context, protected shared-worktree handling,
+  configuration gates, milestone validation, precise staging, commit, and push. Use whenever Codex is asked to start,
+  continue, finish, or receive a delegated implementation for a WT-xxx item in the WorldTree repository.
+---
+
+# WorldTree WT Implementation
+
+Complete one WT item with the smallest context that still preserves the frozen contract and verification integrity.
+Use `worldtree-quality-gate` for quality-gate commands and interpretation; do not duplicate that skill here.
+
+## Fixed Project Rules
+
+- Treat `D:\github\WorldTree` as the only authoritative root. Never introduce the old C-drive junction path.
+- Treat the latest frozen feature document and `docs/planning/事项总表.md` as authority.
+- Keep one WT item per implementation cycle, commit, and push. Stop after reporting the next item.
+- Do not create feature tutorials unless the user explicitly requests one.
+- Keep complete GDScript statements on one line when the line is at most 120 characters.
+- Never modify Excel, generated JSON, Luban schemas, or generated config code unless the user explicitly assigns
+  that work.
+- Never restore, overwrite, stage, or commit unrelated shared-worktree changes.
+- Never use `git add -A`, destructive cleanup, or broad automatic formatting.
+
+## Start With A Compact Handoff
+
+Prefer a fresh Codex task for each WT item. A sufficient handoff contains only:
+
+```text
+WT item and objective
+authoritative root
+frozen design path and version
+baseline commit and known prerequisites
+configuration gate
+protected paths and dirty-worktree warning
+required validation, commit, and push behavior
+```
+
+Do not replay the project's conversation history when the repository and frozen documents already own the facts.
+
+## 1. Establish The Boundary
+
+Run one bounded discovery batch:
+
+1. Read `git status --short`.
+2. Locate the WT row in the planning table.
+3. Read the design heading index.
+4. Read only the status, frozen conclusions, configuration section, file boundary, implementation order, and matrix.
+5. Read other sections only when a concrete implementation decision depends on them.
+
+Do not read a long design with `Get-Content -Raw`. Do not combine a full design dump with a broad repository search.
+
+Before editing, state the exact intended file boundary and any existing dirty files inside it.
+
+## 2. Apply The Configuration Gate
+
+Verify the generated runtime contract before implementing code that depends on configuration.
+
+- If the frozen design says no configuration changes, confirm existing generated types and proceed.
+- If required fields, rows, enums, IDs, or generated members are missing, stop before code edits.
+- Tell the user exactly which workbook, sheet, field semantics, and existing-row meaning are required.
+- Never invent fallback hardcoding or edit generated output to bypass a missing configuration contract.
+- After the user generates configuration, verify generated code and JSON read-only before resuming.
+
+## 3. Use Serena Only When Healthy
+
+Perform at most one Serena health query at the start of a coding item.
+
+- On success, prefer symbol overviews, targeted symbol bodies, references, and refactoring tools over whole-file reads.
+- On failure, report the infrastructure issue and stop WT coding. Do not debug Serena inside the WT task unless the user
+  explicitly assigns that infrastructure work.
+- Do not launch dashboards. Do not create multiple Serena instances.
+
+Serena is useful for large GDScript symbol graphs. Use `rg` and direct targeted reads for scenes, Markdown, fixtures,
+generated files, and simple literal searches.
+
+## 4. Bound Exploration Output
+
+- Restrict `rg` by directory, file type, and concrete symbol or identifier.
+- Prefer `rg --files` followed by a narrow query.
+- Keep normal tool output below roughly 4,000 tokens; raise the cap only for a known required artifact.
+- Never recursively dump logs, scenes, or all references during feature discovery.
+- Read `git diff --stat` and `git diff --name-only` before requesting large diffs.
+- Batch independent small reads in one tool round trip.
+- Do not re-read a file that is already fully present in the current context.
+
+## 5. Implement In Contract Order
+
+Create a short plan matching the frozen implementation order. Keep one step in progress.
+
+- Prefer existing WorldTree ownership boundaries, components, controllers, views, and signals.
+- Add only classes and abstractions required by current consumers.
+- Use structured APIs for structured data and public domain queries for UI consumers.
+- Update references atomically when renaming or removing a formal API.
+- Use `apply_patch` for manual edits.
+- Do not make opportunistic refactors outside the WT boundary.
+- Review every changed line for the 120-character rule before testing.
+
+Implement coherent batches instead of editing and testing after every small function.
+
+## 6. Validate At Milestones
+
+Respect the user's preference for fewer tests:
+
+1. Run focused validation only after a complete data object, subsystem, UI lifecycle, or persistence boundary is
+   coherent.
+2. Add or update tests at the same milestone; test code and mechanical test maintenance belong to Codex.
+3. Do not retry a failed test without first identifying and fixing the cause.
+4. Run the final quality gate according to `worldtree-quality-gate`.
+5. Avoid duplicate full runs unless that skill's staged-new-file rule or a post-gate code change requires another run.
+
+Read only the summary first. On failure, read only the failed step's bounded log tail.
+
+## 7. Close One WT Precisely
+
+After implementation and required validation:
+
+1. Update only the WT row and directly superseded design/status text justified by the implementation.
+2. Review `git diff --check`, `git diff --stat`, and the exact changed-name list.
+3. Stage files individually or stage selected hunks when a shared file contains unrelated changes.
+4. Confirm no protected configuration, generated output, assets, or unrelated files are staged.
+5. Commit with the WT number and behavior in the message.
+6. Push the current branch.
+7. Recheck `git status --short` to confirm unrelated work remains untouched.
+8. Report the commit, push, quality result, schema impact, configuration impact, and next WT item.
+9. Stop until the user says to continue.
+
+## Escalate Instead Of Guessing
+
+Stop and report when any of these occurs:
+
+- frozen design conflicts with current runtime ownership;
+- implementation requires unapproved configuration changes;
+- a protected path changes during validation;
+- Serena's required language backend fails during the single health check;
+- a test exposes a contract question rather than an implementation defect;
+- concurrent edits make precise staging impossible without choosing another owner's content.
+
+Do not convert an unresolved design or configuration question into compatibility code, temporary fields, or a second
+source of truth.

@@ -70,6 +70,8 @@ Desktop.ini
 .agents/skills/*
 !.agents/skills/worldtree-quality-gate/
 !.agents/skills/worldtree-quality-gate/**
+!.agents/skills/worldtree-wt-implementation/
+!.agents/skills/worldtree-wt-implementation/**
 .codex/
 
 # Explicitly keep Godot import sidecar files tracked.
