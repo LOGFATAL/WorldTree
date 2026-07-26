@@ -29,6 +29,8 @@ func _ready() -> void:
 	if not _expect(NightService.resolve_night().succeeded, "存档测试应该能够完成首次嫩枝出生。"):
 		return
 	var source_twigling := source_roster.get_twiglings()[0]
+	if not _expect(source_twigling.try_add_exp(100).succeeded, "存档测试应该把小人提升到 Lv2。"):
+		return
 	if not _expect(source_twigling.inventory.try_add_items([ItemStack.new(1000, 1)]), "嫩枝应该能够携带物品。"):
 		return
 	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
@@ -68,6 +70,14 @@ func _ready() -> void:
 	(invalid_type["units"]["twigling_0001"] as Dictionary)["type_id"] = 9999
 	if not _expect(not restored_roster.can_load_save_data(invalid_type).succeeded, "未知嫩枝类型必须拒绝读档。"):
 		return
+	var invalid_level := twigling_save.duplicate(true)
+	(invalid_level["units"]["twigling_0001"] as Dictionary)["level"] = 99
+	if not _expect(not restored_roster.can_load_save_data(invalid_level).succeeded, "未知嫩枝等级必须拒绝读档。"):
+		return
+	var invalid_exp := twigling_save.duplicate(true)
+	(invalid_exp["units"]["twigling_0001"] as Dictionary)["current_exp"] = 100
+	if not _expect(not restored_roster.can_load_save_data(invalid_exp).succeeded, "达到门槛但未升级的经验必须拒绝读档。"):
+		return
 	var invalid_inventory := twigling_save.duplicate(true)
 	var invalid_unit := invalid_inventory["units"]["twigling_0001"] as Dictionary
 	invalid_unit["inventory_slots"] = [{"slot_id": 0, "item_id": 1000, "amount": 999999}]
@@ -83,6 +93,9 @@ func _ready() -> void:
 	if not _expect(is_instance_valid(restored_twigling), "恢复后应该找回 twigling_0001。"):
 		return
 	if not _expect(restored_twigling.inventory.get_amount(1000) == 1, "恢复后嫩枝携带物数量应该保持不变。"):
+		return
+	if not _expect(restored_twigling.get_level() == 2 and restored_twigling.inventory.get_slot_count() == 2,
+		"恢复必须先按 Lv2 容量创建背包。"):
 		return
 
 	restored.free()

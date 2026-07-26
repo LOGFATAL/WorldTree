@@ -60,7 +60,7 @@ func _ready() -> void:
 	if not _expect(snapshot_result.succeeded, "加工中制作快照应该能够构建：%s" % snapshot_result.message):
 		return
 	var snapshot := snapshot_result.changes["snapshot"] as Dictionary
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 11, "WT-085 必须使用 schema v11。"):
+	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 12, "WT-086 必须使用 schema v12。"):
 		return
 	source.queue_free()
 	await get_tree().process_frame
@@ -100,6 +100,8 @@ func _ready() -> void:
 		return
 	var restored_twigling := restored_task.twigling_roster_ctrl.get_twigling(&"twigling_0001")
 	if not _expect(restored_twigling.inventory.get_total_amount() == 0, "制作订单终结后小人背包必须为空。"):
+		return
+	if not _expect(restored_twigling.get_current_exp() == 2, "两轮真实加工应该结算两点制作经验。"):
 		return
 	restored.queue_free()
 	SaveService.clear_active_slot()

@@ -228,9 +228,6 @@ func _test_main_integration() -> bool:
 	if not _expect(_has_craft_facility(craft_facilities, &"root_surface", &"facility_10000_0001"),
 		"世界树特殊加工装配应该继续成为净水配方候选。"):
 		return false
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 11, "WT-091 不应该提升存档 schema。"):
-		return false
-
 	main.queue_free()
 	await get_tree().process_frame
 	return true

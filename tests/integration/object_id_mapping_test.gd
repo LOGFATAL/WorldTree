@@ -91,6 +91,7 @@ func _test_real_identity_consumers() -> bool:
 		["res://scenes/interactables/simple_purifier.tscn", "FacilityComp", 11000, GlobalConfig.ObjectKind.FACILITY],
 		["res://scenes/interactables/treehouse_bed.tscn", "FacilityComp", 11001, GlobalConfig.ObjectKind.FACILITY],
 		["res://scenes/interactables/storage_chest.tscn", "FacilityComp", 11002, GlobalConfig.ObjectKind.FACILITY],
+		["res://scenes/interactables/task_board.tscn", "FacilityComp", 11003, GlobalConfig.ObjectKind.FACILITY],
 		[
 			"res://scenes/world/resources/polluted_pool.tscn",
 			"ResourcePointComp",
@@ -202,8 +203,6 @@ func _test_interaction_contract() -> bool:
 		):
 			return false
 
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 10, "世界树净水迁移必须使用 schema 10。"):
-		return false
 	actor.free()
 	target.free()
 	action_target.free()

@@ -3,7 +3,7 @@ class_name TwiglingConfigRepo
 
 # 嫩枝类型配置仓库：隔离 Luban 生成表，并集中验证运行时需要的静态字段。
 
-# 当前没有小人升级状态，所有正式小人从配置 Lv1 开始。
+# 新建小人从配置 Lv1 开始；运行时等级由 TwiglingCtrl 独立持有。
 const BASE_LEVEL: int = 1
 
 # 当前运行时正式支持的五种小人工种。
@@ -48,6 +48,19 @@ func get_base_level_info(type_id: int) -> GlobalConfig.TwiglingInfo:
 	return get_level_info(type_id, BASE_LEVEL)
 
 
+# 返回类型配置中的最高等级。
+# type_id：稳定嫩枝类型 ID。
+func get_max_level(type_id: int) -> int:
+	var type_info := get_type(type_id)
+	if type_info == null or type_info.level_infos.is_empty():
+		return 0
+	var max_level := 0
+	for raw_level: Variant in type_info.level_infos.keys():
+		if raw_level is int or raw_level is float:
+			max_level = maxi(max_level, int(raw_level))
+	return max_level
+
+
 # 查询类型配置中冻结的稳定工种；类型不存在时返回 0。
 # type_id：稳定嫩枝类型 ID。
 func get_work_kind(type_id: int) -> int:
@@ -84,8 +97,21 @@ func validate_type(type_id: int) -> SystemResult:
 		return SystemResult.failure("嫩枝类型待机整理速度必须是正数：%d。" % type_id)
 	if type_info.level_infos.is_empty() or get_base_level_info(type_id) == null:
 		return SystemResult.failure("嫩枝类型必须配置基础 Lv1：%d。" % type_id)
-	for level_value: Variant in type_info.level_infos:
-		var level := int(level_value)
+	var levels: Array[int] = []
+	for raw_level: Variant in type_info.level_infos.keys():
+		if not raw_level is int and not raw_level is float:
+			return SystemResult.failure("嫩枝类型等级键必须是整数：%d。" % type_id)
+		var level_number := float(raw_level)
+		if level_number != floorf(level_number):
+			return SystemResult.failure("嫩枝类型等级键必须是整数：%d。" % type_id)
+		levels.append(int(raw_level))
+	levels.sort()
+	for index in levels.size():
+		if levels[index] != index + 1:
+			return SystemResult.failure("嫩枝类型等级必须从 Lv1 连续配置：%d。" % type_id)
+	var previous_slot_count := 0
+	for index in levels.size():
+		var level := levels[index]
 		var level_info := get_level_info(type_id, level)
 		if level <= 0 or level_info == null:
 			return SystemResult.failure("嫩枝类型等级配置无效：%d / Lv%d。" % [type_id, level])
@@ -97,6 +123,13 @@ func validate_type(type_id: int) -> SystemResult:
 			return SystemResult.failure("嫩枝类型升级经验不能为负数：%d / Lv%d。" % [type_id, level])
 		if type_info.idle_settle_speed >= level_info.move_speed:
 			return SystemResult.failure("嫩枝类型待机整理速度必须低于移动速度：%d / Lv%d。" % [type_id, level])
+		if index < levels.size() - 1 and level_info.upgrade_exp <= 0:
+			return SystemResult.failure("非最高等级必须配置正升级经验：%d / Lv%d。" % [type_id, level])
+		if index == levels.size() - 1 and level_info.upgrade_exp != 0:
+			return SystemResult.failure("最高等级升级经验必须为 0：%d / Lv%d。" % [type_id, level])
+		if previous_slot_count > level_info.slot_count:
+			return SystemResult.failure("嫩枝等级槽位数不能减少：%d / Lv%d。" % [type_id, level])
+		previous_slot_count = level_info.slot_count
 	return SystemResult.success()
 
 

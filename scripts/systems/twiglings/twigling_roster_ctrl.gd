@@ -279,7 +279,7 @@ func load_save_data(data: Dictionary) -> SystemResult:
 			_clear_created_twiglings(created)
 			_restoring = false
 			return SystemResult.failure("嫩枝场景根节点类型无效。")
-		var prepare_result := candidate.prepare_instance(int(unit_data["type_id"]), instance_id)
+		var prepare_result := candidate.prepare_instance(int(unit_data["type_id"]), instance_id, int(unit_data["level"]))
 		if not prepare_result.succeeded:
 			candidate.free()
 			_clear_created_twiglings(created)
@@ -398,7 +398,10 @@ func _validate_unit_data(raw_data: Variant, instance_id: StringName) -> SystemRe
 	if not raw_data is Dictionary:
 		return SystemResult.failure("嫩枝 %s 存档必须是 Dictionary。" % instance_id)
 	var data := raw_data as Dictionary
-	var keys := ["type_id", "region_id", "position", "facing", "inventory_slots", "learned_recipe_ids"]
+	var keys := [
+		"type_id", "level", "current_exp", "region_id", "position", "facing", "inventory_slots",
+		"learned_recipe_ids",
+	]
 	if data.size() != keys.size() or not data.has_all(keys):
 		return SystemResult.failure("嫩枝 %s 存档字段无效。" % instance_id)
 	if not _is_saved_positive_integer(data["type_id"]):
@@ -406,6 +409,18 @@ func _validate_unit_data(raw_data: Variant, instance_id: StringName) -> SystemRe
 	var type_validation := ConfigDb.twigling.validate_type(int(data["type_id"]))
 	if not type_validation.succeeded:
 		return type_validation
+	if not _is_saved_positive_integer(data["level"]):
+		return SystemResult.failure("嫩枝 %s level 必须是正整数。" % instance_id)
+	if not _is_saved_nonnegative_integer(data["current_exp"]):
+		return SystemResult.failure("嫩枝 %s current_exp 必须是非负整数。" % instance_id)
+	var level_info := ConfigDb.twigling.get_level_info(int(data["type_id"]), int(data["level"]))
+	if level_info == null:
+		return SystemResult.failure("嫩枝 %s 等级配置不存在。" % instance_id)
+	var current_exp := int(data["current_exp"])
+	if level_info.upgrade_exp == 0 and current_exp != 0:
+		return SystemResult.failure("嫩枝 %s 最高等级经验必须为 0。" % instance_id)
+	if level_info.upgrade_exp > 0 and current_exp >= level_info.upgrade_exp:
+		return SystemResult.failure("嫩枝 %s 当前经验必须低于升级门槛。" % instance_id)
 	if not data["region_id"] is String:
 		return SystemResult.failure("嫩枝 %s region_id 必须是 String。" % instance_id)
 	if String(data["region_id"]).is_empty():
@@ -427,7 +442,6 @@ func _validate_unit_data(raw_data: Variant, instance_id: StringName) -> SystemRe
 	var work_kind := ConfigDb.twigling.get_work_kind(int(data["type_id"]))
 	if work_kind != GlobalConfig.WorkKind.CRAFT and not (data["learned_recipe_ids"] as Array).is_empty():
 		return SystemResult.failure("非制作小人不能保存已学配方。")
-	var level_info := ConfigDb.twigling.get_base_level_info(int(data["type_id"]))
 	var inventory_probe := ItemContainerComp.new()
 	inventory_probe.setup_default_slots(level_info.slot_count, false)
 	var inventory_valid := inventory_probe.can_restore_slot_save_data(data["inventory_slots"])
@@ -441,6 +455,7 @@ func _validate_unit_data(raw_data: Variant, instance_id: StringName) -> SystemRe
 # twigling：已经完成场景挂载和类型准备的小人。
 func _register_twigling(twigling: TwiglingCtrl) -> void:
 	_twiglings[twigling.actor_instance_id] = twigling
+	_bind_progression_feedback(twigling)
 	_bind_twigling_exit(twigling)
 
 
@@ -450,6 +465,7 @@ func rebind_twigling_after_region_travel(twigling: TwiglingCtrl) -> void:
 	if not is_instance_valid(twigling) or twigling.actor_instance_id.is_empty():
 		return
 	_twiglings[twigling.actor_instance_id] = twigling
+	_bind_progression_feedback(twigling)
 	_bind_twigling_exit(twigling)
 
 
@@ -459,6 +475,32 @@ func _bind_twigling_exit(twigling: TwiglingCtrl) -> void:
 	var callback := _on_twigling_exiting.bind(twigling.actor_instance_id)
 	if not twigling.tree_exiting.is_connected(callback):
 		twigling.tree_exiting.connect(callback, CONNECT_ONE_SHOT)
+
+
+# 为一只正式小人连接一次升级反馈。
+# twigling：已经登记进名册的有效小人。
+func _bind_progression_feedback(twigling: TwiglingCtrl) -> void:
+	var callback := _on_twigling_progression_changed.bind(twigling.actor_instance_id)
+	if not twigling.progression_changed.is_connected(callback):
+		twigling.progression_changed.connect(callback)
+
+
+# 仅在真实升级时发布一次最终等级反馈；普通经验增加不覆盖玩家反馈。
+# previous/current/current_exp/required_exp：TwiglingCtrl 已提交的最终成长状态。
+# instance_id：发出成长信号的小人稳定实例 ID。
+func _on_twigling_progression_changed(
+	previous_level: int,
+	current_level: int,
+	_current_exp: int,
+	_required_exp: int,
+	instance_id: StringName
+) -> void:
+	var twigling := get_twigling(instance_id)
+	if current_level <= previous_level or not is_instance_valid(twigling):
+		return
+	var type_info := ConfigDb.twigling.get_type(twigling.type_id)
+	var display_name := type_info.name if type_info != null else String(instance_id)
+	FeedbackService.set_message("嫩枝「%s」升到了 Lv%d。" % [display_name, current_level])
 
 
 # 小人离开场景树后移除失效索引。
@@ -549,7 +591,13 @@ func _is_finite_vector(value: Vector2) -> bool:
 # 判断 JSON 数字能否无损转换为正整数。
 # value：准备检查的存档数值。
 func _is_saved_positive_integer(value: Variant) -> bool:
+	return _is_saved_nonnegative_integer(value) and float(value) > 0.0
+
+
+# 判断 JSON 数字能否无损转换为非负整数。
+# value：准备检查的存档数值。
+func _is_saved_nonnegative_integer(value: Variant) -> bool:
 	if not value is int and not value is float:
 		return false
 	var number := float(value)
-	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number > 0.0
+	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number >= 0.0

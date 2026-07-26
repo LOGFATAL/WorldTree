@@ -17,8 +17,18 @@ signal state_changed(current_state: State)
 # recipe_id：新加入个体知识的稳定配方 ID。
 signal recipe_learned(recipe_id: int)
 
+# 小人等级或当前等级经验发生最终变化时发出。
+# previous_level/current_level：变化前后的等级；current_exp/required_exp：最终经验和下一等级门槛。
+signal progression_changed(previous_level: int, current_level: int, current_exp: int, required_exp: int)
+
 # 类型配置中的稳定 ID；首版基础嫩枝使用配置 ID 30000。
 var type_id: int = 0
+
+# 当前小人的等级。
+var level: int = 1
+
+# 当前等级内尚未消耗的经验。
+var current_exp: int = 0
 
 # 小人最近一次非零移动方向，供动画和存档使用。
 var facing_direction := Vector2.DOWN
@@ -44,7 +54,7 @@ var facing_direction := Vector2.DOWN
 # 当前配置中的类型字段缓存。
 var _type_info: GlobalConfig.TwiglingType = null
 
-# 当前正式运行使用的基础 Lv1 字段缓存。
+# 当前正式运行使用的等级字段缓存。
 var _level_info: GlobalConfig.TwiglingInfo = null
 
 # 从类型配置缓存的稳定工种；不单独进入小人存档。
@@ -67,6 +77,9 @@ var _personal_space_monitoring: bool = true
 
 # PersonalSpaceArea 在场景中启用前的原始 monitorable 状态。
 var _personal_space_monitorable: bool = true
+
+# 防止成长信号回调重入第二次成长事务。
+var _progression_transaction_locked: bool = false
 
 # 待机整理抵达个人空间后的容差。
 const SETTLE_TOLERANCE := 1.0
@@ -103,16 +116,19 @@ func set_region_actor_facing(facing: Vector2) -> void:
 # 在候选节点加入区域前准备类型、稳定 ID、个人空间形状和容器容量。
 # type_id_value：配置中的嫩枝类型 ID。
 # instance_id_value：名册分配或存档恢复的稳定实例 ID。
-func prepare_instance(type_id_value: int, instance_id_value: StringName) -> SystemResult:
+# initial_level：新建或恢复时准备的初始等级。
+func prepare_instance(type_id_value: int, instance_id_value: StringName, initial_level: int = 1) -> SystemResult:
 	if type_id_value <= 0 or instance_id_value.is_empty():
 		return SystemResult.failure("嫩枝类型或实例 ID 无效。")
+	if initial_level <= 0:
+		return SystemResult.failure("嫩枝初始等级无效。")
 	if ConfigDb.twigling == null:
 		return SystemResult.failure("嫩枝类型配置尚未准备。")
 	var validation := ConfigDb.twigling.validate_type(type_id_value)
 	if not validation.succeeded:
 		return validation
 	var type_info := ConfigDb.twigling.get_type(type_id_value)
-	var level_info := ConfigDb.twigling.get_base_level_info(type_id_value)
+	var level_info := ConfigDb.twigling.get_level_info(type_id_value, initial_level)
 	if type_info == null or level_info == null:
 		return SystemResult.failure("嫩枝类型配置不存在。")
 	if not is_instance_valid(inventory):
@@ -129,6 +145,8 @@ func prepare_instance(type_id_value: int, instance_id_value: StringName) -> Syst
 
 	type_id = type_id_value
 	actor_instance_id = instance_id_value
+	level = initial_level
+	current_exp = 0
 	_type_info = type_info
 	_level_info = level_info
 	_work_kind = ConfigDb.twigling.get_work_kind(type_id_value)
@@ -142,6 +160,90 @@ func prepare_instance(type_id_value: int, instance_id_value: StringName) -> Syst
 # 形参：无。
 func get_work_kind() -> int:
 	return _work_kind
+
+
+# 返回当前等级。
+# 形参：无。
+func get_level() -> int:
+	return level
+
+
+# 返回当前等级内尚未消耗的经验。
+# 形参：无。
+func get_current_exp() -> int:
+	return current_exp
+
+
+# 返回当前等级升至下一等级所需的经验；最高等级返回 0。
+# 形参：无。
+func get_required_exp() -> int:
+	return _level_info.upgrade_exp if _level_info != null else 0
+
+
+# 返回当前小人是否已经达到配置中的最高等级。
+# 形参：无。
+func is_max_level() -> bool:
+	return _level_info != null and ConfigDb.twigling.get_max_level(type_id) == level
+
+
+# 原子增加经验，必要时连续升级并同步扩容背包。
+# amount：本次真实工作成果提供的经验数量。
+func try_add_exp(amount: int) -> SystemResult:
+	if _progression_transaction_locked:
+		return SystemResult.failure("小人成长事务正在执行。")
+	if amount <= 0:
+		return SystemResult.failure("经验数量必须大于零。")
+	if _type_info == null or _level_info == null or not is_instance_valid(inventory):
+		return SystemResult.failure("小人成长状态尚未准备。")
+	var max_level := ConfigDb.twigling.get_max_level(type_id)
+	if max_level <= 0 or level <= 0 or level > max_level:
+		return SystemResult.failure("小人当前等级超出配置范围。")
+	if level == max_level:
+		return SystemResult.success("小人已经达到最高等级。", {"changed": false})
+	var next_level := level
+	var next_exp := current_exp + amount
+	while next_level < max_level:
+		var threshold_info := ConfigDb.twigling.get_level_info(type_id, next_level)
+		if threshold_info == null or threshold_info.upgrade_exp <= 0:
+			return SystemResult.failure("小人升级门槛配置无效。")
+		if next_exp < threshold_info.upgrade_exp:
+			break
+		next_exp -= threshold_info.upgrade_exp
+		next_level += 1
+	if next_level == max_level:
+		next_exp = 0
+	var next_info := ConfigDb.twigling.get_level_info(type_id, next_level)
+	if next_info == null or next_info.slot_count < inventory.get_slot_count():
+		return SystemResult.failure("小人升级后的背包容量配置无效。")
+	var additional_slots := next_info.slot_count - inventory.get_slot_count()
+	var expansion_plan: Dictionary = {}
+	if additional_slots > 0:
+		var plan_result := inventory.build_expand_plan(additional_slots)
+		if not plan_result.succeeded:
+			return SystemResult.failure("小人升级背包扩容预检失败。")
+		expansion_plan = plan_result.changes
+	_progression_transaction_locked = true
+	if not expansion_plan.is_empty() and not inventory.commit_slot_plan(expansion_plan, false):
+		_progression_transaction_locked = false
+		return SystemResult.failure("小人升级背包扩容提交失败。")
+	var previous_level := level
+	var previous_exp := current_exp
+	var previous_info := _level_info
+	level = next_level
+	current_exp = next_exp
+	_level_info = next_info
+	if not expansion_plan.is_empty() and not inventory.publish_slot_plan(expansion_plan):
+		inventory.rollback_slot_plan(expansion_plan)
+		level = previous_level
+		current_exp = previous_exp
+		_level_info = previous_info
+		_progression_transaction_locked = false
+		return SystemResult.failure("小人升级背包扩容发布失败。")
+	progression_changed.emit(previous_level, level, current_exp, get_required_exp())
+	_progression_transaction_locked = false
+	return SystemResult.success("小人成长已经提交。", {
+		"changed": true, "previous_level": previous_level, "level": level, "current_exp": current_exp,
+	})
 
 
 # 幂等学习一份有效配方；重复学习成功但不重复发信号。
@@ -262,6 +364,8 @@ func get_save_data() -> Dictionary:
 	assert(_type_info != null, "TwiglingCtrl：导出前必须准备类型。")
 	return {
 		"type_id": type_id,
+		"level": level,
+		"current_exp": current_exp,
 		"position": {"x": position.x, "y": position.y},
 		"facing": {"x": facing_direction.x, "y": facing_direction.y},
 		"inventory_slots": inventory.get_slot_save_data(),
@@ -272,14 +376,29 @@ func get_save_data() -> Dictionary:
 # 无副作用验证小人存档是否匹配当前类型和携带容器配置。
 # data：准备恢复的单个嫩枝存档字典。
 func can_load_save_data(data: Dictionary) -> SystemResult:
-	if not data.has_all(["type_id", "position", "facing", "inventory_slots", "learned_recipe_ids"]):
+	var required_keys := [
+		"type_id", "level", "current_exp", "position", "facing", "inventory_slots", "learned_recipe_ids"
+	]
+	if not data.has_all(required_keys):
 		return SystemResult.failure("嫩枝存档字段不完整。")
-	if data.size() != 5 or not _is_saved_positive_integer(data["type_id"]) or int(data["type_id"]) != type_id:
+	if data.size() != required_keys.size() or not _is_saved_positive_integer(data["type_id"]):
 		return SystemResult.failure("嫩枝类型存档与当前实例不一致。")
+	if int(data["type_id"]) != type_id or not _is_saved_positive_integer(data["level"]):
+		return SystemResult.failure("嫩枝等级存档与当前实例不一致。")
+	var saved_level_info := ConfigDb.twigling.get_level_info(type_id, int(data["level"]))
+	if saved_level_info == null or not _is_saved_nonnegative_integer(data["current_exp"]):
+		return SystemResult.failure("嫩枝成长存档配置无效。")
+	var saved_exp := int(data["current_exp"])
+	if saved_level_info.upgrade_exp == 0 and saved_exp != 0:
+		return SystemResult.failure("最高等级嫩枝的当前经验必须为 0。")
+	if saved_level_info.upgrade_exp > 0 and saved_exp >= saved_level_info.upgrade_exp:
+		return SystemResult.failure("嫩枝当前经验必须低于升级门槛。")
 	if not _is_saved_vector_valid(data["position"], true):
 		return SystemResult.failure("嫩枝存档位置无效。")
 	if not _is_saved_vector_valid(data["facing"], false):
 		return SystemResult.failure("嫩枝存档朝向无效。")
+	if inventory.get_slot_count() != saved_level_info.slot_count:
+		return SystemResult.failure("嫩枝携带容器槽位与等级配置不兼容。")
 	if not data["inventory_slots"] is Array or not inventory.can_restore_slot_save_data(data["inventory_slots"]):
 		return SystemResult.failure("嫩枝携带物与当前槽位配置不兼容。")
 	var recipe_validation := _validate_saved_recipe_ids(data["learned_recipe_ids"])
@@ -296,6 +415,9 @@ func load_save_data(data: Dictionary) -> SystemResult:
 		return validation
 	if not inventory.restore_slot_save_data(data["inventory_slots"], false):
 		return SystemResult.failure("嫩枝携带物恢复失败。")
+	level = int(data["level"])
+	current_exp = int(data["current_exp"])
+	_level_info = ConfigDb.twigling.get_level_info(type_id, level)
 	_learned_recipe_ids.clear()
 	for recipe_id: Variant in data["learned_recipe_ids"]:
 		_learned_recipe_ids[int(recipe_id)] = true
@@ -420,10 +542,16 @@ func _is_saved_vector_valid(raw_data: Variant, allow_zero: bool) -> bool:
 # 判断 JSON 数字能否无损转换为正整数。
 # value：准备检查的存档数值。
 func _is_saved_positive_integer(value: Variant) -> bool:
+	return _is_saved_nonnegative_integer(value) and float(value) > 0.0
+
+
+# 判断 JSON 数字能否无损转换为非负整数。
+# value：准备检查的存档数值。
+func _is_saved_nonnegative_integer(value: Variant) -> bool:
 	if not value is int and not value is float:
 		return false
 	var number := float(value)
-	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number > 0.0
+	return not is_nan(number) and not is_inf(number) and number == floorf(number) and number >= 0.0
 
 
 # 验证已学配方数组的类型、顺序、唯一性和当前配置引用。

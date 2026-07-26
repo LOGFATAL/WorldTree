@@ -768,8 +768,28 @@ func _on_cycle_committed(
 		_task_ctrl.record_craft_output(order, step_amount)
 	else:
 		_task_ctrl.notify_craft_order_changed(order)
+	_award_cycle_experience(order)
 	_task_ctrl.end_order_transaction()
 	_continue_after_processing_signal.call_deferred(order.order_id)
+
+
+# 为真实写入设施 output 的一轮制作结算一次经验。
+# order：持有本轮 ProcessingComp 控制权的制作订单。
+func _award_cycle_experience(order: TwiglingCraftOrder) -> void:
+	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
+	if not is_instance_valid(twigling):
+		GameLog.error(GameLog.SYSTEM, "制作产物已经提交但经验结算缺少执行者。", {
+			"order_id": String(order.order_id),
+		})
+		return
+	var progression := twigling.try_add_exp(1)
+	if progression.succeeded:
+		return
+	GameLog.error(GameLog.SYSTEM, "制作产物已经提交但小人经验结算失败。", {
+		"twigling_id": String(twigling.actor_instance_id),
+		"order_id": String(order.order_id),
+		"reason": progression.message,
+	})
 
 
 func _on_processing_state_changed(

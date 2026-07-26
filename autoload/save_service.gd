@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 11
+const CURRENT_SCHEMA_VERSION: int = 12
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -448,11 +448,18 @@ func _validate_twiglings(data: Dictionary) -> SystemResult:
 		if not (data["units"] as Dictionary)[raw_instance_id] is Dictionary:
 			return SystemResult.failure("存档嫩枝单体必须是 Dictionary。")
 		var unit := (data["units"] as Dictionary)[raw_instance_id] as Dictionary
-		var unit_keys := ["type_id", "position", "facing", "inventory_slots", "learned_recipe_ids", "region_id"]
+		var unit_keys := [
+			"type_id", "level", "current_exp", "position", "facing", "inventory_slots", "learned_recipe_ids",
+			"region_id",
+		]
 		if not _has_exact_keys(unit, unit_keys):
 			return SystemResult.failure("存档嫩枝单体字段无效。")
-		if not _is_positive_integer(unit["type_id"]) or not unit["inventory_slots"] is Array:
-			return SystemResult.failure("存档嫩枝类型或背包字段无效。")
+		if not _is_positive_integer(unit["type_id"]) or not _is_positive_integer(unit["level"]):
+			return SystemResult.failure("存档嫩枝类型或等级字段无效。")
+		if not _is_integer_value(unit["current_exp"]) or int(unit["current_exp"]) < 0:
+			return SystemResult.failure("存档嫩枝当前经验字段无效。")
+		if not unit["inventory_slots"] is Array:
+			return SystemResult.failure("存档嫩枝背包字段无效。")
 		if not unit["region_id"] is String or String(unit["region_id"]).is_empty():
 			return SystemResult.failure("存档嫩枝区域字段无效。")
 		if not unit["learned_recipe_ids"] is Array:

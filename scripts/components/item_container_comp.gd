@@ -307,6 +307,19 @@ func try_remove_from_slot(slot_id: int, item_id: int, amount: int) -> bool:
 	return true
 
 
+# 无副作用地建立末尾增加普通槽位的计划，不支持缩减。
+# additional_count：需要增加的槽位数量。
+func build_expand_plan(additional_count: int) -> SystemResult:
+	if additional_count <= 0:
+		return SystemResult.failure("扩容槽位数量必须大于零。")
+	var expected_slots := _copy_slots()
+	var next_slots := _copy_slots()
+	var previous_count := next_slots.size()
+	for offset in additional_count:
+		next_slots.append(ItemSlot.new(previous_count + offset))
+	return _build_slot_plan_result(expected_slots, next_slots, [], [], [], {})
+
+
 # 在末尾增加普通槽位，不支持缩减。
 # additional_count：需要增加的槽位数量。
 func expand_slots(additional_count: int) -> bool:

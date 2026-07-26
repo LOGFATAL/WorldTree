@@ -59,7 +59,7 @@ func _ready() -> void:
 	if not _expect(snapshot_result.succeeded, "HARVESTING 快照应该能够构建：%s" % snapshot_result.message):
 		return
 	var snapshot := snapshot_result.changes["snapshot"] as Dictionary
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 11, "WT-085 后的正式存档必须使用 schema v11。"):
+	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 12, "WT-086 后的正式存档必须使用 schema v12。"):
 		return
 	main.queue_free()
 	await get_tree().process_frame
@@ -94,6 +94,9 @@ func _ready() -> void:
 	if not _expect(target.get_amount(1000) >= 20, "GATHER 小人应该把完整产物交付到目标仓库。"):
 		return
 	if not _expect(target.get_amount(1000) == 20, "读档恢复不能重复产出或交付采集物。"):
+		return
+	var restored_twigling := restored_save.twigling_roster_ctrl.get_twigling(&"twigling_0001")
+	if not _expect(restored_twigling.get_current_exp() == 20, "完整采集产物应该按实际数量结算经验。"):
 		return
 	restored_main.queue_free()
 	SaveService.clear_active_slot()

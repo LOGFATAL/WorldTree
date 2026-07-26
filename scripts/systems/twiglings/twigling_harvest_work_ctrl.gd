@@ -467,6 +467,16 @@ func _commit_round_outputs(order: TwiglingHarvestOrder) -> SystemResult:
 	var twigling := twigling_roster_ctrl.get_twigling(order.assigned_twigling_id)
 	if not is_instance_valid(twigling) or not twigling.inventory.try_add_items(order.output_snapshot):
 		return SystemResult.failure("小人背包无法接收完整采集产物。")
+	var gained_exp := 0
+	for output: ItemStack in order.output_snapshot:
+		gained_exp += output.amount
+	var progression := twigling.try_add_exp(gained_exp)
+	if not progression.succeeded:
+		GameLog.error(GameLog.COLLECTION, "采集产物已经提交但小人经验结算失败。", {
+			"twigling_id": String(twigling.actor_instance_id),
+			"order_id": String(order.order_id),
+			"reason": progression.message,
+		})
 	return SystemResult.success("完整采集产物已经写入小人背包。")
 
 
