@@ -1,8 +1,8 @@
 ---
 name: worldtree-wt-implementation
-description: Implement and close frozen WorldTree WT items with bounded context, protected shared-worktree handling,
-  configuration gates, milestone validation, precise staging, commit, and push. Use whenever Codex is asked to start,
-  continue, finish, or receive a delegated implementation for a WT-xxx item in the WorldTree repository.
+description: Implement and close one frozen WorldTree WT item in a fresh Codex task with bounded context, protected
+  shared-worktree handling, configuration gates, milestone validation, precise staging, commit, and push. Use whenever
+  Codex is asked to start, continue, finish, or receive a delegated implementation for a WT-xxx item.
 ---
 
 # WorldTree WT Implementation
@@ -13,7 +13,9 @@ Use `worldtree-quality-gate` for quality-gate commands and interpretation; do no
 ## Fixed Project Rules
 
 - Treat `D:\github\WorldTree` as the only authoritative root. Never introduce the old C-drive junction path.
-- Treat the latest frozen feature document and `docs/planning/事项总表.md` as authority.
+- Treat the latest frozen feature document as behavior authority.
+- Treat `HEAD` and `origin/main` as completion and implementation-baseline authority.
+- Never let an unstaged planning row downgrade an item that a reachable commit already completed.
 - Keep one WT item per implementation cycle, commit, and push. Stop after reporting the next item.
 - Do not create feature tutorials unless the user explicitly requests one.
 - Keep complete GDScript statements on one line when the line is at most 120 characters.
@@ -22,9 +24,23 @@ Use `worldtree-quality-gate` for quality-gate commands and interpretation; do no
 - Never restore, overwrite, stage, or commit unrelated shared-worktree changes.
 - Never use `git add -A`, destructive cleanup, or broad automatic formatting.
 
+## Enforce The Fresh-Task Gate
+
+Invoking a skill does not create a Codex task. Before repository discovery or Serena use:
+
+1. Determine whether the current conversation already contains another WT implementation, substantial repository
+   tool history, or completed delivery work.
+2. If it does, stop without reading or editing the repository and tell the user to invoke this skill in a new task.
+3. Proceed only when the current task is fresh for the requested WT, or the user explicitly orders continued work in
+   the current task despite the context cost.
+4. Create a new Codex task only when the user explicitly asks to create one. Do not infer task creation from a skill
+   invocation alone.
+
+This gate is mandatory. Do not treat a fresh task as a preference or continue because repository access is available.
+
 ## Start With A Compact Handoff
 
-Prefer a fresh Codex task for each WT item. A sufficient handoff contains only:
+Use one fresh Codex task for each WT item. A sufficient handoff contains only:
 
 ```text
 WT item and objective
@@ -42,11 +58,15 @@ Do not replay the project's conversation history when the repository and frozen 
 
 Run one bounded discovery batch:
 
-1. Read `git status --short`.
-2. Locate the WT row in the planning table.
-3. Read the design heading index.
-4. Read only the status, frozen conclusions, configuration section, file boundary, implementation order, and matrix.
-5. Read other sections only when a concrete implementation decision depends on them.
+1. Read `git status -sb` and the latest short commit log.
+2. Confirm `HEAD` and `origin/main`, then read the WT row from the committed planning file.
+3. Read the worktree planning row separately only to identify concurrent uncommitted edits.
+4. Read the design heading index.
+5. Read only the status, frozen conclusions, configuration section, file boundary, implementation order, and matrix.
+6. Read other sections only when a concrete implementation decision depends on them.
+
+When committed and worktree planning rows disagree, report both. A dirty row may add a later design state, but it is
+not evidence that committed implementation disappeared.
 
 Do not read a long design with `Get-Content -Raw`. Do not combine a full design dump with a broad repository search.
 

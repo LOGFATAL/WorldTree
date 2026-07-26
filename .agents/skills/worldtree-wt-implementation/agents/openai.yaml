@@ -1,4 +1,4 @@
 interface:
   display_name: "WorldTree WT Implementation"
   short_description: "Low-context WT implementation, verification, commit, and push"
-  default_prompt: "Use $worldtree-wt-implementation to implement the next frozen WorldTree WT item with bounded context and one final quality gate."
+  default_prompt: "In a fresh Codex task, use $worldtree-wt-implementation to implement one frozen WorldTree WT item with bounded context and one final quality gate."
