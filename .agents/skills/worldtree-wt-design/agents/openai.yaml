@@ -1,0 +1,4 @@
+interface:
+  display_name: "WorldTree WT Design"
+  short_description: "Low-context WT design, confirmation, freezing, and handoff"
+  default_prompt: "In a fresh Codex task, use $worldtree-wt-design to design and freeze one WorldTree WT item with bounded evidence and a concise implementation handoff."
