@@ -1,7 +1,7 @@
 ---
 name: worldtree-wt-design
-description: Design, revise, and freeze one WorldTree WT item in a fresh Codex task with bounded evidence, explicit user
-  confirmation, configuration and shared-worktree protection, authoritative planning maintenance, and a concise
+description: Design, revise, and freeze one WorldTree WT item in a fresh Codex task with bounded evidence, risk-based
+  user decisions, configuration and shared-worktree protection, authoritative planning maintenance, and a concise
   implementation handoff. Use whenever Codex is asked to start, continue, review, revise, or freeze the design of a
   WT-xxx item.
 ---
@@ -42,15 +42,16 @@ this workflow. Before repository discovery or Serena use:
    `codex_app__list_threads`, select the entry whose `cwd` is `D:\github\WorldTree`, and use its `projectId`; never
    guess from a directory name or slug.
 3. Give the new task only the WT number, this skill invocation, the authoritative root, the planning-table authority,
-   the shared-worktree warning, and the requirement to report back to the source task.
+   the shared-worktree warning, and the canonical design task ID
+   `019f5a93-f15e-7f10-95d3-c1386a3c1ab4` for completion and blocker reports.
 4. Emit the created-task link and stop. Do not inspect or edit the repository in the source task.
 5. If task creation tooling is unavailable, stop and ask the user to send
    `新建一个任务，用 $worldtree-wt-design 设计 WT-xxx`.
 6. Proceed directly only when the current task is fresh for this WT or the user explicitly accepts the context cost.
 
-Do not recursively dispatch from the fresh delegated task. The delegation's `source_thread_id` identifies where the
-result must be reported. The long-lived design task remains a dispatcher and planning conversation, not the detailed
-design workspace.
+Do not recursively dispatch from the fresh delegated task. Always report to the canonical design task above; nested
+delegation can make `source_thread_id` point at an intermediary task. The long-lived design task remains a dispatcher
+and planning conversation, not the detailed design workspace.
 
 ## 1. Establish The Boundary
 
@@ -95,17 +96,24 @@ configuration or invent runtime fallback hardcoding.
 
 ## 4. Resolve Decisions Efficiently
 
-Present at most three to five questions per round. Every question must:
+Use risk-based confirmation, not a fixed question count or a rule that every conclusion needs approval. Ask the user
+only when a decision:
 
-- affect player behavior, ownership, persistence, configuration, public API, data loss, or implementation scope;
-- cite the concrete evidence or conflict that makes a decision necessary;
-- explain options and tradeoffs in ordinary language before specialized terminology;
-- identify a recommended option when evidence supports one.
+- has multiple defensible outcomes that materially change player experience, content direction, or product scope;
+- creates irreversible data loss, freezes a stable identity, or changes an existing save/configuration contract;
+- materially increases implementation cost or removes a previously promised capability;
+- conflicts with an existing frozen design and requires a successor decision.
 
-Move confirmed answers into a concise decision list and do not repeat their full explanation in later rounds.
+Decide technical ownership, class and file boundaries, API shape, tests, existing-pattern choices, and low-risk reversible
+defaults autonomously when evidence supports one clear option. Record the choice and rationale without asking the user
+to approve routine engineering details.
 
-The user may explicitly authorize autonomous decisions. Even then, stop and surface newly discovered changes to save
-data, configuration, public APIs, data-loss behavior, or existing frozen contracts.
+Group related user decisions into a manageable round and avoid one-question-at-a-time drip. Each question must cite the
+concrete conflict, explain options in ordinary language, and recommend an option when evidence supports one. Move
+answers into a concise decision list and do not repeat their full explanation later.
+
+The user may authorize broader autonomous judgment. Even without that authorization, freeze autonomously when no
+user-owned product decision remains and all remaining choices are technical, low risk, and evidence-backed.
 
 ## 5. Build A Frozen Contract
 
@@ -128,7 +136,8 @@ the matrix only when risk and blast radius justify it.
 Freeze only when all conditions hold:
 
 1. The document reports zero open questions.
-2. The user explicitly confirms the final conclusions or explicitly authorizes autonomous decisions.
+2. Every user-owned product decision has been confirmed; technical and low-risk decisions may be resolved autonomously
+   with recorded rationale. A separate final approval message is not required when no user-owned decision remains.
 3. The second-consumer check is complete.
 4. Relevant on-disk state has been rechecked and introduces no new conflict.
 5. Configuration, persistence, public APIs, ownership, failure behavior, and non-goals are unambiguous where relevant.
@@ -191,16 +200,16 @@ shared-worktree risks
 Do not copy the full design into the handoff or automatically start implementation. Report the owned files changed and
 that they remain uncommitted.
 
-When this task was dispatched from another Codex task, send the source task one compact completion message containing:
+Send the canonical design task `019f5a93-f15e-7f10-95d3-c1386a3c1ab4` one compact completion message containing:
 
 - WT number, design path, version, and final planning status;
 - whether configuration work is required;
 - remaining user actions or `待确认问题：0`;
 - the concise implementation handoff.
 
-If blocked, report the blocker and unchanged planning status to the source task instead. After reporting, stop without
-starting another WT. When no `source_thread_id` exists, provide the same information only in the current task's final
-response.
+If blocked, report the blocker and unchanged planning status to the canonical design task instead. Never select the
+return target from a nested `source_thread_id`. After reporting, stop without starting another WT and provide the same
+result in the current task's final response.
 
 ## Escalate Instead Of Guessing
 
@@ -211,6 +220,6 @@ Stop and report when:
 - the design would require unapproved configuration edits;
 - a decision would overwrite another WT's authority instead of creating a successor;
 - concurrent edits prevent a precise merge of owned documents;
-- the user has not confirmed a behaviorally meaningful final decision.
+- a user-owned product decision remains unresolved after presenting concrete options and tradeoffs.
 
 Do not hide an unresolved decision in vague language, compatibility code, an implementation note, or a future TODO.
