@@ -67,6 +67,8 @@ func setup(talk_target: Node, player: PlayerCtrl) -> void:
 	_nest.facility_comp.level_changed.connect(_on_level_changed)
 	_player.item_container.item_amount_changed.connect(_on_item_amount_changed)
 	_nest.world_tree_ctrl.water_container.item_amount_changed.connect(_on_item_amount_changed)
+	if is_instance_valid(_nest.water_network_ctrl):
+		_nest.water_network_ctrl.reserve_changed.connect(_on_reserve_changed)
 	_menu_view.show()
 	_cultivation_view.hide()
 	_feedback_label.text = ""
@@ -89,6 +91,9 @@ func teardown() -> void:
 			var water_signal := _nest.world_tree_ctrl.water_container.item_amount_changed
 			if water_signal.is_connected(_on_item_amount_changed):
 				water_signal.disconnect(_on_item_amount_changed)
+		if is_instance_valid(_nest.water_network_ctrl):
+			if _nest.water_network_ctrl.reserve_changed.is_connected(_on_reserve_changed):
+				_nest.water_network_ctrl.reserve_changed.disconnect(_on_reserve_changed)
 	if is_instance_valid(_player) and is_instance_valid(_player.item_container):
 		if _player.item_container.item_amount_changed.is_connected(_on_item_amount_changed):
 			_player.item_container.item_amount_changed.disconnect(_on_item_amount_changed)
@@ -116,13 +121,21 @@ func _refresh() -> void:
 func _rebuild_cost_list() -> void:
 	for child: Node in _cost_list.get_children():
 		child.queue_free()
+	var central_water_cost := 0
 	for cost: ItemStack in _nest.get_current_cultivation_costs():
 		var owned := _nest.get_available_water(_player.item_container)
 		if cost.item_id != TwigNestCtrl.WATER_ITEM_ID:
 			owned = _player.item_container.get_amount(cost.item_id)
+		else:
+			central_water_cost = maxi(cost.amount - _player.item_container.get_amount(cost.item_id), 0)
 		var label := Label.new()
 		label.text = "%s：%d / %d" % [ConfigDb.item.get_display_name(cost.item_id), owned, cost.amount]
 		_cost_list.add_child(label)
+	if is_instance_valid(_nest.water_network_ctrl) and _nest.water_network_ctrl.is_network_enabled() \
+		and _nest.water_network_ctrl.would_breach_minimum_reserve(central_water_cost):
+		var warning := Label.new()
+		warning.text = "提交后将低于最低保留量"
+		_cost_list.add_child(warning)
 
 
 # 返回当前首次出生和 pending 的玩家可读文本。
@@ -171,6 +184,10 @@ func _on_cultivate_pressed() -> void:
 # _previous：变化前数量。
 # _current：变化后数量。
 func _on_item_amount_changed(_item_id: int, _previous: int, _current: int) -> void:
+	_refresh()
+
+
+func _on_reserve_changed(_value: int) -> void:
 	_refresh()
 
 

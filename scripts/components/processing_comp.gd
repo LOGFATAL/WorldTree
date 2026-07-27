@@ -10,7 +10,7 @@ enum State {
 	# 设施没有活动轮次，也没有继续加工意图。
 	IDLE,
 
-	# 连续加工已启动，但下一轮尚未扣料，正在等待输出空间。
+# 连续加工已启动，但下一轮尚未扣料，正在等待输出空间。
 	WAITING_OUTPUT,
 
 	# 当前轮输入已经扣除，正在推进加工时间。
@@ -19,7 +19,7 @@ enum State {
 	# 当前轮计时已经结束，但产物尚未成功写入输出仓。
 	BLOCKED_OUTPUT,
 
-	# 制作批次仍有轮次，但当前 input 或 catalyst 不足。
+# 自动或制作批次仍有轮次，但当前 input、catalyst 或水网批准尚未就绪。
 	WAITING_SUPPLY,
 
 	# 制作批次轮次结束，等待订单收取产物并释放控制权。
@@ -134,6 +134,12 @@ var _transaction_locked: bool = false
 # 联合提交或信号发布违反预检不变量后保持故障状态。
 var _transaction_faulted: bool = false
 
+# 当前自动供水请求的运行时代次、优先级和批准上下文，不进入设施存档。
+var _water_request_generation: int = 0
+var _water_request_priority: int = WATER_NETWORK_CTRL_SCRIPT.RequestPriority.BACKGROUND
+var _water_capacity_exceeded: bool = false
+var _active_water_grant_generation: int = 0
+
 
 # 节点就绪时检查依赖、绑定供给变化，并停止空闲状态下的逐帧更新。
 # 形参：无。
@@ -156,6 +162,15 @@ func _ready() -> void:
 	request_auto_check()
 
 
+func _exit_tree() -> void:
+	_cancel_water_request()
+	if is_instance_valid(water_network_ctrl):
+		if water_network_ctrl.supply_changed.is_connected(_on_water_supply_changed):
+			water_network_ctrl.supply_changed.disconnect(_on_water_supply_changed)
+		if water_network_ctrl.requests_changed.is_connected(_on_water_requests_changed):
+			water_network_ctrl.requests_changed.disconnect(_on_water_requests_changed)
+
+
 # 返回普通自动加工选择。
 # 形参：无。
 func get_selected_recipe_id() -> int:
@@ -165,12 +180,17 @@ func get_selected_recipe_id() -> int:
 # 绑定唯一水网服务，并把供给变化合并为一次自动检查。
 func bind_water_network(controller: Node) -> void:
 	if is_instance_valid(water_network_ctrl) and water_network_ctrl != controller:
+		_cancel_water_request()
 		if water_network_ctrl.supply_changed.is_connected(_on_water_supply_changed):
 			water_network_ctrl.supply_changed.disconnect(_on_water_supply_changed)
+		if water_network_ctrl.requests_changed.is_connected(_on_water_requests_changed):
+			water_network_ctrl.requests_changed.disconnect(_on_water_requests_changed)
 	water_network_ctrl = controller
 	if is_instance_valid(water_network_ctrl):
 		if not water_network_ctrl.supply_changed.is_connected(_on_water_supply_changed):
 			water_network_ctrl.supply_changed.connect(_on_water_supply_changed)
+		if not water_network_ctrl.requests_changed.is_connected(_on_water_requests_changed):
+			water_network_ctrl.requests_changed.connect(_on_water_requests_changed)
 		if is_inside_tree():
 			_on_water_supply_changed()
 
@@ -183,11 +203,37 @@ func get_water_supply_snapshot(recipe_id: int) -> Dictionary:
 			water_required += catalyst.amount
 	if water_required <= 0:
 		return {"succeeded": true, "required_amount": 0, "local_amount": 0, "central_amount": 0}
+	if is_instance_valid(water_network_ctrl):
+		return water_network_ctrl.get_automatic_supply_snapshot(water_required, catalyst_container, {
+			"consumer": "ProcessingComp",
+			"facility_instance_id": facility_comp.instance_id,
+		})
 	var result := _build_water_supply_plan(water_required)
 	var snapshot := result.changes.duplicate(true)
 	snapshot.erase("plans")
 	snapshot["succeeded"] = result.succeeded
 	return snapshot
+
+
+func get_water_wait_reason() -> int:
+	if _water_capacity_exceeded:
+		return WATER_NETWORK_CTRL_SCRIPT.WaitReason.CAPACITY_EXCEEDED
+	if _water_request_generation > 0 and is_instance_valid(water_network_ctrl):
+		return water_network_ctrl.get_request_wait_reason(facility_comp.instance_id)
+	return WATER_NETWORK_CTRL_SCRIPT.WaitReason.NONE
+
+
+func set_craft_water_priority(craft_order_id: StringName, priority: int) -> SystemResult:
+	if not is_controlled_by_craft_order(craft_order_id):
+		return SystemResult.failure("制作订单不是当前加工控制者。")
+	if priority < 0 or priority >= WATER_NETWORK_CTRL_SCRIPT.RequestPriority.size():
+		return SystemResult.failure("制作订单供水优先级无效。")
+	if _water_request_priority == priority:
+		return SystemResult.success("制作订单供水优先级未变化。")
+	_cancel_water_request()
+	_water_request_priority = priority
+	request_auto_check()
+	return SystemResult.success("制作订单供水优先级已经更新。")
 
 
 # 返回当前最终加工字段对应的只读设施状态摘要。
@@ -239,11 +285,13 @@ func set_selected_recipe(recipe_id: int) -> SystemResult:
 	if selected_recipe_id == recipe_id:
 		return SystemResult.success("普通配方选择未变化。")
 	selected_recipe_id = recipe_id
+	if recipe_id == 0:
+		_cancel_water_request()
 	if recipe_id > 0:
 		last_stop_reason = StopReason.NONE
 	selected_recipe_changed.emit(selected_recipe_id)
 	facility_status_changed.emit()
-	if recipe_id == 0 and state == State.WAITING_OUTPUT:
+	if recipe_id == 0 and state in [State.WAITING_OUTPUT, State.WAITING_SUPPLY]:
 		_stop_processing(StopReason.MANUAL)
 	else:
 		request_auto_check()
@@ -264,6 +312,10 @@ func _on_water_supply_changed() -> void:
 	request_auto_check()
 
 
+func _on_water_requests_changed() -> void:
+	facility_status_changed.emit()
+
+
 # 判断设施是否正在等待当前轮结算后停止。
 # 形参：无。
 func is_stopping() -> bool:
@@ -275,16 +327,23 @@ func is_stopping() -> bool:
 
 # 由制作订单取得有限加工批次控制权，不在此处扣除物品。
 # recipe_id/craft_order_id/cycle_limit：配方、订单 owner 和正整数轮次上限。
-func try_acquire_craft_batch(recipe_id: int, craft_order_id: StringName, cycle_limit: int) -> SystemResult:
+func try_acquire_craft_batch(
+	recipe_id: int,
+	craft_order_id: StringName,
+	cycle_limit: int,
+	water_priority: int = WATER_NETWORK_CTRL_SCRIPT.RequestPriority.BACKGROUND
+) -> SystemResult:
 	var availability := _validate_transaction_available()
 	if not availability.succeeded:
 		return availability
-	if _control_owner_kind == ControlOwnerKind.AUTO and state == State.WAITING_OUTPUT:
+	if _control_owner_kind == ControlOwnerKind.AUTO and state in [State.WAITING_OUTPUT, State.WAITING_SUPPLY]:
 		_stop_processing(StopReason.MANUAL)
 	if state != State.IDLE or _control_owner_kind != ControlOwnerKind.NONE:
 		return SystemResult.failure("设施已经存在加工控制者。")
 	if craft_order_id.is_empty() or cycle_limit <= 0:
 		return SystemResult.failure("制作批次 owner 或轮次无效。")
+	if water_priority < 0 or water_priority >= WATER_NETWORK_CTRL_SCRIPT.RequestPriority.size():
+		return SystemResult.failure("制作批次供水优先级无效。")
 	var assembly := _validate_catalyst_assembly(facility_comp.level)
 	if not assembly.succeeded:
 		return assembly
@@ -298,6 +357,7 @@ func try_acquire_craft_batch(recipe_id: int, craft_order_id: StringName, cycle_l
 	_cycle_limit = cycle_limit
 	_cycles_completed = 0
 	_craft_stop_requested = false
+	_water_request_priority = water_priority
 	last_stop_reason = StopReason.NONE
 	state = State.WAITING_SUPPLY
 	set_process(false)
@@ -723,31 +783,38 @@ func _run_auto_check() -> void:
 			_try_start_next_cycle()
 		elif state == State.BLOCKED_OUTPUT:
 			_try_complete_cycle()
+		else:
+			_cancel_water_request()
 		return
 	if _control_owner_kind == ControlOwnerKind.AUTO:
 		if state == State.BLOCKED_OUTPUT:
 			_try_complete_cycle()
-		elif state == State.WAITING_OUTPUT:
+		elif state in [State.WAITING_OUTPUT, State.WAITING_SUPPLY]:
 			if selected_recipe_id == 0:
 				_stop_processing(StopReason.MANUAL)
 			else:
 				_try_start_auto_cycle()
+		else:
+			_cancel_water_request()
 		return
 	if state == State.IDLE and selected_recipe_id > 0:
 		_try_start_auto_cycle()
+	else:
+		_cancel_water_request()
 
 
 # 尝试按普通选择开始一轮自动加工。
 # 形参：无。
-func _try_start_auto_cycle() -> void:
+func _try_start_auto_cycle(grant_generation: int = 0) -> SystemResult:
 	if selected_recipe_id <= 0 or facility_comp.level <= 0:
-		return
+		_cancel_water_request()
+		return SystemResult.failure("普通自动加工意图无效。")
 	var recipe_id := selected_recipe_id
 	var recipe_info := ConfigDb.facility.get_processing_recipe(facility_comp.facility_id, facility_comp.level, recipe_id)
 	if recipe_info == null:
 		_prepare_auto_owner(recipe_id)
 		_stop_processing(StopReason.RECIPE_UNAVAILABLE)
-		return
+		return SystemResult.failure("当前设施等级不支持该配方。")
 	var recipe := ConfigDb.recipe.get_recipe(recipe_id)
 	assert(recipe != null, "ProcessingComp：加工配置引用了不存在的配方。")
 	assert(recipe.speed > 0.0 and recipe_info.speed_multi > 0.0, "ProcessingComp：加工时间配置必须大于零。")
@@ -757,31 +824,48 @@ func _try_start_auto_cycle() -> void:
 		assert(false, "ProcessingComp：自动加工触媒装配无效。")
 		_prepare_auto_owner(recipe_id)
 		_stop_processing(StopReason.RECIPE_UNAVAILABLE)
-		return
+		return assembly
 	var inputs := _build_items(recipe.inputs, recipe_info.batch_size)
 	var catalysts := ConfigDb.recipe.get_cycle_catalysts(recipe_id)
 	var outputs := _build_items(recipe.outputs, recipe_info.batch_size)
 	_prepare_auto_owner(recipe_id)
 	if not input_container.can_remove_items(inputs):
 		_stop_processing(StopReason.INPUT_SHORTAGE)
-		return
-	var catalyst_supply := _build_catalyst_remove_plans(catalysts)
-	if not catalyst_supply.succeeded:
-		var reason := StopReason.NETWORK_SHORTAGE \
-			if bool(catalyst_supply.changes.get("network_shortage", false)) else StopReason.CATALYST_SHORTAGE
-		_stop_processing(reason)
-		return
+		return SystemResult.failure("加工原料不足。")
+	var local_catalysts := _validate_local_catalysts(catalysts)
+	if not local_catalysts.succeeded:
+		_stop_processing(StopReason.CATALYST_SHORTAGE)
+		return local_catalysts
 	if not output_container.can_add_items(outputs):
+		_cancel_water_request()
 		set_process(false)
 		_set_state(State.WAITING_OUTPUT)
-		return
+		return SystemResult.failure("输出仓空间不足。")
+	var central_required := _get_required_central_water(catalysts)
+	if central_required > 0 and (
+		not is_instance_valid(water_network_ctrl) or not water_network_ctrl.is_network_enabled()
+	):
+		_stop_processing(StopReason.CATALYST_SHORTAGE)
+		return SystemResult.failure("加工淡水触媒不足。")
+	if central_required > 0 and grant_generation <= 0:
+		var queued := _queue_water_request(central_required)
+		_set_waiting_for_network()
+		return queued
+	_active_water_grant_generation = grant_generation
 	last_stop_reason = StopReason.NONE
 	var begin_result := _begin_cycle(recipe, recipe_info, inputs, catalysts, outputs)
+	_active_water_grant_generation = 0
 	if begin_result.succeeded:
-		return
+		if grant_generation <= 0:
+			_cancel_water_request()
+		return begin_result
+	if bool(begin_result.changes.get("network_shortage", false)):
+		_set_waiting_for_network()
+		return begin_result
 	GameLog.error(GameLog.FACILITY, "自动加工联合提交失败。", begin_result.to_dictionary())
 	assert(false, "ProcessingComp：自动加工提交违反预检不变量。")
 	_stop_processing(StopReason.RECIPE_UNAVAILABLE)
+	return begin_result
 
 
 # 写入普通自动轮的控制上下文。
@@ -879,7 +963,7 @@ func _try_complete_cycle() -> void:
 
 # 按当前设施等级重新读取锁定配方，并尝试启动下一轮。
 # 形参：无。
-func _try_start_next_cycle() -> void:
+func _try_start_next_cycle(grant_generation: int = 0) -> SystemResult:
 	assert(_control_owner_kind == ControlOwnerKind.CRAFT_BATCH, "只有制作批次可以直接检查下一轮。")
 	var recipe_info := ConfigDb.facility.get_processing_recipe(
 		facility_comp.facility_id,
@@ -889,7 +973,7 @@ func _try_start_next_cycle() -> void:
 	if recipe_info == null:
 		_craft_stop_requested = true
 		_enter_awaiting_release()
-		return
+		return SystemResult.failure("当前设施等级不再支持制作配方。")
 
 	var recipe := ConfigDb.recipe.get_recipe(active_recipe_id)
 	assert(recipe != null, "ProcessingComp：加工配置引用了不存在的配方。")
@@ -900,37 +984,58 @@ func _try_start_next_cycle() -> void:
 	var outputs := _build_items(recipe.outputs, recipe_info.batch_size)
 	if not input_container.can_remove_items(inputs):
 		_handle_next_cycle_shortage(StopReason.INPUT_SHORTAGE)
-		return
+		return SystemResult.failure("加工原料不足。")
 	var assembly := _validate_catalyst_assembly(facility_comp.level)
 	if not assembly.succeeded:
 		GameLog.error(GameLog.FACILITY, assembly.message, {"facility_id": facility_comp.facility_id})
 		assert(false, "ProcessingComp：下一轮触媒装配无效。")
 		_craft_stop_requested = true
 		_enter_awaiting_release()
-		return
-	var catalyst_supply := _build_catalyst_remove_plans(catalysts)
-	if not catalyst_supply.succeeded:
-		var reason := StopReason.NETWORK_SHORTAGE \
-			if bool(catalyst_supply.changes.get("network_shortage", false)) else StopReason.CATALYST_SHORTAGE
-		_handle_next_cycle_shortage(reason)
-		return
+		return assembly
+	var local_catalysts := _validate_local_catalysts(catalysts)
+	if not local_catalysts.succeeded:
+		_handle_next_cycle_shortage(StopReason.CATALYST_SHORTAGE)
+		return local_catalysts
 	if not output_container.can_add_items(outputs):
+		_cancel_water_request()
 		_clear_cycle_snapshot()
 		_set_state(State.WAITING_OUTPUT)
 		set_process(true)
-		return
+		return SystemResult.failure("输出仓空间不足。")
+	var central_required := _get_required_central_water(catalysts)
+	if central_required > 0 and (
+		not is_instance_valid(water_network_ctrl) or not water_network_ctrl.is_network_enabled()
+	):
+		_handle_next_cycle_shortage(StopReason.CATALYST_SHORTAGE)
+		return SystemResult.failure("加工淡水触媒不足。")
+	if central_required > 0 and grant_generation <= 0:
+		var queued := _queue_water_request(central_required)
+		_handle_next_cycle_shortage(StopReason.NETWORK_SHORTAGE)
+		return queued
 
+	_active_water_grant_generation = grant_generation
 	var begin_result := _begin_cycle(recipe, recipe_info, inputs, catalysts, outputs)
+	_active_water_grant_generation = 0
+	if begin_result.succeeded:
+		if grant_generation <= 0:
+			_cancel_water_request()
+		return begin_result
+	if bool(begin_result.changes.get("network_shortage", false)):
+		_handle_next_cycle_shortage(StopReason.NETWORK_SHORTAGE)
+		return begin_result
 	if not begin_result.succeeded:
 		GameLog.error(GameLog.FACILITY, "下一轮加工联合提交失败。", begin_result.to_dictionary())
 		assert(false, "ProcessingComp：下一轮加工提交违反预检不变量。")
 		_stop_processing(StopReason.RECIPE_UNAVAILABLE)
+	return begin_result
 
 
 # 处理制作批次下一轮 input/catalyst 不足。
 # reason：INPUT_SHORTAGE、CATALYST_SHORTAGE 或 NETWORK_SHORTAGE。
 func _handle_next_cycle_shortage(reason: StopReason) -> void:
 	assert(reason in [StopReason.INPUT_SHORTAGE, StopReason.CATALYST_SHORTAGE, StopReason.NETWORK_SHORTAGE])
+	if reason != StopReason.NETWORK_SHORTAGE:
+		_cancel_water_request()
 	last_stop_reason = reason
 	_clear_cycle_snapshot()
 	set_process(false)
@@ -941,6 +1046,7 @@ func _handle_next_cycle_shortage(reason: StopReason) -> void:
 # 形参：无。
 func _enter_awaiting_release() -> void:
 	assert(_control_owner_kind == ControlOwnerKind.CRAFT_BATCH, "只有制作批次可以等待释放。")
+	_cancel_water_request()
 	_clear_cycle_snapshot()
 	set_process(false)
 	_set_state(State.AWAITING_RELEASE)
@@ -991,7 +1097,9 @@ func _begin_cycle(
 	state_changed.emit(previous_state, state)
 	facility_status_changed.emit()
 	_transaction_locked = false
-	return SystemResult.success("当前加工轮次已经开始。")
+	return SystemResult.success("当前加工轮次已经开始。", {
+		"central_consumed": int(plans_result.changes.get("central_amount", 0)),
+	})
 
 
 # 建立本轮实际参与的 input 与 catalyst 移除计划。
@@ -1008,13 +1116,16 @@ func _build_cycle_remove_plans(inputs: Array[ItemStack], catalysts: Array[ItemSt
 		return catalyst_result
 	for entry: Dictionary in catalyst_result.changes.get("plans", []):
 		plans.append(entry)
-	return SystemResult.success("加工消耗计划已经建立。", {"plans": plans})
+	return SystemResult.success("加工消耗计划已经建立。", {
+		"plans": plans,
+		"central_amount": int(catalyst_result.changes.get("central_amount", 0)),
+	})
 
 
 # 建立单轮触媒本地扣除与中央淡水补缺计划。
 func _build_catalyst_remove_plans(catalysts: Array[ItemStack]) -> SystemResult:
 	if catalysts.is_empty():
-		return SystemResult.success("当前轮不消耗触媒。", {"plans": []})
+		return SystemResult.success("当前轮不消耗触媒。", {"plans": [], "central_amount": 0})
 	if not is_instance_valid(catalyst_container):
 		return SystemResult.failure("当前配方需要触媒，但设施没有触媒容器。")
 
@@ -1027,11 +1138,13 @@ func _build_catalyst_remove_plans(catalysts: Array[ItemStack]) -> SystemResult:
 			local_items.append(catalyst.copy())
 
 	var remote_plans: Array[Dictionary] = []
+	var central_amount := 0
 	if water_required > 0:
 		var supply_result := _build_water_supply_plan(water_required)
 		if not supply_result.succeeded:
 			return supply_result
 		var local_water := int(supply_result.changes.get("local_amount", 0))
+		central_amount = int(supply_result.changes.get("central_amount", 0))
 		if local_water > 0:
 			local_items.append(ItemStack.new(WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID, local_water))
 		for entry: Dictionary in supply_result.changes.get("plans", []):
@@ -1046,16 +1159,120 @@ func _build_catalyst_remove_plans(catalysts: Array[ItemStack]) -> SystemResult:
 		plans.append({"container": catalyst_container, "plan": local_result.changes})
 	for entry: Dictionary in remote_plans:
 		plans.append(entry)
-	return SystemResult.success("加工触媒计划已经建立。", {"plans": plans})
+	return SystemResult.success("加工触媒计划已经建立。", {
+		"plans": plans,
+		"central_amount": central_amount,
+	})
+
+
+func _validate_local_catalysts(catalysts: Array[ItemStack]) -> SystemResult:
+	if catalysts.is_empty():
+		return SystemResult.success("当前轮不需要本地触媒。")
+	if not is_instance_valid(catalyst_container):
+		return SystemResult.failure("当前配方需要触媒，但设施没有触媒容器。")
+	var local_items: Array[ItemStack] = []
+	for catalyst: ItemStack in catalysts:
+		if catalyst.item_id == WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID:
+			var local_amount := mini(catalyst.amount, catalyst_container.get_amount(catalyst.item_id))
+			if local_amount > 0:
+				local_items.append(ItemStack.new(catalyst.item_id, local_amount))
+		else:
+			local_items.append(catalyst.copy())
+	if catalyst_container.can_remove_items(local_items):
+		return SystemResult.success("本地触媒前置条件有效。")
+	return SystemResult.failure("加工触媒不足。")
+
+
+func _get_required_central_water(catalysts: Array[ItemStack]) -> int:
+	var water_required := 0
+	for catalyst: ItemStack in catalysts:
+		if catalyst.item_id == WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID:
+			water_required += catalyst.amount
+	if water_required <= 0 or not is_instance_valid(catalyst_container):
+		return 0
+	return maxi(water_required - catalyst_container.get_amount(WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID), 0)
+
+
+func _queue_water_request(required_central_amount: int) -> SystemResult:
+	if not is_instance_valid(water_network_ctrl) or not water_network_ctrl.is_network_enabled():
+		_cancel_water_request()
+		return SystemResult.failure("水网尚未开启。")
+	var result: SystemResult = water_network_ctrl.register_automatic_request(
+		facility_comp.instance_id,
+		_water_request_priority,
+		required_central_amount,
+		Callable(self, "_on_water_request_granted")
+	)
+	_water_capacity_exceeded = (
+		not result.succeeded
+		and int(result.changes.get("wait_reason", WATER_NETWORK_CTRL_SCRIPT.WaitReason.NONE))
+		== WATER_NETWORK_CTRL_SCRIPT.WaitReason.CAPACITY_EXCEEDED
+	)
+	_water_request_generation = int(result.changes.get("generation", 0)) if result.succeeded else 0
+	facility_status_changed.emit()
+	if result.succeeded:
+		return SystemResult.failure("等待水网供水批准。", {
+			"network_shortage": true,
+			"request_queued": true,
+		})
+	return result
+
+
+func _cancel_water_request() -> void:
+	if is_instance_valid(water_network_ctrl) and is_instance_valid(facility_comp):
+		water_network_ctrl.cancel_automatic_request(facility_comp.instance_id)
+	_water_request_generation = 0
+	_water_capacity_exceeded = false
+
+
+func _set_waiting_for_network() -> void:
+	last_stop_reason = StopReason.NETWORK_SHORTAGE
+	_clear_cycle_snapshot()
+	set_process(false)
+	_set_state(State.WAITING_SUPPLY)
+
+
+func _on_water_request_granted(generation: int) -> SystemResult:
+	if generation <= 0 or generation != _water_request_generation:
+		return SystemResult.failure("自动供水请求 generation 已失效。")
+	var result: SystemResult
+	if _control_owner_kind == ControlOwnerKind.CRAFT_BATCH:
+		result = _try_start_next_cycle(generation)
+	elif _control_owner_kind == ControlOwnerKind.AUTO:
+		result = _try_start_auto_cycle(generation)
+	else:
+		_cancel_water_request()
+		return SystemResult.failure("自动供水请求已经没有有效加工控制者。")
+	if result.succeeded:
+		_water_request_generation = 0
+		_water_capacity_exceeded = false
+	return result
 
 
 # 建立淡水触媒计划；未绑定水网时保持纯本地消费。
 func _build_water_supply_plan(required_amount: int) -> SystemResult:
 	if is_instance_valid(water_network_ctrl):
-		return water_network_ctrl.build_supply_plan(required_amount, catalyst_container, {
+		var context := {
 			"consumer": "ProcessingComp",
 			"facility_instance_id": facility_comp.instance_id,
-		})
+		}
+		var snapshot: Dictionary = water_network_ctrl.get_automatic_supply_snapshot(
+			required_amount,
+			catalyst_container,
+			context
+		)
+		if int(snapshot.get("central_amount", 0)) > 0:
+			if _active_water_grant_generation <= 0:
+				snapshot["network_shortage"] = true
+				return SystemResult.failure("等待水网供水批准。", snapshot)
+			return water_network_ctrl.build_granted_supply_plan(
+				facility_comp.instance_id,
+				_active_water_grant_generation,
+				required_amount,
+				catalyst_container,
+				context
+			)
+		return water_network_ctrl.build_supply_plan(required_amount, catalyst_container, context)
 	var local_available := catalyst_container.get_amount(WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID)
 	var diagnostics := {
 		"required_amount": required_amount,
@@ -1157,6 +1374,7 @@ func _clear_cycle_snapshot() -> void:
 # reason：本次连续加工停止的原因。
 func _stop_processing(reason: StopReason) -> void:
 	var stopped_recipe_id := active_recipe_id
+	_cancel_water_request()
 	last_stop_reason = reason
 	active_recipe_id = 0
 	_clear_cycle_snapshot()
@@ -1184,6 +1402,9 @@ func _reset_control_owner() -> void:
 	_cycle_limit = 0
 	_cycles_completed = 0
 	_craft_stop_requested = false
+	_water_request_priority = WATER_NETWORK_CTRL_SCRIPT.RequestPriority.BACKGROUND
+	_active_water_grant_generation = 0
+	_water_capacity_exceeded = false
 
 
 # 根据批量倍率构建本轮需要消耗或产出的物品堆。

@@ -42,6 +42,63 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "0 / 0"
 
+[node name="WaterNetworkSection" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ReserveRow" type="HBoxContainer" parent="WaterNetworkSection"]
+layout_mode = 2
+
+[node name="ReserveLabel" type="Label" parent="WaterNetworkSection/ReserveRow"]
+layout_mode = 2
+text = "最低保留"
+
+[node name="ReserveSpacer" type="Control" parent="WaterNetworkSection/ReserveRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ReserveSpinBox" type="SpinBox" parent="WaterNetworkSection/ReserveRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(112, 32)
+layout_mode = 2
+step = 1.0
+allow_greater = false
+rounded = true
+
+[node name="AvailableRow" type="HBoxContainer" parent="WaterNetworkSection"]
+layout_mode = 2
+
+[node name="AvailableLabel" type="Label" parent="WaterNetworkSection/AvailableRow"]
+layout_mode = 2
+text = "自动可用"
+
+[node name="AvailableSpacer" type="Control" parent="WaterNetworkSection/AvailableRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="AutomaticAvailableLabel" type="Label" parent="WaterNetworkSection/AvailableRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0"
+
+[node name="WaitingRow" type="HBoxContainer" parent="WaterNetworkSection"]
+layout_mode = 2
+
+[node name="WaitingLabel" type="Label" parent="WaterNetworkSection/WaitingRow"]
+layout_mode = 2
+text = "等待供水"
+
+[node name="WaitingSpacer" type="Control" parent="WaterNetworkSection/WaitingRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="WaitingRequestLabel" type="Label" parent="WaterNetworkSection/WaitingRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0"
+
 [node name="PageTabs" type="TabContainer" parent="."]
 layout_mode = 2
 size_flags_vertical = 3

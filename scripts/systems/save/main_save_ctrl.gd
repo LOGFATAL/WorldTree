@@ -15,6 +15,9 @@ signal load_completed()
 # 当前 Main 的专属世界树控制器。
 @export var world_tree_ctrl: WorldTreeCtrl = null
 
+# 当前 Main 的唯一水网调度控制器。
+@export var water_network_ctrl: WaterNetworkCtrl = null
+
 # 当前 Main 的世界解锁控制器。
 @export var world_unlock_ctrl: WorldUnlockCtrl = null
 
@@ -46,6 +49,7 @@ func _ready() -> void:
 	assert(is_instance_valid(region_host_ctrl), "MainSaveCtrl：缺少 RegionHostCtrl。")
 	assert(is_instance_valid(player), "MainSaveCtrl：缺少 Player。")
 	assert(is_instance_valid(world_tree_ctrl), "MainSaveCtrl：缺少 WorldTreeCtrl。")
+	assert(is_instance_valid(water_network_ctrl), "MainSaveCtrl：缺少 WaterNetworkCtrl。")
 	assert(is_instance_valid(world_unlock_ctrl), "MainSaveCtrl：缺少 WorldUnlockCtrl。")
 	assert(is_instance_valid(item_ui_session), "MainSaveCtrl：缺少 ItemUiSessionCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "MainSaveCtrl：缺少 TwiglingRosterCtrl。")
@@ -99,6 +103,7 @@ func build_gameplay_snapshot() -> SystemResult:
 		"session": session_data,
 		"player": player.get_save_data(),
 		"world_tree": world_tree_data,
+		"water_network": water_network_ctrl.get_save_data(),
 		"world_unlock": world_unlock_ctrl.get_save_data(),
 		"twiglings": twigling_roster_ctrl.get_save_data(),
 		"twigling_tasks": twigling_task_ctrl.get_save_data(),
@@ -143,14 +148,17 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 # snapshot：SaveService 已迁移到当前 schema 的完整存档。
 func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	var required_sections: Array[String] = [
-		"clock", "session", "player", "world_tree", "world_unlock", "twiglings", "twigling_tasks", "twig_nest",
-		"regions"
+		"clock", "session", "player", "world_tree", "water_network", "world_unlock", "twiglings",
+		"twigling_tasks", "twig_nest", "regions"
 	]
 	for section_name: String in required_sections:
 		if not snapshot.get(section_name) is Dictionary:
 			return SystemResult.failure("存档缺少领域分区：%s。" % section_name)
 	if not NightService.validate_world_tree_registration() or not NightService.validate_world_unlock_registration():
 		return SystemResult.failure("隐藏 Main 的世界树或世界解锁注册无效。")
+	var water_network_result := water_network_ctrl.can_load_save_data(snapshot["water_network"])
+	if not water_network_result.succeeded:
+		return water_network_result
 
 	var adjusted_snapshot := snapshot.duplicate(true)
 	var overflow_by_region := {}
@@ -666,6 +674,9 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var world_tree_result := world_tree_ctrl.load_save_data(snapshot["world_tree"])
 	if not world_tree_result.succeeded:
 		return world_tree_result
+	var water_network_result := water_network_ctrl.load_save_data(snapshot["water_network"])
+	if not water_network_result.succeeded:
+		return water_network_result
 	var unlock_result := world_unlock_ctrl.load_save_data(snapshot["world_unlock"])
 	if not unlock_result.succeeded:
 		return unlock_result

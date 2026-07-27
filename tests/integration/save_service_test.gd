@@ -164,6 +164,11 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 			"water_slots": [],
 			"processing": {"state": "IDLE", "selected_recipe_id": 0},
 		},
+		"water_network": {
+			"minimum_water_reserve": 0,
+			"last_granted_once_consumer_id": "",
+			"last_granted_background_consumer_id": "",
+		},
 		"world_unlock": {"acknowledged_unlock_ids": []},
 		"twiglings": {"next_twigling_index": 1, "units": {}},
 		"twigling_tasks": {

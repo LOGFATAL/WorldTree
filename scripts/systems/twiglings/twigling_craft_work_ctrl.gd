@@ -11,6 +11,7 @@ enum StorageAccess {
 const FOLLOW_DISTANCE := 64.0
 const TEACHING_DISTANCE := 112.0
 const WATER_ITEM_ID: int = 1001
+const WATER_NETWORK_CTRL_SCRIPT: Script = preload("res://scripts/systems/water/water_network_ctrl.gd")
 
 # 跟学会话最终改变后发出，供只读 UI 刷新。
 signal follow_learning_changed(twigling_id: StringName, active: bool)
@@ -217,7 +218,9 @@ func resume_active_order(order: TwiglingCraftOrder) -> void:
 	if order.phase == TwiglingCraftOrder.Phase.PROCESSING:
 		var facility := _resolve_facility_selector(order.facility_selector, order.current_recipe_id)
 		if facility.succeeded:
-			_connect_processing(facility.changes["processing"] as ProcessingComp)
+			var processing := facility.changes["processing"] as ProcessingComp
+			processing.set_craft_water_priority(order.order_id, _get_water_request_priority(order))
+			_connect_processing(processing)
 		return
 	var navigation := start_order_navigation(order)
 	if not navigation.succeeded:
@@ -257,6 +260,7 @@ func resume_waiting_order(order: TwiglingCraftOrder) -> void:
 			_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.FACILITY_INVALID)
 			return
 		var processing := facility.changes["processing"] as ProcessingComp
+		processing.set_craft_water_priority(order.order_id, _get_water_request_priority(order))
 		_connect_processing(processing)
 		processing.try_resume_craft_batch(order.order_id)
 		return
@@ -348,6 +352,12 @@ func restore_order_runtime(order: TwiglingCraftOrder) -> SystemResult:
 		var processing := facility.changes["processing"] as ProcessingComp
 		if not processing.is_controlled_by_craft_order(order.order_id):
 			return SystemResult.failure("恢复制作订单时加工 owner 不一致。")
+		var priority_result: SystemResult = processing.set_craft_water_priority(
+			order.order_id,
+			_get_water_request_priority(order)
+		)
+		if not priority_result.succeeded:
+			return priority_result
 		_connect_processing(processing)
 		var work_point := facility.changes["work_point"] as WorkPointComp
 		var queued := work_point.try_enqueue(order.order_id)
@@ -739,7 +749,10 @@ func _stage_and_start_processing(order: TwiglingCraftOrder) -> void:
 	var processing := facility.changes["processing"] as ProcessingComp
 	if not processing.is_controlled_by_craft_order(order.order_id):
 		var acquired := processing.try_acquire_craft_batch(
-			order.current_recipe_id, order.order_id, order.current_batch_cycles_total
+			order.current_recipe_id,
+			order.order_id,
+			order.current_batch_cycles_total,
+			_get_water_request_priority(order)
 		)
 		if not acquired.succeeded:
 			_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.FACILITY_BUSY)
@@ -1513,9 +1526,18 @@ func _recipe_produces_item(recipe: GlobalConfig.CommonRecipe, item_id: int) -> b
 func _processing_wait_reason(message: String) -> TwiglingCraftOrder.WaitReason:
 	if "输出" in message:
 		return TwiglingCraftOrder.WaitReason.OUTPUT_FULL
+	if "水网" in message or "淡水" in message:
+		return TwiglingCraftOrder.WaitReason.NETWORK_SHORTAGE
 	if "触媒" in message:
 		return TwiglingCraftOrder.WaitReason.CATALYST_SHORTAGE
 	return TwiglingCraftOrder.WaitReason.INPUT_SHORTAGE
+
+
+func _get_water_request_priority(order: TwiglingCraftOrder) -> int:
+	var request := _task_ctrl.get_request(order.request_id) as TwiglingCraftRequest
+	if is_instance_valid(request) and request.mode == TwiglingWorkRequest.Mode.ONE_SHOT:
+		return WATER_NETWORK_CTRL_SCRIPT.RequestPriority.ONCE_ORDER
+	return WATER_NETWORK_CTRL_SCRIPT.RequestPriority.BACKGROUND
 
 
 func _is_stopping(order: TwiglingCraftOrder) -> bool:

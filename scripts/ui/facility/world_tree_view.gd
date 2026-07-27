@@ -10,6 +10,12 @@ class_name WorldTreeView
 # 显示中央淡水当前数量和容量。
 @onready var _water_amount_label: Label = %WaterAmountLabel
 
+# 水网开启后显示的保留量与自动供水汇总。
+@onready var _water_network_section: VBoxContainer = %WaterNetworkSection
+@onready var _reserve_spin_box: SpinBox = %ReserveSpinBox
+@onready var _automatic_available_label: Label = %AutomaticAvailableLabel
+@onready var _waiting_request_label: Label = %WaitingRequestLabel
+
 # 直接复用通用加工视图显示净水配方、污水输入和中央水槽 output。
 @onready var _processing_view: ProcessingView = %ProcessingView
 
@@ -28,6 +34,9 @@ var _ctrl: WorldTreeCtrl = null
 # 当前玩家的真实背包。
 var _player_container: ItemContainerComp = null
 
+# 当前世界树所属的唯一水网控制器。
+var _water_network_ctrl: Node = null
+
 # 暴露给公共设施面板的污水 input 和中央水槽绑定。
 var _container_bindings: Array[ItemContainerBinding] = []
 
@@ -37,6 +46,10 @@ func _ready() -> void:
 	assert(_level_label != null, "WorldTreeView：缺少 LevelLabel。")
 	assert(_pending_label != null, "WorldTreeView：缺少 PendingLabel。")
 	assert(_water_amount_label != null, "WorldTreeView：缺少 WaterAmountLabel。")
+	assert(_water_network_section != null, "WorldTreeView：缺少 WaterNetworkSection。")
+	assert(_reserve_spin_box != null, "WorldTreeView：缺少 ReserveSpinBox。")
+	assert(_automatic_available_label != null, "WorldTreeView：缺少 AutomaticAvailableLabel。")
+	assert(_waiting_request_label != null, "WorldTreeView：缺少 WaitingRequestLabel。")
 	assert(_processing_view != null, "WorldTreeView：缺少 ProcessingView。")
 	assert(_next_level_label != null, "WorldTreeView：缺少 NextLevelLabel。")
 	assert(_requirement_list != null, "WorldTreeView：缺少 RequirementList。")
@@ -56,6 +69,7 @@ func setup(detail_target: Node, player_container: ItemContainerComp) -> void:
 
 	_ctrl = ctrl
 	_player_container = player_container
+	_water_network_ctrl = _ctrl.processing_comp.water_network_ctrl
 	_processing_view.setup(_ctrl.processing_comp, _player_container)
 	_processing_view.feedback_requested.connect(_on_processing_feedback_requested)
 	_container_bindings.assign(_processing_view.get_container_bindings())
@@ -74,6 +88,7 @@ func teardown() -> void:
 	_container_bindings.clear()
 	_ctrl = null
 	_player_container = null
+	_water_network_ctrl = null
 
 
 # 返回公共设施面板可以操作的世界树净水容器绑定。形参：无。
@@ -89,6 +104,11 @@ func _connect_signals() -> void:
 	_ctrl.upgrade_submitted.connect(_on_upgrade_submitted)
 	_ctrl.upgrade_completed.connect(_on_upgrade_completed)
 	_upgrade_button.pressed.connect(_on_upgrade_button_pressed)
+	_reserve_spin_box.value_changed.connect(_on_reserve_value_changed)
+	if is_instance_valid(_water_network_ctrl):
+		_water_network_ctrl.network_state_changed.connect(_on_network_state_changed)
+		_water_network_ctrl.reserve_changed.connect(_on_reserve_changed)
+		_water_network_ctrl.requests_changed.connect(_on_requests_changed)
 
 
 # 断开当前视图建立的全部运行时信号。形参：无。
@@ -107,6 +127,15 @@ func _disconnect_signals() -> void:
 
 	if _upgrade_button.pressed.is_connected(_on_upgrade_button_pressed):
 		_upgrade_button.pressed.disconnect(_on_upgrade_button_pressed)
+	if _reserve_spin_box.value_changed.is_connected(_on_reserve_value_changed):
+		_reserve_spin_box.value_changed.disconnect(_on_reserve_value_changed)
+	if is_instance_valid(_water_network_ctrl):
+		if _water_network_ctrl.network_state_changed.is_connected(_on_network_state_changed):
+			_water_network_ctrl.network_state_changed.disconnect(_on_network_state_changed)
+		if _water_network_ctrl.reserve_changed.is_connected(_on_reserve_changed):
+			_water_network_ctrl.reserve_changed.disconnect(_on_reserve_changed)
+		if _water_network_ctrl.requests_changed.is_connected(_on_requests_changed):
+			_water_network_ctrl.requests_changed.disconnect(_on_requests_changed)
 
 
 # 根据世界树和玩家的真实状态完整刷新界面。形参：无。
@@ -119,6 +148,7 @@ func _refresh() -> void:
 		_ctrl.water_container.get_amount(WorldTreeCtrl.WATER_ITEM_ID),
 		_get_water_capacity()
 	]
+	_refresh_water_network()
 	_clear_requirements()
 
 	if _ctrl.has_pending_upgrade():
@@ -167,6 +197,23 @@ func _refresh_requirements(costs: Dictionary[int, int]) -> void:
 			required_amount
 		]
 		_requirement_list.add_child(requirement_label)
+	var central_water_cost := int(costs.get(WorldTreeCtrl.WATER_ITEM_ID, 0))
+	if is_instance_valid(_water_network_ctrl) and _water_network_ctrl.is_network_enabled() \
+		and _water_network_ctrl.would_breach_minimum_reserve(central_water_cost):
+		var warning := Label.new()
+		warning.text = "提交后将低于最低保留量"
+		_requirement_list.add_child(warning)
+
+
+func _refresh_water_network() -> void:
+	var section_visible: bool = is_instance_valid(_water_network_ctrl) and _water_network_ctrl.is_network_enabled()
+	_water_network_section.visible = section_visible
+	if not section_visible:
+		return
+	_reserve_spin_box.max_value = _water_network_ctrl.get_central_water_capacity()
+	_reserve_spin_box.set_value_no_signal(_water_network_ctrl.minimum_water_reserve)
+	_automatic_available_label.text = str(_water_network_ctrl.get_automatic_available_amount())
+	_waiting_request_label.text = str(_water_network_ctrl.get_waiting_request_count())
 
 
 # 清理上一次刷新动态建立的全部需求文本。形参：无。
@@ -210,6 +257,27 @@ func _on_upgrade_submitted(_target_level: int) -> void:
 # _current_level：升级后等级。
 func _on_upgrade_completed(_previous_level: int, _current_level: int) -> void:
 	_refresh()
+
+
+func _on_reserve_value_changed(value: float) -> void:
+	if not is_instance_valid(_water_network_ctrl):
+		return
+	var result: SystemResult = _water_network_ctrl.set_minimum_water_reserve(int(value))
+	if not result.succeeded:
+		feedback_requested.emit(result.message)
+	_refresh()
+
+
+func _on_network_state_changed(_enabled: bool) -> void:
+	_refresh()
+
+
+func _on_reserve_changed(_value: int) -> void:
+	_refresh()
+
+
+func _on_requests_changed() -> void:
+	_refresh_water_network()
 
 
 # 转发内嵌 ProcessingView 的命令结果给公共设施面板。

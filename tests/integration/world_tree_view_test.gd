@@ -6,6 +6,46 @@ extends Node
 const WORLD_TREE_VIEW_SCENE: PackedScene = preload("res://scenes/ui/facility/world_tree_view.tscn")
 
 
+class TestWaterNetwork extends Node:
+	signal network_state_changed(enabled: bool)
+	signal supply_changed()
+	signal reserve_changed(value: int)
+	signal requests_changed()
+
+	var minimum_water_reserve: int = 0
+	var enabled: bool = false
+	var waiting_count: int = 0
+	var water: ItemContainerComp = null
+	var capacity: int = 0
+
+	func is_network_enabled() -> bool:
+		return enabled
+
+	func get_central_water_capacity() -> int:
+		return capacity
+
+	func get_automatic_available_amount() -> int:
+		return maxi(water.get_amount(WorldTreeCtrl.WATER_ITEM_ID) - minimum_water_reserve, 0)
+
+	func get_waiting_request_count() -> int:
+		return waiting_count
+
+	func set_minimum_water_reserve(value: int) -> SystemResult:
+		minimum_water_reserve = clampi(value, 0, capacity)
+		reserve_changed.emit(minimum_water_reserve)
+		return SystemResult.success()
+
+	func would_breach_minimum_reserve(central_amount: int) -> bool:
+		return central_amount > 0 and water.get_amount(WorldTreeCtrl.WATER_ITEM_ID) - central_amount < minimum_water_reserve
+
+	func cancel_automatic_request(_consumer_id: StringName) -> void:
+		pass
+
+	func set_enabled(value: bool) -> void:
+		enabled = value
+		network_state_changed.emit(enabled)
+
+
 # 验证世界树详情视图的完整首版交互链路。形参：无。
 func _ready() -> void:
 	var fixture := _make_fixture()
@@ -21,6 +61,11 @@ func _ready() -> void:
 	var requirement_list := view.get_node("PageTabs/成长/RequirementList") as VBoxContainer
 	var upgrade_button := view.get_node("PageTabs/成长/UpgradeButton") as Button
 	var processing_view := view.get_node("PageTabs/净水/ProcessingView") as ProcessingView
+	var network_section := view.get_node("WaterNetworkSection") as VBoxContainer
+	var reserve_spin := view.get_node("WaterNetworkSection/ReserveRow/ReserveSpinBox") as SpinBox
+	var automatic_label := view.get_node("WaterNetworkSection/AvailableRow/AutomaticAvailableLabel") as Label
+	var waiting_label := view.get_node("WaterNetworkSection/WaitingRow/WaitingRequestLabel") as Label
+	var network := fixture.network as TestWaterNetwork
 	var catalyst_section := processing_view.get_node("StorageRow/CatalystSection") as VBoxContainer
 	var feedback_messages: Array[String] = []
 	view.feedback_requested.connect(func(message: String) -> void: feedback_messages.append(message))
@@ -35,6 +80,8 @@ func _ready() -> void:
 	if not _expect(requirement_list.get_child_count() == 1, "一级升二级应该只显示淡水需求。"):
 		return
 	if not _expect(upgrade_button.visible and upgrade_button.disabled, "材料不足时升级按钮应该显示但不可用。"):
+		return
+	if not _expect(not network_section.visible, "水网未解锁时必须隐藏供水设置。"):
 		return
 
 	if not _expect(not catalyst_section.visible, "世界树无触媒配方时不应显示触媒区。"):
@@ -74,11 +121,25 @@ func _ready() -> void:
 		return
 
 	ctrl.complete_pending_upgrade()
+	network.capacity = _get_storage_capacity(2, &"water")
+	network.waiting_count = 2
+	network.set_enabled(true)
 	if not _expect(level_label.text == "世界树 Lv2", "完成升级后应该刷新世界树等级。"):
 		return
 	if not _expect(water_amount_label.text == "0 / %d" % _get_storage_capacity(2, &"water"), "完成升级后应该刷新水槽容量。"):
 		return
 	if not _expect(next_level_label.text == "已达到当前最高等级" and not upgrade_button.visible, "当前最高等级应该隐藏升级按钮。"):
+		return
+	water.try_add_item(1001, 6)
+	reserve_spin.value = 4
+	network.requests_changed.emit()
+	if not _expect(
+		network_section.visible
+		and int(reserve_spin.value) == 4
+		and automatic_label.text == "2"
+		and waiting_label.text == "2",
+		"水网汇总应该显示可调保留量、自动可用量和等待数。"
+	):
 		return
 
 	view.teardown()
@@ -132,6 +193,11 @@ func _make_fixture() -> Dictionary:
 	processing.facility_comp = facility
 	processing.input_container = input
 	processing.output_container = water
+	var network := TestWaterNetwork.new()
+	network.water = water
+	network.capacity = _get_storage_capacity(1, &"water")
+	root.add_child(network)
+	processing.water_network_ctrl = network
 	root.add_child(processing)
 
 	var ctrl := WorldTreeCtrl.new()
@@ -159,6 +225,7 @@ func _make_fixture() -> Dictionary:
 		"player_items": player_items,
 		"water": water,
 		"input": input,
+		"network": network,
 		"view": view,
 	}
 

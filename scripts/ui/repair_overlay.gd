@@ -71,6 +71,9 @@ func show_repair(interactable: InteractableComp, repair_comp: FacilityRepairComp
 	_player = player
 
 	_player.item_container.item_amount_changed.connect(_on_player_item_amount_changed)
+	if is_instance_valid(_repair_comp.water_network_ctrl):
+		_repair_comp.water_network_ctrl.supply_changed.connect(_refresh)
+		_repair_comp.water_network_ctrl.reserve_changed.connect(_on_reserve_changed)
 	_interactable.tree_exiting.connect(_on_target_tree_exiting, CONNECT_ONE_SHOT)
 	InteractionService.interaction_request_finished.connect(_on_interaction_request_finished)
 
@@ -91,6 +94,11 @@ func clear_repair() -> void:
 			_interactable.tree_exiting.disconnect(_on_target_tree_exiting)
 	if InteractionService.interaction_request_finished.is_connected(_on_interaction_request_finished):
 		InteractionService.interaction_request_finished.disconnect(_on_interaction_request_finished)
+	if is_instance_valid(_repair_comp) and is_instance_valid(_repair_comp.water_network_ctrl):
+		if _repair_comp.water_network_ctrl.supply_changed.is_connected(_refresh):
+			_repair_comp.water_network_ctrl.supply_changed.disconnect(_refresh)
+		if _repair_comp.water_network_ctrl.reserve_changed.is_connected(_on_reserve_changed):
+			_repair_comp.water_network_ctrl.reserve_changed.disconnect(_on_reserve_changed)
 
 	_interactable = null
 	_repair_comp = null
@@ -121,8 +129,11 @@ func _refresh() -> void:
 	_facility_name_label.text = facility.name if facility != null else "破损设施"
 	_clear_requirement_rows()
 
+	var central_water_cost := 0
 	for cost: ItemStack in _repair_comp.get_repair_costs():
 		var current_amount := _player.item_container.get_amount(cost.item_id)
+		if cost.item_id == FacilityRepairComp.WATER_ITEM_ID:
+			central_water_cost = maxi(cost.amount - current_amount, 0)
 		var item_name := ConfigDb.item.get_display_name(cost.item_id)
 		if item_name.is_empty():
 			item_name = "物品 %d" % cost.item_id
@@ -130,6 +141,11 @@ func _refresh() -> void:
 		var row := Label.new()
 		row.text = "%s  %d / %d" % [item_name, current_amount, cost.amount]
 		_requirement_list.add_child(row)
+	if is_instance_valid(_repair_comp.water_network_ctrl) and _repair_comp.water_network_ctrl.is_network_enabled() \
+		and _repair_comp.water_network_ctrl.would_breach_minimum_reserve(central_water_cost):
+		var warning := Label.new()
+		warning.text = "提交后将低于最低保留量"
+		_requirement_list.add_child(warning)
 
 	var validation := _repair_comp.can_repair(_player.item_container)
 	_status_label.text = "材料已满足" if validation.succeeded else validation.message
@@ -157,6 +173,10 @@ func _on_repair_button_pressed() -> void:
 # _previous_amount：变化前数量；当前视图不直接使用。
 # _current_amount：变化后数量；当前视图不直接使用。
 func _on_player_item_amount_changed(_item_id: int, _previous_amount: int, _current_amount: int) -> void:
+	_refresh()
+
+
+func _on_reserve_changed(_value: int) -> void:
 	_refresh()
 
 

@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 13
+const CURRENT_SCHEMA_VERSION: int = 14
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -368,6 +368,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		"session",
 		"player",
 		"world_tree",
+		"water_network",
 		"world_unlock",
 		"twiglings",
 		"twigling_tasks",
@@ -386,8 +387,8 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		return SystemResult.failure("存档包含无法写入 JSON 的值。")
 
 	for section_name: String in [
-		"summary", "clock", "session", "player", "world_tree", "world_unlock", "twiglings", "twigling_tasks",
-		"twig_nest", "regions"
+		"summary", "clock", "session", "player", "world_tree", "water_network", "world_unlock", "twiglings",
+		"twigling_tasks", "twig_nest", "regions"
 	]:
 		if not snapshot[section_name] is Dictionary:
 			return SystemResult.failure("存档分区 %s 必须是 Dictionary。" % section_name)
@@ -407,6 +408,9 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	var world_tree_result := _validate_world_tree(snapshot["world_tree"] as Dictionary)
 	if not world_tree_result.succeeded:
 		return world_tree_result
+	var water_network_result := _validate_water_network(snapshot["water_network"] as Dictionary)
+	if not water_network_result.succeeded:
+		return water_network_result
 	var unlock_result := _validate_world_unlock(snapshot["world_unlock"] as Dictionary)
 	if not unlock_result.succeeded:
 		return unlock_result
@@ -608,6 +612,23 @@ func _validate_player(data: Dictionary) -> SystemResult:
 
 # 验证世界树等级、待升级等级和中央水槽内容。
 # data：world_tree 分区。
+func _validate_water_network(data: Dictionary) -> SystemResult:
+	var expected_keys: Array[String] = [
+		"minimum_water_reserve",
+		"last_granted_once_consumer_id",
+		"last_granted_background_consumer_id",
+	]
+	if not _has_exact_keys(data, expected_keys):
+		return SystemResult.failure("存档 water_network 字段无效。")
+	if not _is_integer_value(data["minimum_water_reserve"]) or int(data["minimum_water_reserve"]) < 0:
+		return SystemResult.failure("存档最低保留量无效。")
+	if not data["last_granted_once_consumer_id"] is String:
+		return SystemResult.failure("存档一次性订单供水游标无效。")
+	if not data["last_granted_background_consumer_id"] is String:
+		return SystemResult.failure("存档后台供水游标无效。")
+	return SystemResult.success("存档水网分区有效。")
+
+
 func _validate_world_tree(data: Dictionary) -> SystemResult:
 	if not _has_exact_keys(data, ["level", "pending_upgrade_level", "input_slots", "water_slots", "processing"]):
 		return SystemResult.failure("存档 world_tree 字段无效。")

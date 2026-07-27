@@ -2,6 +2,7 @@ extends FacilityDetailView
 class_name ProcessingView
 
 const WATER_ITEM_ID: int = 1001
+const WATER_NETWORK_CTRL_SCRIPT: Script = preload("res://scripts/systems/water/water_network_ctrl.gd")
 
 # 加工详情视图：显示加工状态、配方和容器，并向 ProcessingComp 发送选择变化。
 
@@ -297,7 +298,7 @@ func _refresh_processing_controls() -> void:
 			_progress_bar.value = 0.0
 
 		ProcessingComp.State.WAITING_SUPPLY:
-			_process_label.text = "等待水网供水" \
+			_process_label.text = _get_water_wait_text() \
 				if _processing_comp.last_stop_reason == ProcessingComp.StopReason.NETWORK_SHORTAGE \
 				else "等待原料或触媒"
 			_progress_bar.value = 0.0
@@ -402,3 +403,17 @@ func _get_recipe_display_name(recipe_id: int) -> String:
 	if not recipe.desc.is_empty():
 		return recipe.desc
 	return "配方 %d" % recipe_id
+
+
+func _get_water_wait_text() -> String:
+	match _processing_comp.get_water_wait_reason():
+		WATER_NETWORK_CTRL_SCRIPT.WaitReason.CENTRAL_SHORTAGE:
+			return "中央淡水不足"
+		WATER_NETWORK_CTRL_SCRIPT.WaitReason.RESERVE_LIMIT:
+			return "已达到最低保留量"
+		WATER_NETWORK_CTRL_SCRIPT.WaitReason.ROTATION:
+			return "等待同级轮转"
+		WATER_NETWORK_CTRL_SCRIPT.WaitReason.CAPACITY_EXCEEDED:
+			return "单轮供水需求超过水网容量"
+		_:
+			return "等待水网供水"

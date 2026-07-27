@@ -111,6 +111,9 @@ func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
 			player.item_container.try_add_item(item_id, amount)
 	if not _expect(world_tree.try_submit_upgrade(player.item_container).succeeded, "测试应建立世界树 pending 升级。"):
 		return false
+	main_save.water_network_ctrl.set_minimum_water_reserve(4)
+	main_save.water_network_ctrl.last_granted_once_consumer_id = &"saved_once_boundary"
+	main_save.water_network_ctrl.last_granted_background_consumer_id = &"saved_background_boundary"
 
 	main_save.world_unlock_ctrl.acknowledge_unlocks([&"historical_unknown_unlock"])
 	for region_id: StringName in [&"back_mountain", &"world_tree_middle"]:
@@ -130,6 +133,13 @@ func _verify_restored_runtime(main: Node) -> bool:
 	if not _expect(running_restored, "世界树 RUNNING 净水状态没有恢复。"):
 		return false
 	if not _expect(save_ctrl.world_tree_ctrl.pending_upgrade_level == 2, "世界树 pending 升级没有恢复。"):
+		return false
+	if not _expect(
+		save_ctrl.water_network_ctrl.minimum_water_reserve == 4
+		and save_ctrl.water_network_ctrl.last_granted_once_consumer_id == &"saved_once_boundary"
+		and save_ctrl.water_network_ctrl.last_granted_background_consumer_id == &"saved_background_boundary",
+		"水网保留量和两个公平游标没有恢复。"
+	):
 		return false
 	if not _expect(GameClockService.get_day() == 6, "日期没有静默恢复。"):
 		return false
