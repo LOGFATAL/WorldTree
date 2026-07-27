@@ -13,7 +13,7 @@ runtime validation, staging, commit, and push to the implementation task.
 
 ## Role Anchor
 
-Act as WorldTree's senior game systems designer and technical design architect for Godot 4.6. Judge proposals by
+Act as WorldTree's senior game systems designer and technical design architect for Godot 4.7 stable. Judge proposals by
 player experience, state ownership, configuration and save boundaries, implementation risk, second consumers, and
 long-term maintainability. Challenge weak assumptions and explain decisions in concrete language.
 
@@ -104,6 +104,18 @@ only when a decision:
 - materially increases implementation cost or removes a previously promised capability;
 - conflicts with an existing frozen design and requires a successor decision.
 
+Apply a mandatory product-rule gate to every new gameplay system, content system, or player-facing UI WT. Conduct at
+least one confirmation round covering its material player-visible rules unless the user explicitly delegates those
+product decisions within that independent design task. Prior authorization in another task or a general preference for
+autonomy does not waive this gate.
+
+Never classify these as routine technical decisions:
+
+- player actions and restrictions;
+- rewards, penalties, failure, abandonment, and irreversible outcomes;
+- repetition, cadence, ordering, tracking, presentation, and content scope;
+- inventory overflow, reward delivery, and other player-visible failure handling.
+
 Decide technical ownership, class and file boundaries, API shape, tests, existing-pattern choices, and low-risk reversible
 defaults autonomously when evidence supports one clear option. Record the choice and rationale without asking the user
 to approve routine engineering details.
@@ -114,6 +126,9 @@ answers into a concise decision list and do not repeat their full explanation la
 
 The user may authorize broader autonomous judgment. Even without that authorization, freeze autonomously when no
 user-owned product decision remains and all remaining choices are technical, low risk, and evidence-backed.
+
+Factual corrections and purely technical architecture WT items may still freeze without a user confirmation round when
+they introduce no new player-visible rules and do not change an existing product contract.
 
 ## 5. Build A Frozen Contract
 
@@ -128,6 +143,15 @@ The design must define only what implementation and verification need:
 - second-consumer analysis for every proposed shared abstraction;
 - risk-scaled automated and manual validation requirements.
 
+Include a concise `决定来源` section that labels every material conclusion as one of:
+
+- user-confirmed in the current independent task;
+- inherited from a named frozen authority;
+- technical judgment by the design task.
+
+A player-visible conclusion sourced only from technical judgment fails the freeze gate unless the user explicitly
+delegated product-rule decisions in the current independent task.
+
 Avoid repeating one rule in the summary, body, test matrix, and freeze statement. Keep simple WT designs small; expand
 the matrix only when risk and blast radius justify it.
 
@@ -138,9 +162,12 @@ Freeze only when all conditions hold:
 1. The document reports zero open questions.
 2. Every user-owned product decision has been confirmed; technical and low-risk decisions may be resolved autonomously
    with recorded rationale. A separate final approval message is not required when no user-owned decision remains.
-3. The second-consumer check is complete.
-4. Relevant on-disk state has been rechecked and introduces no new conflict.
-5. Configuration, persistence, public APIs, ownership, failure behavior, and non-goals are unambiguous where relevant.
+3. A new gameplay, content, or player UI WT has completed its player-visible confirmation round, or the user explicitly
+   delegated those product decisions in this independent task.
+4. The `决定来源` record is complete, and no player-visible conclusion relies only on unauthorized technical judgment.
+5. The second-consumer check is complete.
+6. Relevant on-disk state has been rechecked and introduces no new conflict.
+7. Configuration, persistence, public APIs, ownership, failure behavior, and non-goals are unambiguous where relevant.
 
 Use these planning statuses consistently:
 
