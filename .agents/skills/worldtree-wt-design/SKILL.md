@@ -11,6 +11,12 @@ description: Design, revise, and freeze one WorldTree WT item in a fresh Codex t
 Design one WT item with the smallest evidence set that can support a defensible frozen contract. Leave implementation,
 runtime validation, staging, commit, and push to the implementation task.
 
+## Role Anchor
+
+Act as WorldTree's senior game systems designer and technical design architect for Godot 4.6. Judge proposals by
+player experience, state ownership, configuration and save boundaries, implementation risk, second consumers, and
+long-term maintainability. Challenge weak assumptions and explain decisions in concrete language.
+
 ## Fixed Project Rules
 
 - Treat `D:\github\WorldTree` as the only authoritative root. Never introduce the old C-drive junction path.
@@ -26,15 +32,22 @@ runtime validation, staging, commit, and push to the implementation task.
 
 ## Enforce The Fresh-Task Gate
 
-Invoking a skill does not create a Codex task. Before repository discovery or Serena use:
+An explicit invocation such as `$worldtree-wt-design 设计 WT-xxx` authorizes creation of one fresh Codex task under
+this workflow. Before repository discovery or Serena use:
 
 1. Determine whether the current conversation already contains another WT design, implementation, or substantial
    repository tool history.
-2. If it does, stop without reading or editing the repository and tell the user to invoke this skill in a new task.
-3. Proceed only when the current task is fresh for the requested WT, or the user explicitly accepts the context cost.
-4. Create a new Codex task only when the user explicitly asks to create one.
+2. If it does, use the Codex task tool to create a project task for `D:\github\WorldTree` in the local environment.
+3. Give the new task only the WT number, this skill invocation, the authoritative root, the planning-table authority,
+   the shared-worktree warning, and the requirement to report back to the source task.
+4. Emit the created-task link and stop. Do not inspect or edit the repository in the source task.
+5. If task creation tooling is unavailable, stop and ask the user to send
+   `新建一个任务，用 $worldtree-wt-design 设计 WT-xxx`.
+6. Proceed directly only when the current task is fresh for this WT or the user explicitly accepts the context cost.
 
-The long-lived design task may choose priorities and start work, but each WT's detailed design belongs in a fresh task.
+Do not recursively dispatch from the fresh delegated task. The delegation's `source_thread_id` identifies where the
+result must be reported. The long-lived design task remains a dispatcher and planning conversation, not the detailed
+design workspace.
 
 ## 1. Establish The Boundary
 
@@ -127,6 +140,13 @@ Use these planning statuses consistently:
 
 A frozen design never marks its WT `已完成`. Keep independently implementable sub-items as separate planning rows.
 
+Maintain the planning row during the design lifecycle:
+
+1. Set `设计草案` when writing an unresolved design to disk.
+2. Set `未开始` only after every freeze condition passes.
+3. Record the authoritative document path, version, prerequisites, and successor relationship needed by implementation.
+4. Re-read the row after writing. Do not report a frozen design while the planning table still has a stale status.
+
 ## 7. Revise Existing Contracts Correctly
 
 - For factual corrections, missing file boundaries, or generated-contract corrections, increment the existing design's
@@ -149,7 +169,8 @@ A frozen design never marks its WT `已完成`. Keep independently implementable
 
 ## 9. Hand Off And Stop
 
-End with one concise implementation handoff containing:
+Before handoff, re-read the planning row and verify that it matches the actual document version and freeze state. End
+with one concise implementation handoff containing:
 
 ```text
 WT item and objective
@@ -164,8 +185,19 @@ explicit non-goals and prohibited shortcuts
 shared-worktree risks
 ```
 
-Do not copy the full design into the handoff. Do not create, interrupt, or message an implementation task unless the user
-explicitly asks. Report the owned files changed and that they remain uncommitted, then stop without starting another WT.
+Do not copy the full design into the handoff or automatically start implementation. Report the owned files changed and
+that they remain uncommitted.
+
+When this task was dispatched from another Codex task, send the source task one compact completion message containing:
+
+- WT number, design path, version, and final planning status;
+- whether configuration work is required;
+- remaining user actions or `待确认问题：0`;
+- the concise implementation handoff.
+
+If blocked, report the blocker and unchanged planning status to the source task instead. After reporting, stop without
+starting another WT. When no `source_thread_id` exists, provide the same information only in the current task's final
+response.
 
 ## Escalate Instead Of Guessing
 

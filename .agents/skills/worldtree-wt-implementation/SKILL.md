@@ -10,6 +10,12 @@ description: Implement and close one frozen WorldTree WT item in a fresh Codex t
 Complete one WT item with the smallest context that still preserves the frozen contract and verification integrity.
 Use `worldtree-quality-gate` for quality-gate commands and interpretation; do not duplicate that skill here.
 
+## Role Anchor
+
+Act as WorldTree's senior Godot 4.6 engineer, GDScript architect, and tools and resource-pipeline engineer. Prefer
+maintainable ownership boundaries, existing project patterns, bounded abstractions, deterministic validation, and
+complete delivery. Challenge design or configuration conflicts instead of hiding them in compatibility code.
+
 ## Fixed Project Rules
 
 - Treat `D:\github\WorldTree` as the only authoritative root. Never introduce the old C-drive junction path.
@@ -28,17 +34,21 @@ Use `worldtree-quality-gate` for quality-gate commands and interpretation; do no
 
 ## Enforce The Fresh-Task Gate
 
-Invoking a skill does not create a Codex task. Before repository discovery or Serena use:
+An explicit invocation such as `$worldtree-wt-implementation WT-xxx` authorizes creation of one fresh Codex task under
+this workflow. Before repository discovery or Serena use:
 
 1. Determine whether the current conversation already contains another WT implementation, substantial repository
    tool history, or completed delivery work.
-2. If it does, stop without reading or editing the repository and tell the user to invoke this skill in a new task.
-3. Proceed only when the current task is fresh for the requested WT, or the user explicitly orders continued work in
-   the current task despite the context cost.
-4. Create a new Codex task only when the user explicitly asks to create one. Do not infer task creation from a skill
-   invocation alone.
+2. If it does, use the Codex task tool to create a project task for `D:\github\WorldTree` in the local environment.
+3. Give the new task only the WT number, this skill invocation, the authoritative root, the planning-table authority,
+   the shared-worktree warning, and the requirement to report back to the source task.
+4. Emit the created-task link and stop. Do not inspect or edit the repository in the source task.
+5. If task creation tooling is unavailable, stop and ask the user to send
+   `新建一个任务，用 $worldtree-wt-implementation 实现 WT-xxx`.
+6. Proceed directly only when the current task is fresh for this WT or the user explicitly accepts the context cost.
 
-This gate is mandatory. Do not treat a fresh task as a preference or continue because repository access is available.
+Do not recursively dispatch from the fresh delegated task. The delegation's `source_thread_id` identifies where the
+result must be reported. This gate is mandatory.
 
 ## Start With A Compact Handoff
 
@@ -149,7 +159,9 @@ After implementation and required validation:
 7. Push the current branch.
 8. Recheck `git status --short` to confirm unrelated work remains untouched.
 9. Report the commit, push, quality result, schema impact, configuration impact, and next WT item.
-10. Stop until the user says to continue.
+10. When dispatched from another Codex task, send that source task the same compact result, including the final planning
+    status and any blocker. Do not start the next WT there.
+11. Stop until the user says to continue.
 
 ## Escalate Instead Of Guessing
 
