@@ -40,6 +40,9 @@ this workflow. Before repository discovery or Serena use:
 1. Determine whether the current conversation already contains another WT implementation, substantial repository
    tool history, or completed delivery work.
 2. If it does, use the Codex task tool to create a project task for `D:\github\WorldTree` in the local environment.
+   Use project ID `local-d2dfc65133ad5fe6f183c64a50db4c16`. If that ID is rejected, call
+   `codex_app__list_threads`, select the entry whose `cwd` is `D:\github\WorldTree`, and use its `projectId`; never
+   guess from a directory name or slug.
 3. Give the new task only the WT number, this skill invocation, the authoritative root, the planning-table authority,
    the shared-worktree warning, and the requirement to report back to the source task.
 4. Emit the created-task link and stop. Do not inspect or edit the repository in the source task.
