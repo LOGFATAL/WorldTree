@@ -234,9 +234,17 @@ Send the canonical design task `019f5a93-f15e-7f10-95d3-c1386a3c1ab4` one compac
 - remaining user actions or `待确认问题：0`;
 - the concise implementation handoff.
 
+For an auto-created temporary task, append this receiver action to the completion message: after processing the report,
+call `codex_app__set_thread_archived` with `archived=true` and this delegation message's `source_thread_id`. The receiving
+canonical design task performs the archive because the delegation metadata identifies the temporary task reliably.
+Codex exposes archive, not permanent deletion; never claim that the task was deleted.
+
 If blocked, report the blocker and unchanged planning status to the canonical design task instead. Never select the
 return target from a nested `source_thread_id`. After reporting, stop without starting another WT and provide the same
 result in the current task's final response.
+
+Do not request archival while waiting for user confirmation, configuration, infrastructure recovery, or any other
+resumable blocker. Archive only after successful design closure or explicit cancellation.
 
 ## Escalate Instead Of Guessing
 

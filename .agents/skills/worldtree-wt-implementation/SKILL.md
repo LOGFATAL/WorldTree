@@ -163,8 +163,14 @@ After implementation and required validation:
 8. Recheck `git status --short` to confirm unrelated work remains untouched.
 9. Report the commit, push, quality result, schema impact, configuration impact, and next WT item.
 10. When dispatched from another Codex task, send that source task the same compact result, including the final planning
-    status and any blocker. Do not start the next WT there.
-11. Stop until the user says to continue.
+    status and any blocker. Do not start the next WT there. For an auto-created temporary task that completed
+    successfully, append this receiver action: after processing the report, call `codex_app__set_thread_archived` with
+    `archived=true` and this delegation message's `source_thread_id`.
+11. The receiving source task performs the archive because the delegation metadata identifies the temporary task
+    reliably. Codex exposes archive, not permanent deletion; never claim that the task was deleted.
+12. Do not request archival while waiting for user input, configuration, infrastructure recovery, or another resumable
+    blocker. Archive only after successful implementation closure or explicit cancellation.
+13. Stop until the user says to continue.
 
 ## Escalate Instead Of Guessing
 
