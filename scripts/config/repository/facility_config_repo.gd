@@ -72,6 +72,25 @@ func get_upgrade_info(facility_id: int, target_level: int) -> GlobalConfig.Upgra
 	return row.info.get(target_level) as GlobalConfig.UpgradeInfo
 
 
+# 返回设施指定等级配置的完整能力集合副本。
+# facility_id：设施配置 ID；level：设施当前等级。
+func get_components(facility_id: int, level: int) -> Array[int]:
+	var row: GlobalConfig.BuildingComp = _tables.TbComp.get_item(facility_id)
+	if row == null:
+		return []
+	var level_info := row.infos.get(level) as GlobalConfig.CompnentLevelInfo
+	if level_info == null:
+		return []
+	var result: Array[int] = []
+	result.assign(level_info.comps)
+	return result
+
+
+# 判断设施当前等级是否具备指定配置能力。
+func has_component(facility_id: int, level: int, component: int) -> bool:
+	return get_components(facility_id, level).has(component)
+
+
 # 查询设施指定等级的加工配置。
 # facility_id：设施配置 ID。
 # level：设施当前等级。

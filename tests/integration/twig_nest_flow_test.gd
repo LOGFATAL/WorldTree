@@ -114,12 +114,14 @@ func _test_talk_and_paid_birth(
 	if not _expect(player.item_container.try_add_items(player_costs), "玩家应该能装入普通培育材料。"):
 		return false
 	var world_water := mini(6, water_cost)
-	if not _expect(world_tree.water_container.try_add_item(TwigNestCtrl.WATER_ITEM_ID, world_water), "中央水槽应能准备部分淡水。"):
+	if not _expect(
+		world_tree.water_container.try_add_item(TwigNestCtrl.WATER_ITEM_ID, world_water),
+		"中央水槽应能准备水网前不可远程使用的淡水。"
+	):
 		return false
-	var player_water := water_cost - world_water
-	if player_water > 0:
-		var player_water_ready := player.item_container.try_add_item(TwigNestCtrl.WATER_ITEM_ID, player_water)
-		if not _expect(player_water_ready, "玩家应能补足剩余淡水。"):
+	if water_cost > 0:
+		var player_water_ready := player.item_container.try_add_item(TwigNestCtrl.WATER_ITEM_ID, water_cost)
+		if not _expect(player_water_ready, "玩家应能装入全部培育淡水。"):
 			return false
 
 	var steward := nest_region.get_node("Actors/TwigSteward") as TwigStewardCtrl
@@ -140,9 +142,12 @@ func _test_talk_and_paid_birth(
 	cultivate_button.pressed.emit()
 	if not _expect(nest.get_pending_kind() == TwigNestCtrl.PendingKind.PAID, "培育按钮应该排入唯一 PAID pending。"):
 		return false
-	if not _expect(world_tree.water_container.get_amount(TwigNestCtrl.WATER_ITEM_ID) == 0, "培育应优先扣除中央淡水。"):
+	if not _expect(
+		world_tree.water_container.get_amount(TwigNestCtrl.WATER_ITEM_ID) == world_water,
+		"水网开启前培育不能远程扣除中央淡水。"
+	):
 		return false
-	if not _expect(player.item_container.get_amount(TwigNestCtrl.WATER_ITEM_ID) == 0, "玩家背包应补足剩余淡水。"):
+	if not _expect(player.item_container.get_amount(TwigNestCtrl.WATER_ITEM_ID) == 0, "水网前玩家背包应支付全部淡水。"):
 		return false
 	if not _expect(talk_panel.try_close_panel().succeeded, "培育提交后应该能够关闭 TALK。"):
 		return false

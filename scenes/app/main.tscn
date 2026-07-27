@@ -26,6 +26,7 @@
 [ext_resource type="Script" path="res://scripts/systems/twiglings/twigling_craft_work_ctrl.gd" id="16_craft_work"]
 [ext_resource type="PackedScene" path="res://scenes/ui/twiglings/twigling_detail_panel.tscn" id="17_twigling_detail"]
 [ext_resource type="Script" path="res://scripts/systems/facilities/facility_registry_ctrl.gd" id="18_facility_registry"]
+[ext_resource type="Script" path="res://scripts/systems/water/water_network_ctrl.gd" id="19_water_network"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -33,6 +34,11 @@
 
 [node name="FacilityRegistryCtrl" type="Node" parent="ServicesRoot"]
 script = ExtResource("18_facility_registry")
+
+[node name="WaterNetworkCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("facility_registry_ctrl", "main_save_ctrl")]
+script = ExtResource("19_water_network")
+facility_registry_ctrl = NodePath("../FacilityRegistryCtrl")
+main_save_ctrl = NodePath("../MainSaveCtrl")
 
 [node name="WorldUnlockCtrl" type="Node" parent="ServicesRoot" unique_id=108585984 node_paths=PackedStringArray("region_host_ctrl")]
 script = ExtResource("1_g3loi")
@@ -63,12 +69,13 @@ region_host_ctrl = NodePath("../../../WorldRoot/RegionHost")
 twigling_roster_ctrl = NodePath("../../TwiglingRosterCtrl")
 transfer_work_ctrl = NodePath("../TwiglingTransferWorkCtrl")
 
-[node name="TwiglingCraftWorkCtrl" type="Node" parent="ServicesRoot/TwiglingTaskCtrl" node_paths=PackedStringArray("region_host_ctrl", "facility_registry_ctrl", "twigling_roster_ctrl", "player")]
+[node name="TwiglingCraftWorkCtrl" type="Node" parent="ServicesRoot/TwiglingTaskCtrl" node_paths=PackedStringArray("region_host_ctrl", "facility_registry_ctrl", "twigling_roster_ctrl", "player", "water_network_ctrl")]
 script = ExtResource("16_craft_work")
 region_host_ctrl = NodePath("../../../WorldRoot/RegionHost")
 facility_registry_ctrl = NodePath("../../FacilityRegistryCtrl")
 twigling_roster_ctrl = NodePath("../../TwiglingRosterCtrl")
 player = NodePath("../../../WorldRoot/ActorsRoot/Player")
+water_network_ctrl = NodePath("../../WaterNetworkCtrl")
 
 [node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "world_unlock_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "world_root", "ui_root")]
 script = ExtResource("9_save")

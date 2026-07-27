@@ -12,6 +12,9 @@ signal repair_completed(previous_level: int, current_level: int)
 # 第一版修复的固定目标等级。
 const REPAIR_TARGET_LEVEL: int = 1
 
+# 淡水正式物品 ID。
+const WATER_ITEM_ID: int = 1001
+
 # 当前破损设施的身份组件。
 @export var facility_comp: FacilityComp = null
 
@@ -38,6 +41,9 @@ const REPAIR_TARGET_LEVEL: int = 1
 
 # 可选的设施专属修复领域参与者；普通设施保持为空。
 @export var repair_participant: Node = null
+
+# 可选水网服务；未绑定时修复淡水全部来自玩家背包。
+var water_network_ctrl: Node = null
 
 # 当前是否正在提交一次设施修复事务。
 var _transaction_locked: bool = false
@@ -68,6 +74,11 @@ func _ready() -> void:
 		assert(repair_participant.has_method("publish_facility_repair"), "FacilityRepairComp：参与者缺少修复发布接口。")
 
 	sync_from_level()
+
+
+# 绑定唯一水网服务。
+func bind_water_network(controller: Node) -> void:
+	water_network_ctrl = controller
 
 
 # 根据 FacilityComp.level 同步视觉、交互位置和动作目标，不执行材料事务。
@@ -123,8 +134,9 @@ func can_repair(player_items: ItemContainerComp) -> SystemResult:
 	var costs := get_repair_costs()
 	if costs.is_empty():
 		return SystemResult.failure("当前设施缺少有效修复配置。")
-	if not player_items.can_remove_items(costs):
-		return SystemResult.failure("修复材料不足。")
+	var cost_plan_result := _build_repair_cost_plans(player_items, costs)
+	if not cost_plan_result.succeeded:
+		return SystemResult.failure("修复材料不足。", cost_plan_result.changes)
 
 	for binder: FacilityStorageBinder in storage_binders:
 		if not binder.can_apply_level(REPAIR_TARGET_LEVEL):
@@ -154,11 +166,12 @@ func try_repair(player_items: ItemContainerComp) -> SystemResult:
 		return validation
 
 	var costs := get_repair_costs()
-	var player_plan_result := player_items.build_remove_plan(costs)
-	if not player_plan_result.succeeded:
+	var cost_plan_result := _build_repair_cost_plans(player_items, costs)
+	if not cost_plan_result.succeeded:
 		_transaction_locked = false
-		return player_plan_result
-	var plans: Array[Dictionary] = [{"container": player_items, "plan": player_plan_result.changes}]
+		return cost_plan_result
+	var plans: Array[Dictionary] = []
+	plans.assign(cost_plan_result.changes["plans"])
 
 	for binder: FacilityStorageBinder in storage_binders:
 		var storage_plan_result := binder.build_apply_level_plan(REPAIR_TARGET_LEVEL)
@@ -211,6 +224,50 @@ func try_repair(player_items: ItemContainerComp) -> SystemResult:
 		"level": facility_comp.level,
 		"consumed_items": consumed,
 	})
+
+
+# 建立玩家普通材料、本地淡水与中央淡水的联合修复计划。
+func _build_repair_cost_plans(player_items: ItemContainerComp, costs: Array[ItemStack]) -> SystemResult:
+	if not is_instance_valid(water_network_ctrl):
+		var player_result := player_items.build_remove_plan(costs)
+		if not player_result.succeeded:
+			return SystemResult.failure("玩家修复材料不足。")
+		var local_plans: Array[Dictionary] = [{"container": player_items, "plan": player_result.changes}]
+		return SystemResult.success("玩家修复材料计划已经建立。", {
+			"plans": local_plans,
+		})
+
+	var player_costs: Array[ItemStack] = []
+	var water_cost := 0
+	for cost: ItemStack in costs:
+		if cost.item_id == WATER_ITEM_ID:
+			water_cost += cost.amount
+		else:
+			player_costs.append(cost.copy())
+	var remote_plans: Array[Dictionary] = []
+	if water_cost > 0:
+		var supply_result: SystemResult = water_network_ctrl.build_supply_plan(water_cost, player_items, {
+			"consumer": "FacilityRepairComp",
+			"facility_instance_id": facility_comp.instance_id,
+		})
+		if not supply_result.succeeded:
+			return supply_result
+		var player_water := int(supply_result.changes.get("local_amount", 0))
+		if player_water > 0:
+			player_costs.append(ItemStack.new(WATER_ITEM_ID, player_water))
+		for entry: Dictionary in supply_result.changes.get("plans", []):
+			if entry.get("container") != player_items:
+				remote_plans.append(entry)
+
+	var plans: Array[Dictionary] = []
+	if not player_costs.is_empty():
+		var player_result := player_items.build_remove_plan(player_costs)
+		if not player_result.succeeded:
+			return SystemResult.failure("玩家修复材料计划建立失败。")
+		plans.append({"container": player_items, "plan": player_result.changes})
+	for entry: Dictionary in remote_plans:
+		plans.append(entry)
+	return SystemResult.success("设施修复材料计划已经建立。", {"plans": plans})
 
 
 # 验证当前修复组件是否允许开始新的修改事务。

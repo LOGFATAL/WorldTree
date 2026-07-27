@@ -190,7 +190,7 @@ func _test_waiting_for_space_and_retry() -> bool:
 	return _expect(_nest.get_pending_kind() == TwigNestCtrl.PendingKind.NONE, "重试成功后应该清空 pending。")
 
 
-# 按当前配置准备普通材料，并把淡水拆分到中央水槽和玩家背包。
+# 按水网前规则让玩家准备全部成本，并在中央水槽保留不可远程使用的淡水。
 # 形参：无。
 func _prepare_exact_cultivation_costs() -> bool:
 	var player_costs: Array[ItemStack] = []
@@ -204,12 +204,10 @@ func _prepare_exact_cultivation_costs() -> bool:
 		return _expect(false, "玩家背包无法准备当前普通培育材料。")
 	if water_cost <= 0:
 		return true
-	var world_share := 1 if water_cost == 1 else maxi(1, water_cost / 2)
-	var player_share := water_cost - world_share
-	if not _world_water.try_add_item(TwigNestCtrl.WATER_ITEM_ID, world_share):
-		return _expect(false, "中央水槽无法准备当前培育淡水。")
-	if player_share > 0 and not _player_inventory.try_add_item(TwigNestCtrl.WATER_ITEM_ID, player_share):
-		return _expect(false, "玩家背包无法补足当前培育淡水。")
+	if not _world_water.try_add_item(TwigNestCtrl.WATER_ITEM_ID, 1):
+		return _expect(false, "中央水槽无法准备水网前不可远程使用的淡水。")
+	if not _player_inventory.try_add_item(TwigNestCtrl.WATER_ITEM_ID, water_cost):
+		return _expect(false, "玩家背包无法准备全部培育淡水。")
 	return true
 
 

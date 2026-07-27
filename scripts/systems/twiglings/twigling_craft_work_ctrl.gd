@@ -10,6 +10,7 @@ enum StorageAccess {
 
 const FOLLOW_DISTANCE := 64.0
 const TEACHING_DISTANCE := 112.0
+const WATER_ITEM_ID: int = 1001
 
 # 跟学会话最终改变后发出，供只读 UI 刷新。
 signal follow_learning_changed(twigling_id: StringName, active: bool)
@@ -18,6 +19,7 @@ signal follow_learning_changed(twigling_id: StringName, active: bool)
 @export var facility_registry_ctrl: FacilityRegistryCtrl = null
 @export var twigling_roster_ctrl: TwiglingRosterCtrl = null
 @export var player: PlayerCtrl = null
+@export var water_network_ctrl: Node = null
 
 var _followers: Dictionary[StringName, PlayerCtrl] = {}
 var _follow_targets: Dictionary[StringName, Marker2D] = {}
@@ -38,6 +40,8 @@ func _ready() -> void:
 	NightService.night_started.connect(_on_night_started)
 	twigling_roster_ctrl.twigling_created.connect(_on_twigling_created)
 	facility_registry_ctrl.facility_registered.connect(_on_facility_registered)
+	if is_instance_valid(water_network_ctrl):
+		water_network_ctrl.supply_changed.connect(_on_water_supply_changed)
 	for twigling: TwiglingCtrl in twigling_roster_ctrl.get_twiglings():
 		bind_twigling(twigling)
 	_connect_all_processing()
@@ -45,6 +49,9 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_shutting_down = true
+	if is_instance_valid(water_network_ctrl):
+		if water_network_ctrl.supply_changed.is_connected(_on_water_supply_changed):
+			water_network_ctrl.supply_changed.disconnect(_on_water_supply_changed)
 	stop_all_follow_learning()
 	for order_id: StringName in _order_work_points.keys():
 		_release_order_work_point(order_id)
@@ -223,6 +230,14 @@ func resume_waiting_order(order: TwiglingCraftOrder) -> void:
 	if _is_stopping(order):
 		request_cancel_order(order)
 		return
+	if order.wait_reason == TwiglingCraftOrder.WaitReason.NETWORK_SHORTAGE:
+		var network_facility := _resolve_facility_selector(order.facility_selector, order.current_recipe_id)
+		if not network_facility.succeeded:
+			return
+		var network_processing := network_facility.changes["processing"] as ProcessingComp
+		var water_supply := network_processing.get_water_supply_snapshot(order.current_recipe_id)
+		if not bool(water_supply.get("succeeded", false)):
+			return
 	if order.wait_reason in [
 		TwiglingCraftOrder.WaitReason.NO_SOURCE_MATERIAL,
 		TwiglingCraftOrder.WaitReason.SOURCE_INVALID,
@@ -730,7 +745,10 @@ func _stage_and_start_processing(order: TwiglingCraftOrder) -> void:
 			_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.FACILITY_BUSY)
 			return
 	var input_items := _manifest_missing_from_container(order.input_manifest, processing.input_container)
-	var catalyst_items := _manifest_missing_from_container(order.catalyst_manifest, processing.catalyst_container)
+	var physical_catalysts := order.catalyst_manifest.duplicate(true)
+	if _uses_network_water():
+		physical_catalysts.erase(str(WATER_ITEM_ID))
+	var catalyst_items := _manifest_missing_from_container(physical_catalysts, processing.catalyst_container)
 	if not input_items.is_empty() \
 		and not twigling.inventory.try_transfer_items_to(processing.input_container, input_items):
 		_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.INPUT_SHORTAGE)
@@ -742,6 +760,7 @@ func _stage_and_start_processing(order: TwiglingCraftOrder) -> void:
 		and not twigling.inventory.try_transfer_items_to(processing.catalyst_container, catalyst_items):
 		_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.CATALYST_SHORTAGE)
 		return
+	_deposit_carried_network_water(order, twigling, processing)
 	order.cargo_manifest = _inventory_manifest(twigling)
 	_connect_processing(processing)
 	order.phase = TwiglingCraftOrder.Phase.PROCESSING
@@ -849,6 +868,13 @@ func _handle_processing_supply_wait(order_id: StringName) -> void:
 	var order := _task_ctrl.get_order(order_id) as TwiglingCraftOrder
 	if not is_instance_valid(order) or not _task_ctrl.begin_order_transaction(order_id):
 		return
+	var facility := _resolve_facility_selector(order.facility_selector, order.current_recipe_id)
+	if facility.succeeded:
+		var processing := facility.changes["processing"] as ProcessingComp
+		if processing.last_stop_reason == ProcessingComp.StopReason.NETWORK_SHORTAGE:
+			_task_ctrl.set_craft_order_waiting(order, TwiglingCraftOrder.WaitReason.NETWORK_SHORTAGE)
+			_task_ctrl.end_order_transaction()
+			return
 	_release_order_work_point(order.order_id)
 	var prepared := _prepare_next_supply_or_facility(order)
 	if not prepared.succeeded:
@@ -1326,6 +1352,8 @@ func _get_missing_supply(
 			missing[str(item_id)] = int(input_manifest[raw_id]) - have
 	for raw_id: Variant in catalyst_manifest:
 		var item_id := int(raw_id)
+		if item_id == WATER_ITEM_ID and _uses_network_water():
+			continue
 		var have := twigling.inventory.get_amount(item_id)
 		if is_instance_valid(processing.catalyst_container):
 			have += processing.catalyst_container.get_amount(item_id)
@@ -1349,7 +1377,35 @@ func _first_missing_cargo_item(order: TwiglingCraftOrder) -> int:
 
 
 func _required_supply_amount(order: TwiglingCraftOrder, item_id: int) -> int:
-	return int(order.input_manifest.get(str(item_id), 0)) + int(order.catalyst_manifest.get(str(item_id), 0))
+	var catalyst_amount := int(order.catalyst_manifest.get(str(item_id), 0))
+	if item_id == WATER_ITEM_ID and _uses_network_water():
+		catalyst_amount = 0
+	return int(order.input_manifest.get(str(item_id), 0)) + catalyst_amount
+
+
+func _uses_network_water() -> bool:
+	return is_instance_valid(water_network_ctrl) and water_network_ctrl.is_network_enabled()
+
+
+func _deposit_carried_network_water(
+	order: TwiglingCraftOrder,
+	twigling: TwiglingCtrl,
+	processing: ProcessingComp
+) -> void:
+	if not _uses_network_water() or not is_instance_valid(processing.catalyst_container):
+		return
+	var required := int(order.catalyst_manifest.get(str(WATER_ITEM_ID), 0))
+	var missing := maxi(required - processing.catalyst_container.get_amount(WATER_ITEM_ID), 0)
+	var amount := mini(twigling.inventory.get_amount(WATER_ITEM_ID), missing)
+	if amount <= 0:
+		return
+	var items: Array[ItemStack] = [ItemStack.new(WATER_ITEM_ID, amount)]
+	twigling.inventory.try_transfer_items_to(processing.catalyst_container, items)
+
+
+func _on_water_supply_changed() -> void:
+	if is_instance_valid(_task_ctrl):
+		_task_ctrl.mark_all_requests_dirty()
 
 
 func _first_inventory_item(order: TwiglingCraftOrder) -> int:

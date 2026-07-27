@@ -128,6 +128,8 @@ static func wait_reason_text(order_kind: int, reason: int) -> String:
 					return "等待原料"
 				TwiglingCraftOrder.WaitReason.CATALYST_SHORTAGE:
 					return "等待触媒"
+				TwiglingCraftOrder.WaitReason.NETWORK_SHORTAGE:
+					return "等待水网供水"
 				TwiglingCraftOrder.WaitReason.OUTPUT_FULL, TwiglingCraftOrder.WaitReason.DESTINATION_FULL:
 					return "等待输出容量"
 	return "未知等待原因"

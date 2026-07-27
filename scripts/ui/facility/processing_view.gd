@@ -1,6 +1,8 @@
 extends FacilityDetailView
 class_name ProcessingView
 
+const WATER_ITEM_ID: int = 1001
+
 # 加工详情视图：显示加工状态、配方和容器，并向 ProcessingComp 发送选择变化。
 
 # 是否允许玩家向 output 放入物品；普通设施默认关闭，世界树中央水槽开启。
@@ -283,6 +285,8 @@ func _refresh_processing_controls() -> void:
 						_process_label.text = "原料不足，已停止加工"
 					ProcessingComp.StopReason.CATALYST_SHORTAGE:
 						_process_label.text = "触媒不足，已停止加工"
+					ProcessingComp.StopReason.NETWORK_SHORTAGE:
+						_process_label.text = "等待水网供水"
 					ProcessingComp.StopReason.RECIPE_UNAVAILABLE:
 						_process_label.text = "当前等级不再支持该配方"
 					_:
@@ -293,7 +297,9 @@ func _refresh_processing_controls() -> void:
 			_progress_bar.value = 0.0
 
 		ProcessingComp.State.WAITING_SUPPLY:
-			_process_label.text = "等待原料或触媒"
+			_process_label.text = "等待水网供水" \
+				if _processing_comp.last_stop_reason == ProcessingComp.StopReason.NETWORK_SHORTAGE \
+				else "等待原料或触媒"
 			_progress_bar.value = 0.0
 
 		ProcessingComp.State.AWAITING_RELEASE:
@@ -368,7 +374,21 @@ func _refresh_catalyst_section() -> void:
 		if display_name.is_empty():
 			display_name = "物品 %d" % catalyst.item_id
 		requirements.append("%s x%d" % [display_name, catalyst.amount])
-	_catalyst_requirement_label.text = "每轮：%s" % "、".join(requirements)
+	var lines: Array[String] = ["触媒需求：%s" % "、".join(requirements)]
+	var water_supply: Dictionary = _processing_comp.get_water_supply_snapshot(recipe_id)
+	var water_required := int(water_supply.get("required_amount", 0))
+	if water_required > 0:
+		var water_name := ConfigDb.item.get_display_name(WATER_ITEM_ID)
+		lines.append("本地触媒：%s x%d" % [water_name, int(water_supply.get("local_amount", 0))])
+		if bool(water_supply.get("network_enabled", false)):
+			var central_amount := int(water_supply.get("central_amount", 0))
+			if not bool(water_supply.get("succeeded", false)):
+				central_amount = mini(
+					int(water_supply.get("central_available", 0)),
+					water_required - int(water_supply.get("local_amount", 0))
+				)
+			lines.append("水网补足：%s x%d" % [water_name, central_amount])
+	_catalyst_requirement_label.text = "\n".join(lines)
 
 
 # 返回指定配方用于界面显示的名称。

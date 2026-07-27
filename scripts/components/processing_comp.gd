@@ -3,6 +3,8 @@ class_name ProcessingComp
 
 # 设施加工组件：持有自动加工意图、单轮快照、计时和输入输出事务。
 
+const WATER_NETWORK_CTRL_SCRIPT: Script = preload("res://scripts/systems/water/water_network_ctrl.gd")
+
 # 加工组件当前运行状态。
 enum State {
 	# 设施没有活动轮次，也没有继续加工意图。
@@ -45,6 +47,9 @@ enum StopReason {
 	# 准备下一轮时触媒不足。
 	CATALYST_SHORTAGE,
 
+	# 水网已开启，但中央淡水不足以补足当前轮缺口。
+	NETWORK_SHORTAGE,
+
 	# 当前设施等级不再支持锁定的配方。
 	RECIPE_UNAVAILABLE,
 }
@@ -86,6 +91,9 @@ signal facility_status_changed()
 
 # 设施的 output 存储组件。
 @export var output_container: ItemContainerComp
+
+# 可选水网服务；未绑定时淡水触媒只允许使用本地触媒槽。
+var water_network_ctrl: Node = null
 
 # 当前加工状态。
 var state: State = State.IDLE
@@ -142,6 +150,8 @@ func _ready() -> void:
 	if is_instance_valid(catalyst_container):
 		catalyst_container.item_amount_changed.connect(_on_catalyst_changed)
 		catalyst_container.slot_count_changed.connect(_on_container_slots_changed)
+	if is_instance_valid(water_network_ctrl):
+		bind_water_network(water_network_ctrl)
 	set_process(false)
 	request_auto_check()
 
@@ -152,12 +162,42 @@ func get_selected_recipe_id() -> int:
 	return selected_recipe_id
 
 
+# 绑定唯一水网服务，并把供给变化合并为一次自动检查。
+func bind_water_network(controller: Node) -> void:
+	if is_instance_valid(water_network_ctrl) and water_network_ctrl != controller:
+		if water_network_ctrl.supply_changed.is_connected(_on_water_supply_changed):
+			water_network_ctrl.supply_changed.disconnect(_on_water_supply_changed)
+	water_network_ctrl = controller
+	if is_instance_valid(water_network_ctrl):
+		if not water_network_ctrl.supply_changed.is_connected(_on_water_supply_changed):
+			water_network_ctrl.supply_changed.connect(_on_water_supply_changed)
+		if is_inside_tree():
+			_on_water_supply_changed()
+
+
+# 返回指定配方单轮淡水触媒的本地与水网供给快照。
+func get_water_supply_snapshot(recipe_id: int) -> Dictionary:
+	var water_required := 0
+	for catalyst: ItemStack in get_cycle_catalysts(recipe_id):
+		if catalyst.item_id == WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID:
+			water_required += catalyst.amount
+	if water_required <= 0:
+		return {"succeeded": true, "required_amount": 0, "local_amount": 0, "central_amount": 0}
+	var result := _build_water_supply_plan(water_required)
+	var snapshot := result.changes.duplicate(true)
+	snapshot.erase("plans")
+	snapshot["succeeded"] = result.succeeded
+	return snapshot
+
+
 # 返回当前最终加工字段对应的只读设施状态摘要。
 func get_facility_status_summary() -> FacilityStatusSummary:
 	if _transaction_faulted:
 		return _make_status(FacilityStatusSummary.FAULTED, 130, FacilityStatusSummary.Severity.ERROR)
 	if last_stop_reason == StopReason.RECIPE_UNAVAILABLE:
 		return _make_status(FacilityStatusSummary.RECIPE_UNAVAILABLE, 120, FacilityStatusSummary.Severity.ERROR)
+	if last_stop_reason == StopReason.NETWORK_SHORTAGE:
+		return _make_status(FacilityStatusSummary.WAITING_NETWORK, 80, FacilityStatusSummary.Severity.WARNING)
 	if state in [State.WAITING_OUTPUT, State.BLOCKED_OUTPUT]:
 		return _make_status(FacilityStatusSummary.OUTPUT_BLOCKED, 110, FacilityStatusSummary.Severity.WARNING)
 	if is_stopping():
@@ -217,6 +257,11 @@ func request_auto_check() -> void:
 		return
 	_auto_check_scheduled = true
 	_run_auto_check.call_deferred()
+
+
+func _on_water_supply_changed() -> void:
+	facility_status_changed.emit()
+	request_auto_check()
 
 
 # 判断设施是否正在等待当前轮结算后停止。
@@ -720,8 +765,11 @@ func _try_start_auto_cycle() -> void:
 	if not input_container.can_remove_items(inputs):
 		_stop_processing(StopReason.INPUT_SHORTAGE)
 		return
-	if not catalysts.is_empty() and not catalyst_container.can_remove_items(catalysts):
-		_stop_processing(StopReason.CATALYST_SHORTAGE)
+	var catalyst_supply := _build_catalyst_remove_plans(catalysts)
+	if not catalyst_supply.succeeded:
+		var reason := StopReason.NETWORK_SHORTAGE \
+			if bool(catalyst_supply.changes.get("network_shortage", false)) else StopReason.CATALYST_SHORTAGE
+		_stop_processing(reason)
 		return
 	if not output_container.can_add_items(outputs):
 		set_process(false)
@@ -860,8 +908,11 @@ func _try_start_next_cycle() -> void:
 		_craft_stop_requested = true
 		_enter_awaiting_release()
 		return
-	if not catalysts.is_empty() and not catalyst_container.can_remove_items(catalysts):
-		_handle_next_cycle_shortage(StopReason.CATALYST_SHORTAGE)
+	var catalyst_supply := _build_catalyst_remove_plans(catalysts)
+	if not catalyst_supply.succeeded:
+		var reason := StopReason.NETWORK_SHORTAGE \
+			if bool(catalyst_supply.changes.get("network_shortage", false)) else StopReason.CATALYST_SHORTAGE
+		_handle_next_cycle_shortage(reason)
 		return
 	if not output_container.can_add_items(outputs):
 		_clear_cycle_snapshot()
@@ -877,9 +928,10 @@ func _try_start_next_cycle() -> void:
 
 
 # 处理制作批次下一轮 input/catalyst 不足。
-# reason：INPUT_SHORTAGE 或 CATALYST_SHORTAGE。
+# reason：INPUT_SHORTAGE、CATALYST_SHORTAGE 或 NETWORK_SHORTAGE。
 func _handle_next_cycle_shortage(reason: StopReason) -> void:
-	assert(reason in [StopReason.INPUT_SHORTAGE, StopReason.CATALYST_SHORTAGE])
+	assert(reason in [StopReason.INPUT_SHORTAGE, StopReason.CATALYST_SHORTAGE, StopReason.NETWORK_SHORTAGE])
+	last_stop_reason = reason
 	_clear_cycle_snapshot()
 	set_process(false)
 	_set_state(State.WAITING_SUPPLY)
@@ -926,6 +978,7 @@ func _begin_cycle(
 		return SystemResult.failure("加工原料与触媒提交失败。")
 
 	var previous_state := state
+	last_stop_reason = StopReason.NONE
 	active_duration = recipe.speed / recipe_info.speed_multi
 	remaining_time = active_duration
 	_pending_outputs = outputs
@@ -950,14 +1003,76 @@ func _build_cycle_remove_plans(inputs: Array[ItemStack], catalysts: Array[ItemSt
 		return SystemResult.failure("加工原料不足。")
 	plans.append({"container": input_container, "plan": input_result.changes})
 
-	if not catalysts.is_empty():
-		if not is_instance_valid(catalyst_container):
-			return SystemResult.failure("当前配方需要触媒，但设施没有触媒容器。")
-		var catalyst_result := catalyst_container.build_remove_plan(catalysts)
-		if not catalyst_result.succeeded:
-			return SystemResult.failure("加工触媒不足。")
-		plans.append({"container": catalyst_container, "plan": catalyst_result.changes})
+	var catalyst_result := _build_catalyst_remove_plans(catalysts)
+	if not catalyst_result.succeeded:
+		return catalyst_result
+	for entry: Dictionary in catalyst_result.changes.get("plans", []):
+		plans.append(entry)
 	return SystemResult.success("加工消耗计划已经建立。", {"plans": plans})
+
+
+# 建立单轮触媒本地扣除与中央淡水补缺计划。
+func _build_catalyst_remove_plans(catalysts: Array[ItemStack]) -> SystemResult:
+	if catalysts.is_empty():
+		return SystemResult.success("当前轮不消耗触媒。", {"plans": []})
+	if not is_instance_valid(catalyst_container):
+		return SystemResult.failure("当前配方需要触媒，但设施没有触媒容器。")
+
+	var local_items: Array[ItemStack] = []
+	var water_required := 0
+	for catalyst: ItemStack in catalysts:
+		if catalyst.item_id == WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID:
+			water_required += catalyst.amount
+		else:
+			local_items.append(catalyst.copy())
+
+	var remote_plans: Array[Dictionary] = []
+	if water_required > 0:
+		var supply_result := _build_water_supply_plan(water_required)
+		if not supply_result.succeeded:
+			return supply_result
+		var local_water := int(supply_result.changes.get("local_amount", 0))
+		if local_water > 0:
+			local_items.append(ItemStack.new(WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID, local_water))
+		for entry: Dictionary in supply_result.changes.get("plans", []):
+			if entry.get("container") != catalyst_container:
+				remote_plans.append(entry)
+
+	var plans: Array[Dictionary] = []
+	if not local_items.is_empty():
+		var local_result := catalyst_container.build_remove_plan(local_items)
+		if not local_result.succeeded:
+			return SystemResult.failure("加工触媒不足。")
+		plans.append({"container": catalyst_container, "plan": local_result.changes})
+	for entry: Dictionary in remote_plans:
+		plans.append(entry)
+	return SystemResult.success("加工触媒计划已经建立。", {"plans": plans})
+
+
+# 建立淡水触媒计划；未绑定水网时保持纯本地消费。
+func _build_water_supply_plan(required_amount: int) -> SystemResult:
+	if is_instance_valid(water_network_ctrl):
+		return water_network_ctrl.build_supply_plan(required_amount, catalyst_container, {
+			"consumer": "ProcessingComp",
+			"facility_instance_id": facility_comp.instance_id,
+		})
+	var local_available := catalyst_container.get_amount(WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID)
+	var diagnostics := {
+		"required_amount": required_amount,
+		"local_amount": mini(local_available, required_amount),
+		"central_amount": 0,
+		"central_available": 0,
+		"network_enabled": false,
+		"network_shortage": false,
+	}
+	if local_available < required_amount:
+		return SystemResult.failure("加工淡水触媒不足。", diagnostics)
+	var items: Array[ItemStack] = [ItemStack.new(WATER_NETWORK_CTRL_SCRIPT.WATER_ITEM_ID, required_amount)]
+	var local_result := catalyst_container.build_remove_plan(items)
+	if not local_result.succeeded:
+		return SystemResult.failure("加工淡水触媒计划建立失败。", diagnostics)
+	diagnostics["plans"] = [{"container": catalyst_container, "plan": local_result.changes}]
+	return SystemResult.success("本地淡水触媒计划已经建立。", diagnostics)
 
 
 # 验证当前等级触媒并集与可选容器装配。

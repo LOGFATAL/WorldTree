@@ -70,6 +70,9 @@ signal nest_state_changed()
 # 世界树中央淡水容器的正式所有者。
 var world_tree_ctrl: WorldTreeCtrl = null
 
+# 可选水网服务；未绑定或未开启时培育淡水只来自玩家背包。
+var water_network_ctrl: Node = null
+
 # Main 会话中唯一的嫩枝名册。
 var roster_ctrl: TwiglingRosterCtrl = null
 
@@ -173,6 +176,11 @@ func bind_runtime(world_tree: WorldTreeCtrl, roster: TwiglingRosterCtrl, region:
 	return SystemResult.success("巢庭运行时依赖已经绑定。")
 
 
+# 绑定唯一水网服务。
+func bind_water_network(controller: Node) -> void:
+	water_network_ctrl = controller
+
+
 # 返回当前设施等级配置的巢庭容量；Level 0 返回零。
 # 形参：无。
 func get_capacity() -> int:
@@ -273,12 +281,15 @@ func get_current_cultivation_costs() -> Array[ItemStack]:
 	return ConfigDb.twig_nest.get_cultivation_costs(get_default_type_id())
 
 
-# 返回玩家背包和世界树中央水槽中可用于培育的淡水总量。
+# 返回当前规则下可用于培育的玩家淡水与中央淡水总量。
 # player_inventory：当前玩家背包。
 func get_available_water(player_inventory: ItemContainerComp) -> int:
-	if not is_instance_valid(player_inventory) or not is_instance_valid(world_tree_ctrl):
+	if not is_instance_valid(player_inventory):
 		return 0
-	return player_inventory.get_amount(WATER_ITEM_ID) + world_tree_ctrl.water_container.get_amount(WATER_ITEM_ID)
+	var amount := player_inventory.get_amount(WATER_ITEM_ID)
+	if is_instance_valid(water_network_ctrl) and water_network_ctrl.is_network_enabled():
+		amount += water_network_ctrl.get_central_water_amount()
+	return amount
 
 
 # 无副作用验证巢庭能否作为 Lv0 修复事务的领域参与者。
@@ -391,7 +402,8 @@ func try_submit_cultivation(player_inventory: ItemContainerComp) -> SystemResult
 	if not plan_result.succeeded:
 		_transaction_locked = false
 		return plan_result
-	var plans := plan_result.changes["plans"] as Array[Dictionary]
+	var plans: Array[Dictionary] = []
+	plans.assign(plan_result.changes["plans"])
 	if not _commit_slot_plans(plans):
 		_transaction_locked = false
 		return SystemResult.failure("巢庭培育成本提交失败。")
@@ -613,24 +625,27 @@ func _validate_cultivation(player_inventory: ItemContainerComp) -> SystemResult:
 	var costs := get_current_cultivation_costs()
 	if costs.is_empty():
 		return SystemResult.failure("当前嫩枝类型缺少有效培育成本。")
-	var player_costs: Array[ItemStack] = []
-	var water_cost := 0
-	for cost: ItemStack in costs:
-		if cost.item_id == WATER_ITEM_ID:
-			water_cost += cost.amount
-		else:
-			player_costs.append(cost.copy())
-	if not player_costs.is_empty() and not player_inventory.can_remove_items(player_costs):
-		return SystemResult.failure("玩家培育材料不足。")
-	if water_cost > 0 and get_available_water(player_inventory) < water_cost:
-		return SystemResult.failure("可用淡水不足。")
+	var plans_result := _build_cultivation_plans(player_inventory, costs)
+	if not plans_result.succeeded:
+		return plans_result
 	return SystemResult.success("可以提交嫩枝培育。")
 
 
-# 按中央水槽优先、玩家背包补足的规则建立全部成本扣除计划。
+# 按玩家背包优先、水网开启后中央补缺的规则建立全部成本扣除计划。
 # player_inventory：当前玩家背包。
 # costs：按 item_id 汇总后的完整培育成本。
 func _build_cultivation_plans(player_inventory: ItemContainerComp, costs: Array[ItemStack]) -> SystemResult:
+	if not is_instance_valid(water_network_ctrl):
+		var player_result := player_inventory.build_remove_plan(costs)
+		if not player_result.succeeded:
+			return SystemResult.failure("玩家培育材料不足。")
+		var local_plans: Array[Dictionary] = [{"container": player_inventory, "plan": player_result.changes}]
+		return SystemResult.success("巢庭本地培育成本计划已经建立。", {
+			"plans": local_plans,
+			"player_costs": costs,
+			"world_tree_water": 0,
+		})
+
 	var player_costs: Array[ItemStack] = []
 	var water_cost := 0
 	for cost: ItemStack in costs:
@@ -638,23 +653,31 @@ func _build_cultivation_plans(player_inventory: ItemContainerComp, costs: Array[
 			water_cost += cost.amount
 		else:
 			player_costs.append(cost.copy())
-	var world_water := mini(world_tree_ctrl.water_container.get_amount(WATER_ITEM_ID), water_cost)
-	var player_water := water_cost - world_water
-	if player_water > 0:
-		player_costs.append(ItemStack.new(WATER_ITEM_ID, player_water))
+	var remote_plans: Array[Dictionary] = []
+	var world_water := 0
+	if water_cost > 0:
+		var supply_result: SystemResult = water_network_ctrl.build_supply_plan(water_cost, player_inventory, {
+			"consumer": "TwigNestCtrl",
+			"facility_instance_id": facility_comp.instance_id,
+		})
+		if not supply_result.succeeded:
+			return supply_result
+		var player_water := int(supply_result.changes.get("local_amount", 0))
+		world_water = int(supply_result.changes.get("central_amount", 0))
+		if player_water > 0:
+			player_costs.append(ItemStack.new(WATER_ITEM_ID, player_water))
+		for entry: Dictionary in supply_result.changes.get("plans", []):
+			if entry.get("container") != player_inventory:
+				remote_plans.append(entry)
 
 	var plans: Array[Dictionary] = []
-	if world_water > 0:
-		var water_items: Array[ItemStack] = [ItemStack.new(WATER_ITEM_ID, world_water)]
-		var water_plan := world_tree_ctrl.water_container.build_remove_plan(water_items)
-		if not water_plan.succeeded:
-			return water_plan
-		plans.append({"container": world_tree_ctrl.water_container, "plan": water_plan.changes})
 	if not player_costs.is_empty():
 		var player_plan := player_inventory.build_remove_plan(player_costs)
 		if not player_plan.succeeded:
 			return player_plan
 		plans.append({"container": player_inventory, "plan": player_plan.changes})
+	for entry: Dictionary in remote_plans:
+		plans.append(entry)
 	return SystemResult.success("巢庭培育成本计划已经建立。", {
 		"plans": plans,
 		"player_costs": player_costs,
