@@ -7,12 +7,27 @@
         {
           "storages": [
             [
+              "input",
+              {
+                "slots": [
+                  {
+                    "slot_id": 0,
+                    "max_stack": 100,
+                    "item_ids": [
+                      1000
+                    ],
+                    "item_types": []
+                  }
+                ]
+              }
+            ],
+            [
               "water",
               {
                 "slots": [
                   {
                     "slot_id": 0,
-                    "max_stack": 40,
+                    "max_stack": 200,
                     "item_ids": [
                       1001
                     ],
@@ -29,12 +44,27 @@
         {
           "storages": [
             [
+              "input",
+              {
+                "slots": [
+                  {
+                    "slot_id": 0,
+                    "max_stack": 200,
+                    "item_ids": [
+                      1000
+                    ],
+                    "item_types": []
+                  }
+                ]
+              }
+            ],
+            [
               "water",
               {
                 "slots": [
                   {
                     "slot_id": 0,
-                    "max_stack": 80,
+                    "max_stack": 400,
                     "item_ids": [
                       1001
                     ],

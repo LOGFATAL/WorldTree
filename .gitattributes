@@ -18,6 +18,9 @@
 *.py text eol=lf
 *.mjs text eol=lf
 
+# Luban emits indented blank lines in generated table classes.
+scripts/config/config.gd whitespace=-blank-at-eol
+
 # Binary art, audio, archives, and exported packages.
 *.png binary
 *.jpg binary

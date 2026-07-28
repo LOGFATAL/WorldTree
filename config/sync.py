@@ -81,13 +81,17 @@ def load_enums(path: Path) -> dict[str, list[str]]:
 
 
 def find_data_start_row(ws) -> int:
-    # In our Luban business sheets, A column contains ## header tags.
-    # The first blank A cell after those tags is the first real data row.
-    limit = max(ws.max_row + 2, 40)
-    for row in range(1, limit + 1):
-        if _is_blank(ws.cell(row, 1).value):
-            return row
-    return ws.max_row + 1
+    # Luban header blocks may contain blank separator rows, so the last ## row defines their boundary.
+    max_row = ws.max_row or 0
+    last_header_row = 0
+    for row in range(1, max_row + 1):
+        row_tag = ws.cell(row, 1).value
+        if isinstance(row_tag, str) and row_tag.strip().startswith("##"):
+            last_header_row = row
+
+    if last_header_row > 0:
+        return last_header_row + 1
+    return max_row + 1
 
 
 def find_enum_markers(wb) -> list[EnumMarker]:
@@ -103,7 +107,8 @@ def find_enum_markers(wb) -> list[EnumMarker]:
             if not (isinstance(row_tag, str) and row_tag.strip().startswith("##")):
                 continue
             # Scheme 1: put "enum=CondType" in a legal ## comment row cell.
-            for col in range(2, ws.max_column + 1):
+            max_column = ws.max_column or 1
+            for col in range(2, max_column + 1):
                 value = ws.cell(row, col).value
                 if not isinstance(value, str):
                     continue
@@ -209,6 +214,43 @@ def apply_plan_with_wps(plan: dict) -> None:
             if completed.stderr.strip():
                 print(completed.stderr.strip())
             raise RuntimeError(f"WPS COM sync failed with code {completed.returncode}")
+
+    for workbook_plan in plan["workbooks"]:
+        verify_workbook_plan(workbook_plan)
+
+
+def verify_workbook_plan(workbook_plan: dict) -> None:
+    """Verify that WPS persisted the dropdown sheet and every planned validation."""
+    path = Path(workbook_plan["path"])
+    wb = load_workbook(path, data_only=False, read_only=False)
+    try:
+        if DROPDOWN_SHEET_NAME not in wb.sheetnames:
+            raise RuntimeError(f"{path.name}: missing hidden {DROPDOWN_SHEET_NAME} sheet")
+        drop = wb[DROPDOWN_SHEET_NAME]
+        if drop.sheet_state != "hidden":
+            raise RuntimeError(f"{path.name}: {DROPDOWN_SHEET_NAME} sheet is not hidden")
+
+        for enum in workbook_plan["enums"]:
+            defined_name = wb.defined_names.get(enum["defined_name"])
+            if defined_name is None:
+                raise RuntimeError(f"{path.name}: missing defined name {enum['defined_name']}")
+
+        for marker in workbook_plan["markers"]:
+            ws = wb[marker["sheet_name"]]
+            expected_range = (
+                f"{marker['col_letter']}{marker['data_start_row']}"
+                f":{marker['col_letter']}{marker['data_end_row']}"
+            )
+            expected_formula = marker["defined_name"]
+            found = any(
+                str(validation.sqref) == expected_range
+                and str(validation.formula1).lstrip("=") == expected_formula
+                for validation in ws.data_validations.dataValidation
+            )
+            if not found:
+                raise RuntimeError(f"{path.name}: missing validation {expected_range}")
+    finally:
+        wb.close()
 
 
 WPS_APPLY_SCRIPT = r'''
@@ -325,7 +367,8 @@ def main() -> int:
         return 1
 
     enums = load_enums(ENUMS_PATH)
-    table_paths = sorted(path for path in TABLES_DIR.glob("*.xlsx") if not path.name.startswith("~$"))
+    table_paths = sorted(path for path in TABLES_DIR.rglob("*.xlsx") if not path.name.startswith("~$"))
+    print(f"[Scan] Table workbooks: {len(table_paths)}")
 
     workbook_plans = []
     total_markers = 0
@@ -346,6 +389,8 @@ def main() -> int:
                     f"{marker['col_letter']}{DROPDOWN_END_ROW} <- {marker['enum_name']}"
                 )
             total_markers += len(markers)
+        else:
+            print(f"[Scan] {path.relative_to(TABLES_DIR)}: no enum markers")
 
     if total_markers == 0:
         print("[Sync] No enum= markers found.")
@@ -355,7 +400,7 @@ def main() -> int:
         except Exception as exc:
             print(f"[Error] Failed to apply dropdowns through WPS: {exc}")
             return 1
-        print(f"[Sync] Done. Dropdown columns: {total_markers}")
+        print(f"[Sync] Done. Workbooks scanned: {len(table_paths)}; dropdown columns: {total_markers}")
     return 0
 
 

@@ -16,6 +16,8 @@ enum CompType
     STORAGE = 1,
     ## 处理(生产)
     PROCESSING = 2,
+    ## 水网
+    WATER_NETWORK = 3,
 }
 
 
@@ -57,6 +59,7 @@ enum CondType
 
 enum InteractAct
 {
+    ## 无效
     NONE = 0,
     ## 打开界面
     OPEN = 1,
@@ -75,9 +78,13 @@ enum InteractAct
 
 enum InteractCmd
 {
+    ## 无效
     NONE = 0,
+    ## 主要
     PRIMARY = 1,
+    ## 次要
     SECONDARY = 2,
+    ## 自动
     AUTO = 3,
 }
 
@@ -146,15 +153,13 @@ class BuildingCatalog:
 
 class BuildingComp:
     var id: int
-    var level: int
     ## enum=CompType
-    var component: Array[int]
+    var infos: Dictionary
 
     func _init(_json_) -> void:
         self.id = _json_["id"]
-        self.level = _json_["level"]
-        self.component = []
-        for _ele in _json_["component"]: var _e: int; _e = _ele; self.component.append(_e)
+        self.infos = {}
+        for _e in _json_["infos"]: var _k: int; _k = _e[0]; var _v: CompnentLevelInfo; _v = CompnentLevelInfo.new(_e[1]); self.infos[_k] = _v
 
 
 class BuildingProcessing:
@@ -228,6 +233,7 @@ class CommonRecipe:
     ## 描述
     var desc: String
     var inputs: Array[ItemPair]
+    var catalysts: Array[ItemPair]
     var outputs: Array[ItemPair]
 
     func _init(_json_) -> void:
@@ -237,8 +243,19 @@ class CommonRecipe:
         self.desc = _json_["desc"]
         self.inputs = []
         for _ele in _json_["inputs"]: var _e: ItemPair; _e = ItemPair.new(_ele); self.inputs.append(_e)
+        self.catalysts = []
+        for _ele in _json_["catalysts"]: var _e: ItemPair; _e = ItemPair.new(_ele); self.catalysts.append(_e)
         self.outputs = []
         for _ele in _json_["outputs"]: var _e: ItemPair; _e = ItemPair.new(_ele); self.outputs.append(_e)
+
+
+## 组件等级信息
+class CompnentLevelInfo:
+    var comps: Array[int]
+
+    func _init(_json_) -> void:
+        self.comps = []
+        for _ele in _json_["comps"]: var _e: int; _e = _ele; self.comps.append(_e)
 
 
 ## 条件
@@ -453,6 +470,15 @@ class UpgradeInfo:
     func _init(_json_) -> void:
         self.conds = []
         for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+
+
+class WorldClock:
+    var id: String
+    var game_day_real_seconds: float
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.game_day_real_seconds = _json_["game_day_real_seconds"]
 
 
 class WorldInteraction:
@@ -796,6 +822,27 @@ class CommonTbIds:
         return self._data_map.get(key)
 
 
+class WorldTbClock:
+    var _data_list: Array[WorldClock]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: WorldClock
+            _v = WorldClock.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[WorldClock]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> WorldClock:
+        return self._data_map.get(key)
+
+
 class ConfigTables:
     var TbItem: CommonTbItem
     var TbRecipe: CommonTbRecipe
@@ -812,6 +859,7 @@ class ConfigTables:
     var TbNest: TwiglingTbNest
     var TbBreeding: TwiglingTbBreeding
     var TbIds: CommonTbIds
+    var TbClock: WorldTbClock
     
     func _init(loader: Callable) -> void:
         self.TbItem = CommonTbItem.new(loader.call('common_tbitem'))
@@ -829,4 +877,5 @@ class ConfigTables:
         self.TbNest = TwiglingTbNest.new(loader.call('twigling_tbnest'))
         self.TbBreeding = TwiglingTbBreeding.new(loader.call('twigling_tbbreeding'))
         self.TbIds = CommonTbIds.new(loader.call('common_tbids'))
+        self.TbClock = WorldTbClock.new(loader.call('world_tbclock'))
 

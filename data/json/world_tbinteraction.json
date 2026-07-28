@@ -123,6 +123,25 @@
     ]
   },
   {
+    "id": 11003,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 1,
+                "prompt": "打开"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
     "id": 20000,
     "bindings": [
       [
@@ -236,6 +255,44 @@
               {
                 "action": 5,
                 "prompt": "传送"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 30000,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 1,
+                "prompt": "查看"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": 30001,
+    "bindings": [
+      [
+        "main",
+        {
+          "slots": [
+            [
+              1,
+              {
+                "action": 1,
+                "prompt": "查看"
               }
             ]
           ]

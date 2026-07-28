@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-- `tables/`：人工维护的业务配置源目录，例如 `building.xlsx`、`item.xlsx`。
+- `tables/`：人工维护的业务配置源目录，例如 `facility.xlsx`、`item.xlsx`。
 - `gen.bat`：执行 Luban 校验与当前生成。
 - `luban/`：WorldTree 的 Luban 工程配置与 Schema 元表。
 
@@ -23,7 +23,9 @@
 ## 编辑期下拉同步
 
 - `sync.bat`：刷新业务表中的枚举下拉列表，适合编辑配置时手动运行。
-- `sync.py`：读取 `luban/__enums__.xlsx`，识别业务表合法 `##` 注释行里的 `enum=枚举名` 标记，并在同一工作簿的隐藏 `_dropdown` sheet 中生成下拉源。
-- 下拉范围从当前 sheet 的 A 列第一个空白行开始，例如 `upgrade_cond!D8:D1000`。
+- `sync.py`：递归扫描 `tables/` 下全部 `.xlsx`，读取 `luban/__enums__.xlsx`，并识别合法 `##` 注释行里的 `enum=枚举名` 标记。
+- 脚本在每个有标记的工作簿内创建或复用隐藏 `_dropdown` sheet，并生成下拉源与数据验证。
+- 表头允许包含空白分隔行；数据范围从当前 sheet 最后一个 `##` 表头行的下一行开始，例如 `catalog!F8:F1000`。
 - 示例：在 `##` 行某列写 `条件类型 enum=CondType`，脚本会给该列数据区设置 `CondType` 下拉。
-- 修改表头或枚举后，先保存工作簿，再运行 `sync.bat`。
+- 修改表头或枚举后，先保存工作簿，再运行 `sync.bat`。成功后脚本会验证 `_dropdown`、命名区域和数据验证是否已经落盘。
+- `_dropdown` 被设计为隐藏 sheet，不会显示普通工作表标签；需要检查时可在 WPS 的工作表菜单中执行“取消隐藏”。
