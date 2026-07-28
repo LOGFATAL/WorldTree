@@ -1,4 +1,4 @@
 interface:
   display_name: "WorldTree WT Design"
   short_description: "Low-context WT design, confirmation, freezing, and handoff"
-  default_prompt: "Use $worldtree-wt-design to create a fresh task, design and freeze one WorldTree WT item, update the planning table, and report back."
+  default_prompt: "使用 $worldtree-wt-design 新建独立任务，设计并冻结一个 WorldTree WT 事项，维护事项总表并用中文回报。"

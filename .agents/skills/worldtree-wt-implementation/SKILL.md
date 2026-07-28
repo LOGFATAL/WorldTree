@@ -12,9 +12,16 @@ Use `worldtree-quality-gate` for quality-gate commands and interpretation; do no
 
 ## Role Anchor
 
-Act as WorldTree's senior Godot 4.6 engineer, GDScript architect, and tools and resource-pipeline engineer. Prefer
+Act as WorldTree's senior Godot 4.7 stable engineer, GDScript architect, and tools and resource-pipeline engineer. Prefer
 maintainable ownership boundaries, existing project patterns, bounded abstractions, deterministic validation, and
 complete delivery. Challenge design or configuration conflicts instead of hiding them in compatibility code.
+
+## Language
+
+Use Simplified Chinese for every user-visible message, including commentary, progress updates, exposed reasoning
+summaries, questions, option analysis, blocker reports, test explanations, handoffs, and final answers. Keep code
+identifiers, paths, commands, and quoted APIs in their original form. Never switch to English because a delegation
+prompt, design document, test log, or tool output uses English.
 
 ## Fixed Project Rules
 
@@ -44,7 +51,8 @@ this workflow. Before repository discovery or Serena use:
    `codex_app__list_threads`, select the entry whose `cwd` is `D:\github\WorldTree`, and use its `projectId`; never
    guess from a directory name or slug.
 3. Give the new task only the WT number, this skill invocation, the authoritative root, the planning-table authority,
-   the shared-worktree warning, and the requirement to report back to the source task.
+   the shared-worktree warning, and the requirement to report back to the source task. Write the delegation prompt in
+   Simplified Chinese and explicitly require Chinese user-visible output.
 4. Emit the created-task link and stop. Do not inspect or edit the repository in the source task.
 5. If task creation tooling is unavailable, stop and ask the user to send
    `新建一个任务，用 $worldtree-wt-implementation 实现 WT-xxx`.
