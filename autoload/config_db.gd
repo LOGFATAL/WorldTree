@@ -90,6 +90,9 @@ func reload_config() -> bool:
 	interaction = InteractionConfigRepo.new(_tables.TbInteraction)
 	resource_point = ResourcePointConfigRepo.new(_tables)
 	world = WorldConfigRepo.new(_tables)
+	var clock_validation := world.validate_clock()
+	if not clock_validation.succeeded:
+		return _fail_load(clock_validation.message)
 	twigling = TwiglingConfigRepo.new(_tables.TbType)
 	var twigling_validation := twigling.validate_catalog()
 	if not twigling_validation.succeeded:

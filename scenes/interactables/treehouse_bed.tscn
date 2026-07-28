@@ -9,6 +9,10 @@ radius = 28.0
 
 [node name="TreehouseBed" type="Node2D" unique_id=306341205]
 
+[node name="WakePoint" type="Marker2D" parent="."]
+position = Vector2(0, 32)
+rotation = 1.5707964
+
 [node name="PlaceholderSprite" type="Sprite2D" parent="." unique_id=1556626649]
 position = Vector2(0, -32)
 texture = ExtResource("2_texture")

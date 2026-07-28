@@ -27,6 +27,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/twiglings/twigling_detail_panel.tscn" id="17_twigling_detail"]
 [ext_resource type="Script" path="res://scripts/systems/facilities/facility_registry_ctrl.gd" id="18_facility_registry"]
 [ext_resource type="Script" path="res://scripts/systems/water/water_network_ctrl.gd" id="19_water_network"]
+[ext_resource type="Script" path="res://scripts/systems/time/sleep_transition_ctrl.gd" id="20_sleep_transition"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -90,6 +91,16 @@ twigling_task_ctrl = NodePath("../TwiglingTaskCtrl")
 twig_nest_ctrl = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/Interactables/TwigNest01/TwigNestCtrl")
 world_root = NodePath("../../WorldRoot")
 ui_root = NodePath("../../UiRoot")
+
+[node name="SleepTransitionCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("facility_registry_ctrl", "region_host_ctrl", "player", "game_input_ctrl", "player_interactor", "wake_point", "transition_fade")]
+script = ExtResource("20_sleep_transition")
+facility_registry_ctrl = NodePath("../FacilityRegistryCtrl")
+region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
+player = NodePath("../../WorldRoot/ActorsRoot/Player")
+game_input_ctrl = NodePath("../../GameInputCtrl")
+player_interactor = NodePath("../../WorldRoot/ActorsRoot/Player/InteractionDetector")
+wake_point = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/Interactables/TreehouseBed/WakePoint")
+transition_fade = NodePath("../../UiRoot/TravelFade")
 
 [node name="WorldRoot" type="Node2D" parent="." unique_id=210889546]
 

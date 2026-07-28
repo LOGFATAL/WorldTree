@@ -18,14 +18,17 @@ func _ready() -> void:
 
 	if not _expect(hud.get_child_count() == 2, "HUD 应该只保留 DayLabel 和 FeedbackLabel。"):
 		return
-	if not _expect(day_label.text == "第 7 天" and feedback_label.text == "HUD 初始反馈", "HUD 没有读取服务当前状态。"):
+	if not _expect(
+		day_label.text == "第 7 天 06:00 清晨" and feedback_label.text == "HUD 初始反馈",
+		"HUD 没有读取服务当前状态。"
+	):
 		return
 	if not _expect(not _has_legacy_labels(hud), "HUD 场景仍然存在已经退役的旧标签。"):
 		return
 
 	GameClockService.set_day(8)
 	FeedbackService.set_message("HUD 更新反馈")
-	if not _expect(day_label.text == "第 8 天", "day_changed 没有更新 DayLabel。"):
+	if not _expect(day_label.text == "第 8 天 06:00 清晨", "day_changed 没有更新 DayLabel。"):
 		return
 	if not _expect(feedback_label.text == "HUD 更新反馈", "feedback_message_changed 没有更新 FeedbackLabel。"):
 		return

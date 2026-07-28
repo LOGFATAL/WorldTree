@@ -60,14 +60,12 @@ func _ready() -> void:
 # fixture：当前测试使用的世界树节点集合。
 func _test_registration(fixture: Dictionary) -> bool:
 	var ctrl := fixture.ctrl as WorldTreeCtrl
-	var sleep_ctx := fixture.sleep_ctx as InteractionCtx
 	return _expect(
 		NightService.has_world_tree()
 		and NightService.has_world_unlock()
 		and NightService.validate_world_tree_registration()
 		and NightService.validate_world_unlock_registration()
 		and InteractionService._dispatcher.has_handler(GlobalConfig.InteractAct.SLEEP)
-		and InteractionService._dispatcher.can_execute(sleep_ctx).succeeded
 		and ctrl.get_current_level() == 1,
 		"NightService 或 SLEEP 处理器没有正确注册。"
 	)
@@ -77,7 +75,7 @@ func _test_registration(fixture: Dictionary) -> bool:
 # fixture：当前测试使用的世界树节点集合。
 func _test_night_without_pending_upgrade(fixture: Dictionary) -> bool:
 	var ctrl := fixture.ctrl as WorldTreeCtrl
-	var result := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
+	var result := NightService.resolve_night()
 	if not _expect(result.succeeded, "没有 pending 升级时夜晚结算应该成功。"):
 		return false
 	if not _expect(GameClockService.get_day() == 2 and ctrl.get_current_level() == 1, "普通夜晚应该推进一天且不改变世界树等级。"):
@@ -105,7 +103,7 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 	if not _expect(player_items.get_amount(1003) == 1, "提交升级不能扣除无关的生命芽。"):
 		return false
 
-	var upgrade_night := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
+	var upgrade_night := NightService.resolve_night()
 	if not _expect(upgrade_night.succeeded, "带有 pending 升级的夜晚结算应该成功。"):
 		return false
 	if not _expect(GameClockService.get_day() == 3 and ctrl.get_current_level() == 2, "夜晚应该完成二级升级并推进到第 3 天。"):
@@ -132,7 +130,7 @@ func _test_pending_upgrade_completes_once(fixture: Dictionary) -> bool:
 	):
 		return false
 
-	var following_night := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
+	var following_night := NightService.resolve_night()
 	if not _expect(following_night.succeeded, "升级后的下一夜仍应正常结算。"):
 		return false
 	if not _expect(GameClockService.get_day() == 4 and ctrl.get_current_level() == 2, "第二次夜晚不能重复升级。"):
@@ -168,7 +166,7 @@ func _test_missing_storage_preflight_is_atomic() -> bool:
 	var previous_completed_count := _completed_summaries.size()
 	FeedbackService.set_message("预检失败前的反馈")
 
-	var result := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
+	var result := NightService.resolve_night()
 	if not _expect(not result.succeeded, "目标等级缺少 storage 时夜晚结算必须失败。"):
 		return false
 	if not _expect(GameClockService.get_day() == previous_day, "storage 缺失时不能推进日期。"):
@@ -214,7 +212,7 @@ func _test_incompatible_storage_preflight_is_atomic() -> bool:
 	var previous_completed_count := _completed_summaries.size()
 	FeedbackService.set_message("容量预检失败前的反馈")
 
-	var result := InteractionService._dispatcher.dispatch(fixture.sleep_ctx as InteractionCtx)
+	var result := NightService.resolve_night()
 	if not _expect(not result.succeeded, "现有淡水无法适配目标容量时夜晚结算必须失败。"):
 		return false
 	if not _expect(GameClockService.get_day() == previous_day, "容量预检失败时不能推进日期。"):

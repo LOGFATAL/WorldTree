@@ -14,6 +14,8 @@ func _ready() -> void:
 	var host := source.get_node("WorldRoot/RegionHost") as RegionHostCtrl
 	if not _expect(host.initialize_new_session(85003).succeeded, "制作链测试应该初始化正式区域。"):
 		return
+	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	source_save.set_session_visible(true)
 	var player := source.get_node("WorldRoot/ActorsRoot/Player") as PlayerCtrl
 	var nest_repair := source.get_node(
 		"WorldRoot/RegionHost/RootSurfaceFormal/Interactables/TwigNest01/FacilityRepairComp"
@@ -55,12 +57,11 @@ func _ready() -> void:
 		"玩家应该能在第一轮中拿走尚未消耗的下一轮原料。"
 	):
 		return
-	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
 	var snapshot_result := source_save.build_gameplay_snapshot()
 	if not _expect(snapshot_result.succeeded, "加工中制作快照应该能够构建：%s" % snapshot_result.message):
 		return
 	var snapshot := snapshot_result.changes["snapshot"] as Dictionary
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 14, "WT-033 必须使用 schema v14。"):
+	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 15, "WT-043 必须使用 schema v15。"):
 		return
 	source.queue_free()
 	await get_tree().process_frame

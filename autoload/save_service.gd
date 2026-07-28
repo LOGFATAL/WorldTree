@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 14
+const CURRENT_SCHEMA_VERSION: int = 15
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -556,8 +556,21 @@ func _validate_summary(data: Dictionary) -> SystemResult:
 # 验证游戏日期分区。
 # data：clock 分区。
 func _validate_clock(data: Dictionary) -> SystemResult:
-	if not _has_exact_keys(data, ["day"]) or not _is_positive_integer(data["day"]):
+	if not _has_exact_keys(data, ["day", "minute_of_day", "game_day_real_seconds"]):
 		return SystemResult.failure("存档 clock 字段无效。")
+	if not _is_positive_integer(data["day"]):
+		return SystemResult.failure("存档 clock.day 必须是正整数。")
+	if not _is_finite_number(data["minute_of_day"]):
+		return SystemResult.failure("存档 clock.minute_of_day 必须是有限数值。")
+	if not _is_finite_number(data["game_day_real_seconds"]):
+		return SystemResult.failure("存档 clock.game_day_real_seconds 必须是有限数值。")
+	var minute := float(data["minute_of_day"])
+	if minute < 0.0 or minute >= GameClockService.MINUTES_PER_DAY:
+		return SystemResult.failure("存档 clock.minute_of_day 超出 24 小时范围。")
+	if minute > GameClockService.FORCED_FAINT_MINUTE and minute < GameClockService.SESSION_START_MINUTE:
+		return SystemResult.failure("存档 clock.minute_of_day 位于睡眠跳过区间。")
+	if float(data["game_day_real_seconds"]) <= 0.0:
+		return SystemResult.failure("存档 clock.game_day_real_seconds 必须大于零。")
 	return SystemResult.success()
 
 

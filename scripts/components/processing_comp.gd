@@ -460,6 +460,55 @@ func get_progress_ratio() -> float:
 	return clampf(1.0 - remaining_time / active_duration, 0.0, 1.0)
 
 
+# 无副作用验证当前加工状态能否接受一次睡眠时间跳跃。
+# real_seconds：准备按现有现实秒加工语义补算的时长。
+func can_apply_time_skip(real_seconds: float) -> SystemResult:
+	if is_nan(real_seconds) or is_inf(real_seconds) or real_seconds < 0.0:
+		return SystemResult.failure("加工时间跳跃秒数无效。")
+	if _transaction_locked or _transaction_faulted:
+		return SystemResult.failure("加工组件当前不能进入时间跳跃提交区。")
+	var state_validation := can_load_save_data(get_save_data())
+	if not state_validation.succeeded:
+		return SystemResult.failure("加工时间跳跃预检失败：%s" % state_validation.message)
+	return SystemResult.success("加工时间跳跃预检通过。")
+
+
+# 使用普通加工状态机同步消费一次睡眠补算秒数，可完成多轮但不越过等待或阻塞状态。
+# real_seconds：已经通过预检的等价现实秒数。
+func apply_time_skip(real_seconds: float) -> SystemResult:
+	var validation := can_apply_time_skip(real_seconds)
+	if not validation.succeeded:
+		return validation
+	var remaining_skip := real_seconds
+	var completed_cycles := 0
+	while remaining_skip > 0.0 and state == State.RUNNING:
+		var consumed := minf(remaining_skip, remaining_time)
+		remaining_time = maxf(remaining_time - consumed, 0.0)
+		remaining_skip = maxf(remaining_skip - consumed, 0.0)
+		if remaining_time > 0.0:
+			break
+		_try_complete_cycle()
+		if state == State.BLOCKED_OUTPUT:
+			break
+		completed_cycles += 1
+		if remaining_skip <= 0.0 or not _continue_after_time_skip_cycle():
+			break
+	return SystemResult.success("加工时间跳跃已经提交。", {
+		"completed_cycles": completed_cycles,
+		"consumed_real_seconds": real_seconds - remaining_skip,
+	})
+
+
+# 在一轮补算提交后同步尝试现有 AUTO 或 CRAFT_BATCH 下一轮。
+# 形参：无。
+func _continue_after_time_skip_cycle() -> bool:
+	if _control_owner_kind == ControlOwnerKind.CRAFT_BATCH and state == State.WAITING_OUTPUT:
+		return _try_start_next_cycle().succeeded and state == State.RUNNING
+	if state == State.IDLE and selected_recipe_id > 0:
+		return _try_start_auto_cycle().succeeded and state == State.RUNNING
+	return false
+
+
 # 返回当前设施等级是否实际装配了触媒容器。
 # 形参：无。
 func has_catalyst_container() -> bool:

@@ -70,6 +70,8 @@ func _create_main(disabled: bool) -> Node:
 	if not disabled:
 		var region_host := main.get_node("WorldRoot/RegionHost") as RegionHostCtrl
 		assert(region_host.initialize_new_session(7319).succeeded, "SaveRestoreTest：新游戏资源初始化失败。")
+		var main_save := main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+		main_save.set_session_visible(true)
 	return main
 
 

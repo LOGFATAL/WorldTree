@@ -5,6 +5,11 @@ extends Node
 # 清晨摘要最多显示的世界解锁消息数量。
 const MAX_DISPLAYED_UNLOCK_MESSAGES: int = 3
 
+enum SleepReason {
+	ACTIVE_SLEEP,
+	FORCED_FAINT,
+}
+
 # 开始结算当前夜晚时发出。
 # day：正在结束的当前天数。
 signal night_started(day: int)
@@ -33,6 +38,12 @@ var _duplicate_world_unlock_registration_detected: bool = false
 
 # 是否曾检测到第二个嫩枝巢庭控制器注册。
 var _duplicate_twig_nest_registration_detected: bool = false
+
+# 当前已经完成关键预检、只允许提交或取消一次的夜晚计划。
+var _prepared_night: Dictionary = {}
+
+# 夜晚计划的单调递增运行时代次。
+var _next_preparation_id: int = 1
 
 
 # 注册正式世界树控制器，并在两个所有者齐备后初始化世界解锁。
@@ -207,6 +218,10 @@ func validate_twig_nest_registration(required: bool = false) -> bool:
 # 清理上一局世界树、世界解锁、巢庭注册及重复注册标记。
 # 形参：无。
 func reset_session_state() -> void:
+	if not _prepared_night.is_empty():
+		_cancel_prepared_nest_birth(_prepared_night.get("nest_status", TwigNestCtrl.NIGHT_NO_PENDING))
+	_prepared_night.clear()
+	_next_preparation_id = 1
 	if is_instance_valid(_world_unlock) and is_instance_valid(_world_tree):
 		_world_unlock.unbind_world_tree_source(_world_tree)
 	_world_tree = null
@@ -218,18 +233,19 @@ func reset_session_state() -> void:
 	_duplicate_twig_nest_registration_detected = false
 
 
-# 结算当前夜晚，完成升级、解锁和可选巢庭出生，再推进日期并发布一次清晨反馈。
-# 形参：无。
-func resolve_night() -> SystemResult:
+# 无副作用验证夜晚关键领域和时间跳跃合同。
+# reason：主动睡眠或强制昏倒原因。
+func can_prepare_night(reason: SleepReason) -> SystemResult:
+	if reason not in [SleepReason.ACTIVE_SLEEP, SleepReason.FORCED_FAINT]:
+		return SystemResult.failure("夜晚结算原因无效。")
+	if not _prepared_night.is_empty():
+		return SystemResult.failure("已经存在尚未结束的夜晚计划。")
 	if not validate_world_tree_registration():
 		return SystemResult.failure("世界树运行时装配无效，无法完成夜晚结算。")
 	if not validate_world_unlock_registration():
 		return SystemResult.failure("世界解锁运行时装配无效，无法完成夜晚结算。")
 	if not validate_twig_nest_registration(false):
 		return SystemResult.failure("嫩枝巢庭运行时装配无效，无法完成夜晚结算。")
-
-	var previous_day := GameClockService.get_day()
-	var previous_level := _world_tree.get_current_level()
 	var has_pending_upgrade := _world_tree.has_pending_upgrade()
 	var upgrade_validation := _world_tree.can_complete_pending_upgrade()
 	if not upgrade_validation.succeeded:
@@ -242,6 +258,18 @@ func resolve_night() -> SystemResult:
 		)
 		if not unlock_validation.succeeded:
 			return unlock_validation
+	var jump_validation := GameClockService.prepare_next_morning_jump()
+	if not jump_validation.succeeded:
+		return jump_validation
+	return SystemResult.success("夜晚关键预检通过。")
+
+
+# 准备一次只允许提交或取消一次的夜晚计划。
+# reason：主动睡眠或强制昏倒原因。
+func prepare_night(reason: SleepReason) -> SystemResult:
+	var validation := can_prepare_night(reason)
+	if not validation.succeeded:
+		return validation
 
 	var nest_preparation := SystemResult.success("当前测试会话没有嫩枝巢庭。", {
 		"status": TwigNestCtrl.NIGHT_NO_PENDING,
@@ -251,6 +279,42 @@ func resolve_night() -> SystemResult:
 		if not nest_preparation.succeeded:
 			return nest_preparation
 	var nest_status: StringName = nest_preparation.changes.get("status", TwigNestCtrl.NIGHT_NO_PENDING)
+	var preparation := {
+		"preparation_id": _next_preparation_id,
+		"reason": reason,
+		"previous_day": GameClockService.get_day(),
+		"previous_level": _world_tree.get_current_level(),
+		"has_pending_upgrade": _world_tree.has_pending_upgrade(),
+		"nest_preparation": nest_preparation,
+		"nest_status": nest_status,
+	}
+	_next_preparation_id += 1
+	_prepared_night = preparation
+	return SystemResult.success("夜晚计划已经准备。", {"preparation": preparation})
+
+
+# 取消尚未进入提交区的夜晚计划，并释放巢庭出生预留。
+# preparation：prepare_night() 返回的计划。
+func cancel_prepared_night(preparation: Dictionary) -> SystemResult:
+	if not _is_current_preparation(preparation):
+		return SystemResult.failure("夜晚计划已经失效。")
+	_discard_preparation(true)
+	return SystemResult.success("夜晚计划已经取消。")
+
+
+# 提交已经通过关键预检的夜晚计划。
+# preparation：prepare_night() 返回的一次性计划。
+func commit_prepared_night(preparation: Dictionary) -> SystemResult:
+	if not _is_current_preparation(preparation):
+		return SystemResult.failure("夜晚计划已经失效或已经提交。")
+	var previous_day := int(preparation["previous_day"])
+	var previous_level := int(preparation["previous_level"])
+	if GameClockService.get_day() != previous_day or _world_tree.get_current_level() != previous_level:
+		_discard_preparation(true)
+		return SystemResult.failure("夜晚预检后的日期或世界树状态已经变化。")
+	var has_pending_upgrade := bool(preparation["has_pending_upgrade"])
+	var nest_preparation := preparation["nest_preparation"] as SystemResult
+	var nest_status: StringName = preparation["nest_status"]
 
 	night_started.emit(previous_day)
 
@@ -258,7 +322,7 @@ func resolve_night() -> SystemResult:
 	if has_pending_upgrade:
 		var upgrade_result := _world_tree.complete_pending_upgrade()
 		if not upgrade_result.succeeded:
-			_cancel_prepared_nest_birth(nest_status)
+			_discard_preparation(true)
 			GameLog.error(GameLog.WORLD_TREE, "夜晚预检通过后，世界树升级提交失败。", {
 				"previous_day": previous_day,
 				"previous_level": previous_level,
@@ -271,7 +335,7 @@ func resolve_night() -> SystemResult:
 			WorldTreeCtrl.WORLD_TREE_FACILITY_ID
 		)
 		if unlock_batch == null:
-			_cancel_prepared_nest_birth(nest_status)
+			_discard_preparation(true)
 			return SystemResult.failure("世界树升级完成，但世界解锁提交失败。")
 
 	var nest_summary := {"status": "none", "kind": "none", "twigling_instance_id": ""}
@@ -281,12 +345,13 @@ func resolve_night() -> SystemResult:
 	elif nest_status == TwigNestCtrl.NIGHT_READY:
 		var birth_result := _twig_nest.commit_night_birth()
 		if not birth_result.succeeded:
+			_discard_preparation(true)
 			return birth_result
 		nest_summary["status"] = "completed"
 		nest_summary["kind"] = _get_nest_kind_name(int(birth_result.changes.get("kind", 0)))
 		nest_summary["twigling_instance_id"] = String(birth_result.changes.get("twigling_instance_id", ""))
 
-	var current_day := GameClockService.advance_day()
+	var current_day := GameClockService.commit_next_morning()
 	var current_level := _world_tree.get_current_level()
 	var upgrade_completed := current_level != previous_level
 	var displayed_messages := _get_displayed_messages(unlock_batch.summary_messages)
@@ -302,6 +367,7 @@ func resolve_night() -> SystemResult:
 	_world_unlock.acknowledge_unlocks(unlock_batch.newly_unlocked_ids)
 
 	var summary := {
+		"sleep_reason": _get_sleep_reason_name(int(preparation["reason"])),
 		"previous_day": previous_day,
 		"current_day": current_day,
 		"world_tree": {
@@ -314,8 +380,41 @@ func resolve_night() -> SystemResult:
 		"twig_nest": nest_summary,
 		"feedback_message": feedback_message,
 	}
+	_discard_preparation(false)
 	night_completed.emit(summary)
 	return SystemResult.success(feedback_message, summary)
+
+
+# 兼容测试和无设施消费者的直接夜晚入口；正式 Main 由 SleepTransitionCtrl 编排。
+# reason：主动睡眠或强制昏倒原因。
+func resolve_night(reason: SleepReason = SleepReason.ACTIVE_SLEEP) -> SystemResult:
+	var prepare_result := prepare_night(reason)
+	if not prepare_result.succeeded:
+		return prepare_result
+	return commit_prepared_night(prepare_result.changes["preparation"])
+
+
+# 判断调用方持有的夜晚计划是否仍是当前唯一计划。
+# preparation：准备检查的计划。
+func _is_current_preparation(preparation: Dictionary) -> bool:
+	return (
+		not _prepared_night.is_empty()
+		and preparation.get("preparation_id", 0) == _prepared_night.get("preparation_id", -1)
+	)
+
+
+# 释放当前夜晚计划，并按需取消巢庭出生预留。
+# cancel_nest：true 取消尚未提交的巢庭出生计划。
+func _discard_preparation(cancel_nest: bool) -> void:
+	if cancel_nest and not _prepared_night.is_empty():
+		_cancel_prepared_nest_birth(_prepared_night.get("nest_status", TwigNestCtrl.NIGHT_NO_PENDING))
+	_prepared_night.clear()
+
+
+# 返回夜晚摘要使用的稳定睡眠原因名称。
+# reason：SleepReason 枚举值。
+func _get_sleep_reason_name(reason: int) -> String:
+	return "forced_faint" if reason == SleepReason.FORCED_FAINT else "active_sleep"
 
 
 # 在世界树与世界解锁控制器都有效后绑定条件源并执行一次无历史反馈的重建。

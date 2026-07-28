@@ -22,6 +22,8 @@ func _ready() -> void:
 	var region_host := main.get_node("WorldRoot/RegionHost") as RegionHostCtrl
 	if not _expect(region_host.initialize_new_session(7319).succeeded, "睡眠测试应该初始化新游戏区域资源。"):
 		return
+	var main_save_ctrl := main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	main_save_ctrl.set_session_visible(true)
 
 	var root_surface := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl
 	var world_tree := root_surface.get_node("SetPieces/WorldTreeRoot")
@@ -93,6 +95,8 @@ func _ready() -> void:
 	)
 	if not _expect(calm_feedback_valid, "第二次睡眠没有生成平静清晨反馈。"):
 		return
+	if not await _test_forced_faint_returns_to_bed(main, region_host, player, bed):
+		return
 
 	main.queue_free()
 	await get_tree().process_frame
@@ -101,6 +105,40 @@ func _ready() -> void:
 	SaveService._save_root_path = SaveService.DEFAULT_SAVE_ROOT_PATH
 	print("[WorldTreeTest] sleep interaction passed")
 	get_tree().quit(0)
+
+
+# 验证玩家跨区后到达 02:00 会自动结算，并回到正式床 WakePoint。
+# main/region_host/player/bed：正式 Main 及其中的相关运行时节点。
+func _test_forced_faint_returns_to_bed(
+	main: Node,
+	region_host: RegionHostCtrl,
+	player: PlayerCtrl,
+	bed: Node
+) -> bool:
+	var travel := region_host.request_travel(player, &"world_tree_middle", &"from_root_surface")
+	if not _expect(travel.succeeded, "强制昏倒测试无法开始跨区域旅行。"):
+		return false
+	var clock_data := {
+		"day": 3,
+		"minute_of_day": 119.0,
+		"game_day_real_seconds": 1080.0,
+	}
+	if not _expect(GameClockService.load_save_data(clock_data).succeeded, "强制昏倒测试无法恢复 01:59。"):
+		return false
+	GameClockService._advance_real_seconds(0.75)
+	await region_host.travel_completed
+	await get_tree().process_frame
+	var wake_point := bed.get_node("WakePoint") as Marker2D
+	var sleep_ctrl: Node = main.get_node("ServicesRoot/SleepTransitionCtrl")
+	return _expect(
+		GameClockService.get_day() == 4
+		and GameClockService.get_hour() == 6
+		and GameClockService.get_minute() == 0
+		and region_host.get_active_region_id() == &"root_surface"
+		and player.global_position.is_equal_approx(wake_point.global_position)
+		and not bool(sleep_ctrl.call(&"is_transition_locked")),
+		"02:00 强制昏倒没有在正式床完成同一睡眠事务。"
+	)
 
 
 # 返回指定世界树等级下应该满足的正式世界解锁 ID。

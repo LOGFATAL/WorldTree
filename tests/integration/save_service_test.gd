@@ -145,7 +145,11 @@ func _test_release_intent_schema_validation() -> bool:
 func _build_gameplay_snapshot(day: int) -> Dictionary:
 	return {
 		"summary": {"day": day, "world_tree_level": 1},
-		"clock": {"day": day},
+		"clock": {
+			"day": day,
+			"minute_of_day": GameClockService.SESSION_START_MINUTE,
+			"game_day_real_seconds": 1080.0,
+		},
 		"session": {
 			"active_region_id": "root_surface",
 			"fallback_spawn_id": "initial",

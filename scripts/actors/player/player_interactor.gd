@@ -100,6 +100,11 @@ func set_detection_enabled(enabled: bool) -> void:
 		active_interactable_changed.emit(null)
 
 
+# 返回当前是否允许检测和触发世界交互。形参：无。
+func is_detection_enabled() -> bool:
+	return _detection_enabled
+
+
 # 当检测范围进入一个 Area2D 时，把合格目标加入候选列表。
 # 形参 area：刚进入玩家交互检测范围的 Area2D。
 func _on_area_entered(area: Area2D) -> void:

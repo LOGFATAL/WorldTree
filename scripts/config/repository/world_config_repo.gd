@@ -30,6 +30,28 @@ func get_info(unlock_id: StringName) -> GlobalConfig.WorldUnlock:
 	return _tables.TbUnlock.get_item(String(unlock_id))
 
 
+# 返回当前唯一的全局时钟配置。
+# 形参：无。
+func get_clock() -> GlobalConfig.WorldClock:
+	return _tables.TbClock.get_item("default")
+
+
+# 验证全局时钟表只包含 default 行，且完整游戏日现实秒数大于零。
+# 形参：无。
+func validate_clock() -> SystemResult:
+	var rows := _tables.TbClock.get_data_list()
+	if rows.size() != 1:
+		return SystemResult.failure("全局时钟配置必须且只能包含 default 行。")
+	var clock := get_clock()
+	if clock == null or clock.id != "default":
+		return SystemResult.failure("全局时钟配置缺少 default 行。")
+	if is_nan(clock.game_day_real_seconds) or is_inf(clock.game_day_real_seconds):
+		return SystemResult.failure("全局时钟配置必须是有限数值。")
+	if clock.game_day_real_seconds <= 0.0:
+		return SystemResult.failure("全局时钟配置必须大于零。")
+	return SystemResult.success("全局时钟配置有效。")
+
+
 # 查询依赖指定条件来源的全部候选解锁 ID。
 # condition_type：CondType 枚举值。
 # target_id：条件引用的正式目标 ID。

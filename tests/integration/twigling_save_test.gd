@@ -18,6 +18,8 @@ func _ready() -> void:
 	var source_region_host := source.get_node("WorldRoot/RegionHost") as RegionHostCtrl
 	if not _expect(source_region_host.initialize_new_session(7319).succeeded, "存档测试应该初始化新区域会话。"):
 		return
+	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	source_save.set_session_visible(true)
 	var source_roster := source.get_node("ServicesRoot/TwiglingRosterCtrl") as TwiglingRosterCtrl
 	var nest_root := source_region_host.initial_region.get_node("Interactables/TwigNest01")
 	var repair := nest_root.get_node("FacilityRepairComp") as FacilityRepairComp
@@ -33,7 +35,6 @@ func _ready() -> void:
 		return
 	if not _expect(source_twigling.inventory.try_add_items([ItemStack.new(1000, 1)]), "嫩枝应该能够携带物品。"):
 		return
-	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
 	var snapshot_result := source_save.build_gameplay_snapshot()
 	if not _expect(snapshot_result.succeeded, "当前 schema 快照应该能够构建：%s" % snapshot_result.message):
 		return

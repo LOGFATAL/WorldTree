@@ -260,6 +260,45 @@ func request_travel(
 	return SystemResult.success("开始区域切换。")
 
 
+# 验证睡眠过渡能否把玩家放回指定正式床醒来点。
+# destination_region/wake_point：正式床所属区域和醒来 Marker。
+func can_relocate_player_for_sleep(destination_region: StringName, wake_point: Marker2D) -> SystemResult:
+	if _traveling:
+		return SystemResult.failure("区域旅行尚未结束，不能开始睡眠回床。")
+	if not is_instance_valid(_active_region):
+		return SystemResult.failure("当前活动区域已经失效。")
+	var destination := get_registered_region(destination_region)
+	if not is_instance_valid(destination):
+		return SystemResult.failure("正式床所属区域尚未登记。")
+	if not is_instance_valid(wake_point) or not destination.is_ancestor_of(wake_point):
+		return SystemResult.failure("正式床醒来 Marker 无效。")
+	if not is_instance_valid(player) or not is_instance_valid(player.collect_ctrl):
+		return SystemResult.failure("睡眠回床缺少有效玩家。")
+	if not is_instance_valid(camera_follow) or not is_instance_valid(player_interactor):
+		return SystemResult.failure("睡眠回床缺少相机或交互检测器。")
+	return SystemResult.success("睡眠回床依赖有效。", {"destination": destination})
+
+
+# 在睡眠黑屏和输入锁内同步把玩家提交到正式床醒来点。
+# destination_region/wake_point：已经通过预检的正式床所属区域和醒来 Marker。
+func relocate_player_for_sleep(destination_region: StringName, wake_point: Marker2D) -> SystemResult:
+	var validation := can_relocate_player_for_sleep(destination_region, wake_point)
+	if not validation.succeeded:
+		return validation
+	var destination := validation.changes["destination"] as RegionCtrl
+	if _active_region != destination:
+		_active_region.set_region_active(false)
+		destination.set_region_active(true)
+		_active_region = destination
+		player.collect_ctrl.bind_region_drop_ctrl(destination.region_drop_ctrl)
+	player.global_position = wake_point.global_position
+	player.facing_direction = Vector2.RIGHT.rotated(wake_point.global_rotation).normalized()
+	player.velocity = Vector2.ZERO
+	camera_follow.bind_map_layers(destination.map_layers)
+	camera_follow.snap_to_target()
+	return SystemResult.success("玩家已经回到正式床醒来点。")
+
+
 # 无副作用检查 RegionActor 是否存在到目标区域的完整正式路线。
 # actor：准备规划路线的区域角色；destination_region：目标区域 ID。
 func can_route_region_actor(actor: RegionActorCtrl, destination_region: StringName) -> SystemResult:

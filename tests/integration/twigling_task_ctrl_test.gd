@@ -156,6 +156,8 @@ func _prepare_source_main(main: Node) -> SystemResult:
 	var initialization := host.initialize_new_session(40040)
 	if not initialization.succeeded:
 		return initialization
+	var main_save := main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	main_save.set_session_visible(true)
 	var region := host.initial_region
 	var source := region.get_node("Interactables/StorageChest01/StorageContainer") as ItemContainerComp
 	if not source.try_add_item(1000, 12):

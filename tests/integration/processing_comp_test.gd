@@ -21,6 +21,8 @@ func _ready() -> void:
 		return
 	if not _test_multiple_cycles_and_input_shortage():
 		return
+	if not _test_sleep_time_skip_multiple_cycles():
+		return
 	if not _test_waiting_output_stop_and_resume():
 		return
 	if not _test_running_delayed_stop():
@@ -133,6 +135,48 @@ func _test_multiple_cycles_and_input_shortage() -> bool:
 	if not _expect(_contains_items(output, _multiply_items(_build_cycle_items(true), 3)), "输出仓应该包含三轮完整产物。"):
 		return false
 
+	(fixture["root"] as Node).free()
+	return true
+
+
+# 验证睡眠时间跳跃复用普通状态机完成多轮，并在 output 阻塞时停止。
+# 形参：无。
+func _test_sleep_time_skip_multiple_cycles() -> bool:
+	var fixture := _make_fixture()
+	var input := fixture["input"] as ItemContainerComp
+	var output := fixture["output"] as ItemContainerComp
+	var processing := fixture["processing"] as ProcessingComp
+	if not _expect(input.try_add_items(_multiply_items(_build_cycle_items(false), 3)), "补算测试无法加入三轮原料。"):
+		return false
+	if not _expect(_select_and_check(processing, RECIPE_ID).succeeded, "补算测试无法启动自动加工。"):
+		return false
+	var skip_result := processing.apply_time_skip(processing.active_duration * 3.0 + 1.0)
+	if not _expect(skip_result.succeeded and int(skip_result.changes["completed_cycles"]) == 3, "睡眠补算应完成三轮。"):
+		return false
+	if not _expect(input.get_total_amount() == 0, "睡眠补算三轮后应该刚好耗尽输入。"):
+		return false
+	if not _expect(_contains_items(output, _multiply_items(_build_cycle_items(true), 3)), "睡眠补算产物错误。"):
+		return false
+	(fixture["root"] as Node).free()
+
+	fixture = _make_fixture()
+	input = fixture["input"] as ItemContainerComp
+	output = fixture["output"] as ItemContainerComp
+	processing = fixture["processing"] as ProcessingComp
+	var cycle_inputs := _build_cycle_items(false)
+	var cycle_outputs := _build_cycle_items(true)
+	if not _expect(input.try_add_items(_multiply_items(cycle_inputs, 2)), "阻塞补算测试无法加入原料。"):
+		return false
+	if not _expect(_select_and_check(processing, RECIPE_ID).succeeded, "阻塞补算测试无法启动。"):
+		return false
+	if not _expect(_fill_output(output, cycle_outputs), "阻塞补算测试无法填满 output。"):
+		return false
+	var input_after_start := input.get_total_amount()
+	skip_result = processing.apply_time_skip(processing.active_duration + 60.0)
+	if not _expect(skip_result.succeeded and processing.state == ProcessingComp.State.BLOCKED_OUTPUT, "补算应停在输出阻塞。"):
+		return false
+	if not _expect(input.get_total_amount() == input_after_start, "输出阻塞后不能扣除下一轮输入。"):
+		return false
 	(fixture["root"] as Node).free()
 	return true
 

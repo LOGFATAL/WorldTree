@@ -88,6 +88,18 @@ func unregister_handler(action: int, handler: InteractionHandler) -> bool:
 	return _dispatcher.unregister_handler(action, handler)
 
 
+# 为当前正式 Main 绑定唯一睡眠过渡控制器。
+# ctrl：Main 持有的睡眠过渡控制器。
+func register_sleep_transition(ctrl: Node) -> bool:
+	return _sleep_handler.bind_transition_ctrl(ctrl)
+
+
+# 注销正在离开场景树的睡眠过渡控制器。
+# ctrl：准备离开的睡眠过渡控制器。
+func unregister_sleep_transition(ctrl: Node) -> void:
+	_sleep_handler.unbind_transition_ctrl(ctrl)
+
+
 # 执行内部解析；预检模式不会发送信号或输出日志。
 # ctx：本次交互请求的完整上下文。
 # report：是否报告正式交互的解析过程和失败原因。

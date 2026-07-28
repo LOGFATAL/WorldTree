@@ -65,6 +65,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if NightService.night_completed.is_connected(_on_night_completed):
 		NightService.night_completed.disconnect(_on_night_completed)
+	GameClockService.set_session_active(false)
 
 
 # 设置候选 Main 的世界与游戏内 UI 是否可见。
@@ -72,6 +73,8 @@ func _exit_tree() -> void:
 func set_session_visible(visible_value: bool) -> void:
 	world_root.visible = visible_value
 	ui_root.visible = visible_value
+	var clock_result := GameClockService.set_session_active(visible_value)
+	assert(clock_result.succeeded, "MainSaveCtrl：无法切换正式时钟会话：%s" % clock_result.message)
 
 
 # 同步构建不含顶层版本和保存时间的完整玩法快照。

@@ -170,6 +170,13 @@ func get_facilities_by_region(region_id: StringName) -> Array[FacilityComp]:
 	return _get_facilities_for_ids(_instance_ids_by_region.get(region_id, []))
 
 
+# 按 instance_id 文本升序返回当前会话全部有效设施副本。形参：无。
+func get_all_facilities() -> Array[FacilityComp]:
+	var instance_ids: Array = _facilities_by_instance_id.keys()
+	instance_ids.sort_custom(Callable(self, "_string_name_precedes"))
+	return _get_facilities_for_ids(instance_ids)
+
+
 # 只在指定设施类型恰好存在一个有效实例时成功。
 # facility_id：设施配置类型 ID。
 func get_unique_facility_by_type(facility_id: int) -> SystemResult:

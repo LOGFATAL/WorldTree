@@ -155,3 +155,8 @@ func _on_active_modal_changed(previous: UiStateService.ModalUi, current: UiState
 # blocked：true 消费 E、B、Esc；false 恢复正常路由。
 func set_input_blocked(blocked: bool) -> void:
 	_input_blocked = blocked
+
+
+# 返回当前正式游戏输入是否被场景事务屏蔽。形参：无。
+func is_input_blocked() -> bool:
+	return _input_blocked
