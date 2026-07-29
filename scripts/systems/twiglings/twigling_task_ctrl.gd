@@ -2005,13 +2005,13 @@ func _validate_request_update_domain(current: TwiglingWorkRequest, replacement: 
 		var current_transfer := current as TwiglingTransferRequest
 		var next_transfer := replacement as TwiglingTransferRequest
 		if next_transfer.source_selector != current_transfer.source_selector:
-			var source_validation: SystemResult = transfer_work_ctrl.validate_endpoint_candidate(
+			var source_validation: SystemResult = transfer_work_ctrl.validate_transfer_request_endpoint_candidate(
 				next_transfer.source_selector, TwiglingTransferWorkCtrl.EndpointAccess.PICKUP
 			)
 			if not source_validation.succeeded:
 				return source_validation
 		if next_transfer.destination_selector != current_transfer.destination_selector:
-			return transfer_work_ctrl.validate_endpoint_candidate(
+			return transfer_work_ctrl.validate_transfer_request_endpoint_candidate(
 				next_transfer.destination_selector, TwiglingTransferWorkCtrl.EndpointAccess.DELIVERY
 			)
 		return SystemResult.success()

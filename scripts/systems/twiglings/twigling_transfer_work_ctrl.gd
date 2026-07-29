@@ -71,10 +71,9 @@ func resolve_endpoint(endpoint: Dictionary, access: EndpointAccess = EndpointAcc
 	var facility_comp := facility_registry_ctrl.get_facility_in_region(
 		region_id, StringName(endpoint["facility_instance_id"])
 	)
-	var facility := _find_facility_save_comp(facility_comp)
-	if not is_instance_valid(facility) or not is_instance_valid(facility.facility_comp):
+	if not is_instance_valid(facility_comp):
 		return SystemResult.failure("搬运端点设施不存在。", {"reason": &"SOURCE_INVALID"})
-	var binder := _find_binder(facility, StringName(endpoint["storage_key"]))
+	var binder := _find_binder(facility_comp, StringName(endpoint["storage_key"]))
 	if not is_instance_valid(binder) or not binder.is_storage_available():
 		return SystemResult.failure("搬运端点存储当前不可用。", {"reason": &"SOURCE_INVALID"})
 	var access_validation := _validate_binder_access(binder, access)
@@ -84,7 +83,7 @@ func resolve_endpoint(endpoint: Dictionary, access: EndpointAccess = EndpointAcc
 		return SystemResult.failure("搬运端点缺少 WorkPoint。", {"reason": &"TARGET_INVALID"})
 	return SystemResult.success("搬运端点有效。", {
 		"region": region,
-		"facility": facility,
+		"facility": facility_comp,
 		"binder": binder,
 		"work_point": binder.work_point,
 	})
@@ -100,6 +99,11 @@ func validate_request_endpoints(request: TwiglingTransferRequest) -> SystemResul
 	var source_result := _find_endpoint_binder(request.source_selector)
 	if not source_result.succeeded:
 		return source_result
+	var source_policy := _validate_transfer_request_binder(
+		source_result.changes["binder"] as FacilityStorageBinder
+	)
+	if not source_policy.succeeded:
+		return source_policy
 	var source_access := _validate_binder_access(
 		source_result.changes["binder"] as FacilityStorageBinder, EndpointAccess.PICKUP
 	)
@@ -108,6 +112,11 @@ func validate_request_endpoints(request: TwiglingTransferRequest) -> SystemResul
 	var target_result := _find_endpoint_binder(request.destination_selector)
 	if not target_result.succeeded:
 		return target_result
+	var target_policy := _validate_transfer_request_binder(
+		target_result.changes["binder"] as FacilityStorageBinder
+	)
+	if not target_policy.succeeded:
+		return target_policy
 	var target_access := _validate_binder_access(
 		target_result.changes["binder"] as FacilityStorageBinder, EndpointAccess.DELIVERY
 	)
@@ -127,6 +136,18 @@ func validate_endpoint_candidate(endpoint: Dictionary, access: EndpointAccess) -
 	return _validate_binder_access(result.changes["binder"] as FacilityStorageBinder, access)
 
 
+# 验证新选择的端点符合 TransferRequest 专属候选政策。
+# endpoint/access：候选端点和 PICKUP/DELIVERY 用途。
+func validate_transfer_request_endpoint_candidate(endpoint: Dictionary, access: EndpointAccess) -> SystemResult:
+	var result := validate_endpoint_candidate(endpoint, access)
+	if not result.succeeded:
+		return result
+	var binder_result := _find_endpoint_binder(endpoint)
+	if not binder_result.succeeded:
+		return binder_result
+	return _validate_transfer_request_binder(binder_result.changes["binder"] as FacilityStorageBinder)
+
+
 # 按稳定身份返回允许指定物流用途的全部已登记设施存储端点。
 # access：必须是 PICKUP 或 DELIVERY；返回值不包含可变容器引用。
 func get_endpoint_candidates(access: EndpointAccess) -> Array[Dictionary]:
@@ -138,20 +159,21 @@ func get_endpoint_candidates(access: EndpointAccess) -> Array[Dictionary]:
 		if not is_instance_valid(region):
 			continue
 		for facility_comp: FacilityComp in facility_registry_ctrl.get_facilities_by_region(region_id):
-			var facility := _find_facility_save_comp(facility_comp)
-			if not is_instance_valid(facility) or not is_instance_valid(facility.facility_comp):
+			if not is_instance_valid(facility_comp):
 				continue
-			var info := ConfigDb.facility.get_facility(facility.facility_comp.facility_id)
+			var info := ConfigDb.facility.get_facility(facility_comp.facility_id)
 			if info == null:
 				continue
-			for binder: FacilityStorageBinder in facility.storage_binders:
+			for binder: FacilityStorageBinder in _get_transfer_binders(facility_comp):
 				if not is_instance_valid(binder) or not binder.is_storage_available() or not binder.can_serve_transfer():
+					continue
+				if not _validate_transfer_request_binder(binder).succeeded:
 					continue
 				if not _validate_binder_access(binder, access).succeeded:
 					continue
 				var endpoint := {
 					"region_id": String(region.region_id),
-					"facility_instance_id": String(facility.get_facility_instance_id()),
+					"facility_instance_id": String(facility_comp.instance_id),
 					"storage_key": String(binder.storage_key),
 				}
 				result.append({
@@ -920,10 +942,26 @@ func _find_facility_save_comp(facility_comp: FacilityComp) -> FacilitySaveComp:
 	return null
 
 
+# 返回已登记设施组合根上的搬运 Binder；世界树不拥有 FacilitySaveComp。
+# facility_comp：注册表已经完成区域和实例校验的设施身份组件。
+func _get_transfer_binders(facility_comp: FacilityComp) -> Array[FacilityStorageBinder]:
+	var result: Array[FacilityStorageBinder] = []
+	var facility := _find_facility_save_comp(facility_comp)
+	if is_instance_valid(facility):
+		result.assign(facility.storage_binders)
+		return result
+	if not is_instance_valid(facility_comp) or not is_instance_valid(facility_comp.get_parent()):
+		return result
+	for child: Node in facility_comp.get_parent().get_children():
+		if child is FacilityStorageBinder and (child as FacilityStorageBinder).facility_comp == facility_comp:
+			result.append(child as FacilityStorageBinder)
+	return result
+
+
 # 按 storage_key 查询设施存储装配器。
-# facility：区域存档组件；storage_key：稳定存储键。
-func _find_binder(facility: FacilitySaveComp, storage_key: StringName) -> FacilityStorageBinder:
-	for binder: FacilityStorageBinder in facility.storage_binders:
+# facility_comp：设施身份组件；storage_key：稳定存储键。
+func _find_binder(facility_comp: FacilityComp, storage_key: StringName) -> FacilityStorageBinder:
+	for binder: FacilityStorageBinder in _get_transfer_binders(facility_comp):
 		if is_instance_valid(binder) and binder.storage_key == storage_key:
 			return binder
 	return null
@@ -940,15 +978,14 @@ func _find_endpoint_binder(endpoint: Dictionary) -> SystemResult:
 	var facility_comp := facility_registry_ctrl.get_facility_in_region(
 		region.region_id, StringName(endpoint["facility_instance_id"])
 	)
-	var facility := _find_facility_save_comp(facility_comp)
-	if not is_instance_valid(facility):
+	if not is_instance_valid(facility_comp):
 		return SystemResult.failure("搬运端点设施不存在。")
-	var binder := _find_binder(facility, StringName(endpoint["storage_key"]))
+	var binder := _find_binder(facility_comp, StringName(endpoint["storage_key"]))
 	if not is_instance_valid(binder):
 		return SystemResult.failure("搬运端点存储组不存在。")
 	return SystemResult.success("搬运端点 Binder 有效。", {
 		"region": region,
-		"facility": facility,
+		"facility": facility_comp,
 		"binder": binder,
 	})
 
@@ -962,6 +999,17 @@ func _validate_binder_access(binder: FacilityStorageBinder, access: EndpointAcce
 		return SystemResult.failure("搬运来源端点不允许 pickup。", {"reason": &"PICKUP_FORBIDDEN"})
 	if access == EndpointAccess.DELIVERY and not binder.can_transfer_delivery():
 		return SystemResult.failure("搬运目标端点不允许 delivery。", {"reason": &"DELIVERY_FORBIDDEN"})
+	return SystemResult.success()
+
+
+# 排除世界树中央淡水唯一真相；其他 Binder 继续服从通用物流权限。
+# binder：已经按稳定身份解析的设施存储组。
+func _validate_transfer_request_binder(binder: FacilityStorageBinder) -> SystemResult:
+	if not is_instance_valid(binder) or not is_instance_valid(binder.get_parent()):
+		return SystemResult.failure("搬运端点存储组无效。")
+	for child: Node in binder.get_parent().get_children():
+		if child is WorldTreeCtrl and (child as WorldTreeCtrl).water_storage_binder == binder:
+			return SystemResult.failure("世界树中央水槽不属于搬运需求端点。", {"reason": &"TRANSFER_FORBIDDEN"})
 	return SystemResult.success()
 
 
