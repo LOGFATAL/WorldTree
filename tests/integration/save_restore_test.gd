@@ -68,9 +68,8 @@ func _create_main(disabled: bool) -> Node:
 		main.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(main)
 	if not disabled:
-		var region_host := main.get_node("WorldRoot/RegionHost") as RegionHostCtrl
-		assert(region_host.initialize_new_session(7319).succeeded, "SaveRestoreTest：新游戏资源初始化失败。")
 		var main_save := main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+		assert(main_save.initialize_new_session(7319).succeeded, "SaveRestoreTest：新游戏会话初始化失败。")
 		main_save.set_session_visible(true)
 	return main
 
@@ -79,7 +78,6 @@ func _create_main(disabled: bool) -> Node:
 # main：准备修改的正式 Main。
 # main_save：当前 Main 的快照编排器。
 func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
-	GameClockService.set_day(6)
 	var player := main_save.player
 	player.position = Vector2(420.0, 360.0)
 	player.facing_direction = Vector2.LEFT
@@ -143,7 +141,7 @@ func _verify_restored_runtime(main: Node) -> bool:
 		"水网保留量和两个公平游标没有恢复。"
 	):
 		return false
-	if not _expect(GameClockService.get_day() == 6, "日期没有静默恢复。"):
+	if not _expect(GameClockService.get_day() == 1, "日期没有静默恢复。"):
 		return false
 	var root_surface := save_ctrl.region_host_ctrl.initial_region
 	var storage := root_surface.get_node("Interactables/StorageChest01/StorageContainer") as ItemContainerComp

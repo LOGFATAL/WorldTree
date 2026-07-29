@@ -28,6 +28,7 @@
 [ext_resource type="Script" path="res://scripts/systems/facilities/facility_registry_ctrl.gd" id="18_facility_registry"]
 [ext_resource type="Script" path="res://scripts/systems/water/water_network_ctrl.gd" id="19_water_network"]
 [ext_resource type="Script" path="res://scripts/systems/time/sleep_transition_ctrl.gd" id="20_sleep_transition"]
+[ext_resource type="Script" path="res://scripts/systems/weather/weather_ctrl.gd" id="21_weather"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -40,6 +41,9 @@ script = ExtResource("18_facility_registry")
 script = ExtResource("19_water_network")
 facility_registry_ctrl = NodePath("../FacilityRegistryCtrl")
 main_save_ctrl = NodePath("../MainSaveCtrl")
+
+[node name="WeatherCtrl" type="Node" parent="ServicesRoot"]
+script = ExtResource("21_weather")
 
 [node name="WorldUnlockCtrl" type="Node" parent="ServicesRoot" unique_id=108585984 node_paths=PackedStringArray("region_host_ctrl")]
 script = ExtResource("1_g3loi")
@@ -78,7 +82,7 @@ twigling_roster_ctrl = NodePath("../../TwiglingRosterCtrl")
 player = NodePath("../../../WorldRoot/ActorsRoot/Player")
 water_network_ctrl = NodePath("../../WaterNetworkCtrl")
 
-[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "water_network_ctrl", "world_unlock_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "world_root", "ui_root")]
+[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "water_network_ctrl", "world_unlock_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "weather_ctrl", "world_root", "ui_root")]
 script = ExtResource("9_save")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 player = NodePath("../../WorldRoot/ActorsRoot/Player")
@@ -88,6 +92,7 @@ world_unlock_ctrl = NodePath("../WorldUnlockCtrl")
 item_ui_session = NodePath("../../UiRoot/ItemUiSession")
 twigling_roster_ctrl = NodePath("../TwiglingRosterCtrl")
 twigling_task_ctrl = NodePath("../TwiglingTaskCtrl")
+weather_ctrl = NodePath("../WeatherCtrl")
 twig_nest_ctrl = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/Interactables/TwigNest01/TwigNestCtrl")
 world_root = NodePath("../../WorldRoot")
 ui_root = NodePath("../../UiRoot")

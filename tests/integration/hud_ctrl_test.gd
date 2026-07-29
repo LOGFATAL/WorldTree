@@ -15,8 +15,9 @@ func _ready() -> void:
 	add_child(hud)
 	var day_label := hud.get_node("DayLabel") as Label
 	var feedback_label := hud.get_node("FeedbackLabel") as Label
+	var weather_label := hud.get_node("WeatherLabel") as Label
 
-	if not _expect(hud.get_child_count() == 2, "HUD 应该只保留 DayLabel 和 FeedbackLabel。"):
+	if not _expect(hud.get_child_count() == 3 and weather_label != null, "HUD 应该保留日期、天气和反馈标签。"):
 		return
 	if not _expect(
 		day_label.text == "第 7 天 06:00 清晨" and feedback_label.text == "HUD 初始反馈",

@@ -32,6 +32,10 @@ var _completed_summaries: Array[Dictionary] = []
 # 依次验证无升级夜晚、待升级夜晚、重复结算、注销和重复注册。形参：无。
 func _ready() -> void:
 	GameClockService.reset_clock()
+	var weather := WeatherCtrl.new()
+	add_child(weather)
+	assert(weather.initialize_new_game(7319).succeeded, "NightServiceTest：天气初始化失败。")
+	assert(NightService.register_weather_ctrl(weather), "NightServiceTest：天气注册失败。")
 	FeedbackService.clear_message()
 	NightService.night_started.connect(_on_night_started)
 	NightService.night_completed.connect(_on_night_completed)

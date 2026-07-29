@@ -47,6 +47,45 @@ func get_placements_for_region(region_id: StringName) -> Array[GlobalConfig.Reso
 	return result
 
 
+# 验证投放模式、季节位标记、天气规则及普通刷新字段互斥。
+# world_repo：已经通过天气目录验证的世界配置仓库。
+func validate_catalog(world_repo: WorldConfigRepo) -> SystemResult:
+	if world_repo == null:
+		return SystemResult.failure("资源投放配置缺少天气目录。")
+	for placement: GlobalConfig.ResourcePlacement in _tables.TbPlacement.get_data_list():
+		if placement.id <= 0 or placement.resource_id <= 0 or placement.cap < 0:
+			return SystemResult.failure("资源投放规则身份、资源点或种群上限无效。")
+		if get_point(placement.resource_id) == null:
+			return SystemResult.failure("资源投放规则引用了不存在的资源点。")
+		var seen_weather: Dictionary[int, bool] = {}
+		for rule: GlobalConfig.ResWeatherRule in placement.weather_gen_rule:
+			if world_repo.get_weather(rule.weather) == null or seen_weather.has(rule.weather):
+				return SystemResult.failure("资源投放规则包含无效或重复天气。")
+			if rule.amend_days < 1 or rule.effect_days < 1:
+				return SystemResult.failure("资源天气规则的修正或持续天数无效。")
+			seen_weather[rule.weather] = true
+		match placement.mode:
+			GlobalConfig.ResGenMode.INITIAL:
+				if placement.min_days != 0 or placement.max_days != 0 or not placement.weather_gen_rule.is_empty():
+					return SystemResult.failure("INITIAL 投放规则字段组合无效。")
+				if placement.season != 0:
+					return SystemResult.failure("INITIAL 投放规则不能配置季节掩码。")
+			GlobalConfig.ResGenMode.RESPAWN:
+				if placement.min_days < 1 or placement.min_days > placement.max_days or placement.season != 0:
+					return SystemResult.failure("RESPAWN 投放规则字段组合无效。")
+				for rule: GlobalConfig.ResWeatherRule in placement.weather_gen_rule:
+					if rule.amend_days > placement.min_days:
+						return SystemResult.failure("RESPAWN 天气修正不能慢于普通最短刷新。")
+			GlobalConfig.ResGenMode.WEATHER:
+				if placement.min_days != 0 or placement.max_days != 0 or placement.season == 0:
+					return SystemResult.failure("WEATHER 投放规则刷新区间或季节掩码无效。")
+				if placement.slot_group.is_empty() or placement.weather_gen_rule.is_empty():
+					return SystemResult.failure("WEATHER 投放规则必须提供槽位组和天气规则。")
+			_:
+				return SystemResult.failure("资源投放规则生成模式无效。")
+	return SystemResult.success("资源投放目录配置有效。")
+
+
 # 从完整 placement 表建立 region_id 索引。
 # 形参：无。
 func _build_placement_index() -> void:

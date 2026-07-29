@@ -23,6 +23,7 @@
 [ext_resource type="Script" path="res://scripts/components/navigation_blocker_comp.gd" id="19_navigation_blocker"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/twig_nest.tscn" id="20_twig_nest"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/task_board.tscn" id="21_task_board"]
+[ext_resource type="Script" path="res://scripts/systems/weather/weather_view_ctrl.gd" id="22_weather_view"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_wxuo1"]
 size = Vector2(160, 32)
@@ -68,6 +69,13 @@ facilities = [NodePath("../Interactables/StorageChest01/FacilitySaveComp"), Node
 
 [node name="MapLayers" parent="." unique_id=1595042395 instance=ExtResource("13_surface_layers")]
 
+[node name="WeatherCanvasModulate" type="CanvasModulate" parent="."]
+
+[node name="WeatherViewCtrl" type="Node2D" parent="." node_paths=PackedStringArray("region_ctrl", "canvas_modulate")]
+z_index = 100
+script = ExtResource("22_weather_view")
+region_ctrl = NodePath("..")
+canvas_modulate = NodePath("../WeatherCanvasModulate")
 [node name="SetPieces" type="Node2D" parent="." unique_id=13032141]
 y_sort_enabled = true
 
@@ -172,6 +180,23 @@ y_sort_enabled = true
 position = Vector2(384, 512)
 script = ExtResource("16_resource_slot")
 fixed_rule_id = 1000
+
+[node name="WeatherSlots" type="Node2D" parent="ResourceSpawnSlots"]
+
+[node name="WeatherSlot01" type="Marker2D" parent="ResourceSpawnSlots/WeatherSlots"]
+position = Vector2(352, 384)
+script = ExtResource("16_resource_slot")
+slot_group = &"weather"
+
+[node name="WeatherSlot02" type="Marker2D" parent="ResourceSpawnSlots/WeatherSlots"]
+position = Vector2(672, 400)
+script = ExtResource("16_resource_slot")
+slot_group = &"weather"
+
+[node name="WeatherSlot03" type="Marker2D" parent="ResourceSpawnSlots/WeatherSlots"]
+position = Vector2(736, 464)
+script = ExtResource("16_resource_slot")
+slot_group = &"weather"
 
 [node name="ResourcePoints" type="Node2D" parent="."]
 y_sort_enabled = true

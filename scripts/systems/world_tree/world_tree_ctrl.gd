@@ -87,7 +87,7 @@ func get_next_level() -> int:
 
 
 # 查询下一目标等级的升级配置；返回 null 表示已经满级。形参：无。
-func get_next_upgrade_info() -> GlobalConfig.UpgradeInfo:
+func get_next_upgrade_info() -> GlobalConfig.CondVec:
 	return ConfigDb.facility.get_upgrade_info(facility_comp.facility_id, get_next_level())
 
 
@@ -388,7 +388,7 @@ func _is_saved_integer(value: Variant, minimum: int) -> bool:
 
 # 汇总升级配置中的重复物品消耗。
 # info：下一目标等级对应的升级配置。
-func _build_upgrade_costs(info: GlobalConfig.UpgradeInfo) -> Dictionary[int, int]:
+func _build_upgrade_costs(info: GlobalConfig.CondVec) -> Dictionary[int, int]:
 	assert(info != null, "WorldTreeCtrl：升级配置不能为空。")
 
 	var costs: Dictionary[int, int] = {}

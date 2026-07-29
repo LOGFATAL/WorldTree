@@ -28,11 +28,14 @@ func install() -> void:
 	placement = GlobalConfig.ResourcePlacement.new({
 		"id": RULE_ID,
 		"region_id": String(REGION_ID),
-		"resource_point_id": POINT_ID,
+		"resource_id": POINT_ID,
 		"slot_group": String(SLOT_GROUP),
-		"population_cap": 2,
-		"respawn_min_days": 1,
-		"respawn_max_days": 2,
+		"cap": 2,
+		"min_days": 1,
+		"max_days": 2,
+		"mode": GlobalConfig.ResGenMode.RESPAWN,
+		"season": 0,
+		"weather_gen_rule": [],
 	})
 	ConfigDb.resource_point._tables.TbPoint.get_data_map()[POINT_ID] = point_info
 	ConfigDb.resource_point._tables.TbPoint.get_data_list().append(point_info)

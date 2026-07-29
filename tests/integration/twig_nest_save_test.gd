@@ -373,6 +373,8 @@ func _create_main(disabled: bool) -> Node:
 	if not disabled:
 		var region_host := main.get_node("WorldRoot/RegionHost") as RegionHostCtrl
 		assert(region_host.initialize_new_session(380042).succeeded, "TwigNestSaveTest：新区域会话初始化失败。")
+		var weather_ctrl := main.get_node("ServicesRoot/WeatherCtrl") as WeatherCtrl
+		assert(weather_ctrl.initialize_new_game(380042).succeeded, "TwigNestSaveTest：天气初始化失败。")
 		var main_save := main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
 		main_save.set_session_visible(true)
 	return main

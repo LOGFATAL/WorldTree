@@ -11,6 +11,7 @@
 [ext_resource type="Resource" path="res://data/definitions/resources/resource_point_scene_catalog.tres" id="9_resource_catalog"]
 [ext_resource type="Script" path="res://scripts/world/resources/resource_spawn_slot.gd" id="10_spawn_slot"]
 [ext_resource type="Script" path="res://scripts/world/navigation/region_navigation_ctrl.gd" id="11_navigation"]
+[ext_resource type="Script" path="res://scripts/systems/weather/weather_view_ctrl.gd" id="12_weather_view"]
 
 [node name="BackMountain" type="Node2D" unique_id=92921386 node_paths=PackedStringArray("map_layers", "actors", "spawn_points", "region_unlock_ctrl", "region_save_ctrl", "region_drop_ctrl", "region_resource_ctrl", "region_navigation_ctrl")]
 script = ExtResource("1_m88q3")
@@ -44,6 +45,13 @@ scene_catalog = ExtResource("9_resource_catalog")
 
 [node name="MapLayers" parent="." unique_id=456770353 instance=ExtResource("2_m88q3")]
 
+[node name="WeatherCanvasModulate" type="CanvasModulate" parent="."]
+
+[node name="WeatherViewCtrl" type="Node2D" parent="." node_paths=PackedStringArray("region_ctrl", "canvas_modulate")]
+z_index = 100
+script = ExtResource("12_weather_view")
+region_ctrl = NodePath("..")
+canvas_modulate = NodePath("../WeatherCanvasModulate")
 [node name="SetPieces" type="Node2D" parent="." unique_id=731751347]
 y_sort_enabled = true
 

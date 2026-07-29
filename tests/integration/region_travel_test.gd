@@ -49,7 +49,7 @@ func _ready() -> void:
 	add_child(_main)
 	await get_tree().process_frame
 	_bind_runtime_refs()
-	if not _expect(_host.initialize_new_session(7319).succeeded, "区域旅行测试应该初始化新游戏区域资源。"):
+	if not _expect((_main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl).initialize_new_session(7319).succeeded, "区域旅行测试应该初始化新游戏区域资源。"):
 		return
 
 	if not _test_initial_contract():
@@ -539,7 +539,8 @@ func _replace_main() -> bool:
 	add_child(_main)
 	await get_tree().process_frame
 	_bind_runtime_refs()
-	if not _expect(_host.initialize_new_session(7319).succeeded, "替换 Main 后应该重新初始化区域资源。"):
+	GameClockService.reset_clock()
+	if not _expect((_main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl).initialize_new_session(7319).succeeded, "替换 Main 后应该重新初始化区域资源。"):
 		return false
 	return _expect(_host.get_active_region_id() == &"root_surface", "替换 Main 后应该重新进入地表区域。")
 

@@ -84,7 +84,7 @@ func _test_water_shortage_is_atomic() -> bool:
 func _test_duplicate_costs_are_aggregated() -> bool:
 	var fixture := _make_fixture()
 	var ctrl := fixture.ctrl as WorldTreeCtrl
-	var info := GlobalConfig.UpgradeInfo.new({
+	var info := GlobalConfig.CondVec.new({
 		"conds": [
 			{"target_id": 1003, "target_value": 1, "opt": GlobalConfig.CondOpt.CONSUME, "type": GlobalConfig.CondType.ITEM},
 			{"target_id": 1003, "target_value": 2, "opt": GlobalConfig.CondOpt.CONSUME, "type": GlobalConfig.CondType.ITEM},

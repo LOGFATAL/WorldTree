@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 15
+const CURRENT_SCHEMA_VERSION: int = 16
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -365,6 +365,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		"saved_at_utc",
 		"summary",
 		"clock",
+		"weather",
 		"session",
 		"player",
 		"world_tree",
@@ -387,7 +388,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		return SystemResult.failure("存档包含无法写入 JSON 的值。")
 
 	for section_name: String in [
-		"summary", "clock", "session", "player", "world_tree", "water_network", "world_unlock", "twiglings",
+		"summary", "clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock", "twiglings",
 		"twigling_tasks", "twig_nest", "regions"
 	]:
 		if not snapshot[section_name] is Dictionary:
@@ -400,6 +401,9 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	if not clock_result.succeeded:
 		return clock_result
 	var session_result := _validate_session(snapshot["session"] as Dictionary, snapshot["regions"] as Dictionary)
+	var weather_result := _validate_weather(snapshot["weather"] as Dictionary)
+	if not weather_result.succeeded:
+		return weather_result
 	if not session_result.succeeded:
 		return session_result
 	var player_result := _validate_player(snapshot["player"] as Dictionary)
@@ -574,6 +578,29 @@ func _validate_clock(data: Dictionary) -> SystemResult:
 	return SystemResult.success()
 
 
+# 验证天气分区的 JSON 基础结构；天气目录、季节和 miss 领域合同由 WeatherCtrl 负责。
+# data：weather 分区。
+func _validate_weather(data: Dictionary) -> SystemResult:
+	if not _has_exact_keys(data, ["current_weather", "forecast_weather", "forecast_day", "miss_counts"]):
+		return SystemResult.failure("存档 weather 字段无效。")
+	if not _is_integer_value(data["current_weather"]) or int(data["current_weather"]) < 0:
+		return SystemResult.failure("存档 weather.current_weather 无效。")
+	if not _is_integer_value(data["forecast_weather"]) or int(data["forecast_weather"]) < 0:
+		return SystemResult.failure("存档 weather.forecast_weather 无效。")
+	if not _is_positive_integer(data["forecast_day"]):
+		return SystemResult.failure("存档 weather.forecast_day 无效。")
+	if not data["miss_counts"] is Dictionary or (data["miss_counts"] as Dictionary).is_empty():
+		return SystemResult.failure("存档 weather.miss_counts 无效。")
+	for raw_weather_id: Variant in (data["miss_counts"] as Dictionary).keys():
+		if not raw_weather_id is String or not String(raw_weather_id).is_valid_int() or int(raw_weather_id) < 0:
+			return SystemResult.failure("存档 weather.miss_counts 天气 ID 无效。")
+		var miss_count: Variant = (data["miss_counts"] as Dictionary)[raw_weather_id]
+		if not _is_integer_value(miss_count) or int(miss_count) < 0:
+			return SystemResult.failure("存档 weather.miss_counts 缺席计数无效。")
+	return SystemResult.success()
+
+
+
 # 验证活动区域、回退点、已访问区域及 regions 键集合。
 # data：session 分区。
 # regions：完整区域快照字典。
@@ -712,10 +739,11 @@ func _validate_region_resources(raw_data: Variant) -> SystemResult:
 		"pending_respawns",
 		"next_resource_instance_index",
 		"next_respawn_ticket_index",
+		"weather_effects",
 	]
 	if not _has_exact_keys(data, keys):
 		return SystemResult.failure("resources 字段不完整或包含未知字段。")
-	for field: String in ["initialized_rule_ids", "active_resources", "pending_respawns"]:
+	for field: String in ["initialized_rule_ids", "active_resources", "pending_respawns", "weather_effects"]:
 		if not data[field] is Array:
 			return SystemResult.failure("resources.%s 必须是 Array。" % field)
 	if not _is_positive_integer(data["next_resource_instance_index"]):

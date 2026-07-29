@@ -50,6 +50,9 @@ func _ready() -> void:
 	if not _expect(region_host.initialize_new_session(380039).succeeded, "事务测试无法初始化正式区域会话。"):
 		return
 
+	var weather_ctrl := main.get_node("ServicesRoot/WeatherCtrl") as WeatherCtrl
+	assert(weather_ctrl.initialize_new_game(380039).succeeded, "TwigNestAtomicityTest：天气初始化失败。")
+
 	var root_surface := region_host.get_registered_region(&"root_surface")
 	var nest_root := root_surface.get_node("Interactables/TwigNest01")
 	var world_tree := root_surface.get_node("SetPieces/WorldTreeRoot/WorldTreeCtrl") as WorldTreeCtrl

@@ -714,6 +714,12 @@ func prepare_visited_regions(region_ids: Array) -> SystemResult:
 
 # 导出活动区域、回退出生点和稳定排序后的已访问区域。
 # 形参：无。
+# 返回当前会话的稳定 world_seed；未初始化时为 0。
+# 形参：无。
+func get_world_seed() -> int:
+	return _world_seed
+
+
 func get_save_data() -> Dictionary:
 	var active_region_id := get_active_region_id()
 	return {

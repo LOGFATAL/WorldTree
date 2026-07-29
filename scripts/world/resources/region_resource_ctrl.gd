@@ -51,6 +51,9 @@ var _active_resources: Dictionary[StringName, ResourcePointComp] = {}
 # 稳定刷新记录 ID 到待刷新数据的索引。
 var _pending_respawns: Dictionary[StringName, Dictionary] = {}
 
+
+# placement 规则 ID 到当前天气效果窗口的索引。
+var _weather_effects: Dictionary[int, Dictionary] = {}
 # 已完成首次生成或恢复的投放规则 ID 集合。
 var _initialized_rule_ids: Dictionary[int, bool] = {}
 
@@ -88,7 +91,7 @@ func validate_contract() -> SystemResult:
 	var random_capacity: Dictionary[StringName, int] = {}
 	for rule_id: int in _get_sorted_rule_ids():
 		var rule := _rules[rule_id]
-		var point_info := ConfigDb.resource_point.get_point(rule.resource_point_id)
+		var point_info := ConfigDb.resource_point.get_point(rule.resource_id)
 		if point_info == null:
 			return SystemResult.failure("资源投放规则引用了不存在的资源点。")
 		if point_info.time_cost <= 0.0 or point_info.max_harvests < 0 or point_info.outputs.is_empty():
@@ -96,21 +99,21 @@ func validate_contract() -> SystemResult:
 		for output: GlobalConfig.ItemPair in point_info.outputs:
 			if output.amount <= 0 or ConfigDb.item.get_item(output.id) == null:
 				return SystemResult.failure("资源点产物配置无效。")
-		if scene_catalog.get_scene(rule.resource_point_id) == null:
-			return SystemResult.failure("资源点场景目录缺少配置 ID %d。" % rule.resource_point_id)
-		if rule.population_cap < 0:
+		if scene_catalog.get_scene(rule.resource_id) == null:
+			return SystemResult.failure("资源点场景目录缺少配置 ID %d。" % rule.resource_id)
+		if rule.cap < 0:
 			return SystemResult.failure("资源投放规则 population_cap 不能为负数。")
-		var permanent := rule.respawn_min_days == 0 and rule.respawn_max_days == 0
-		if not permanent and (rule.respawn_min_days < 1 or rule.respawn_min_days > rule.respawn_max_days):
+		var permanent := rule.min_days == 0 and rule.max_days == 0
+		if not permanent and (rule.min_days < 1 or rule.min_days > rule.max_days):
 			return SystemResult.failure("资源投放规则刷新区间无效。")
 
 		var group := StringName(rule.slot_group)
 		if group.is_empty():
 			var fixed_slots := _get_fixed_slots(rule.id)
-			if fixed_slots.size() < rule.population_cap:
+			if fixed_slots.size() < rule.cap:
 				return SystemResult.failure("固定资源规则缺少足够槽位。")
 		else:
-			random_capacity[group] = int(random_capacity.get(group, 0)) + rule.population_cap
+			random_capacity[group] = int(random_capacity.get(group, 0)) + rule.cap
 
 	for group: StringName in random_capacity:
 		if int(random_capacity[group]) > _get_random_slots(group).size():
@@ -129,11 +132,14 @@ func initialize_new_region(world_seed: int) -> SystemResult:
 
 	for rule_id: int in _get_sorted_rule_ids():
 		var rule := _rules[rule_id]
+		if rule.mode == GlobalConfig.ResGenMode.WEATHER:
+			_initialized_rule_ids[rule.id] = true
+			continue
 		var slots := _select_initial_slots(rule)
-		if slots.size() < rule.population_cap:
+		if slots.size() < rule.cap:
 			_reset_uncommitted_runtime()
 			return SystemResult.failure("区域资源初始槽位不足。")
-		for index in rule.population_cap:
+		for index in rule.cap:
 			var instance_id := _allocate_resource_instance_id()
 			if instance_id.is_empty():
 				_reset_uncommitted_runtime()
@@ -145,6 +151,10 @@ func initialize_new_region(world_seed: int) -> SystemResult:
 		_initialized_rule_ids[rule.id] = true
 
 	_initialized = true
+	var weather_ctrl := _get_weather_ctrl()
+	if is_instance_valid(weather_ctrl) and weather_ctrl.is_initialized():
+		_apply_weather_effects(GameClockService.get_day(), weather_ctrl.current_weather)
+		_process_weather_refills(GameClockService.get_day(), GameClockService.get_current_season())
 	return SystemResult.success("区域资源初始化完成。")
 
 
@@ -168,23 +178,32 @@ func prepare_depletion(resource_point: ResourcePointComp, rule_id: int, slot_id:
 	if _active_resources.get(instance_id) != resource_point or _slot_occupants.get(slot_id) != instance_id:
 		return SystemResult.failure("资源点不属于当前活动索引。")
 	var rule := _rules.get(rule_id) as GlobalConfig.ResourcePlacement
-	if rule == null or resource_point.get_interaction_object_id() != rule.resource_point_id:
+	if rule == null or resource_point.get_interaction_object_id() != rule.resource_id:
 		return SystemResult.failure("资源点与投放规则不一致。")
 
 	var ticket: Dictionary = {}
-	if rule.respawn_min_days > 0:
+	if rule.mode == GlobalConfig.ResGenMode.RESPAWN:
 		if next_respawn_ticket_index >= MAX_COUNTER_VALUE:
 			return SystemResult.failure("区域资源刷新编号已耗尽。")
 		var ticket_id := _format_ticket_id(next_respawn_ticket_index)
 		if _pending_respawns.has(ticket_id):
 			return SystemResult.failure("区域资源刷新编号重复。")
 		var rng := _make_rng("respawn_wait|%s" % ticket_id)
+		var depleted_day := GameClockService.get_day()
+		var rolled_days := rng.randi_range(rule.min_days, rule.max_days)
+		var effective_due_day := depleted_day + rolled_days
+		var effect := _get_active_weather_effect(rule.id, depleted_day)
+		if not effect.is_empty():
+			var effect_rule := _get_effect_rule(rule, int(effect["weather"]))
+			if effect_rule != null:
+				effective_due_day = mini(effective_due_day, depleted_day + effect_rule.amend_days)
 		ticket = {
 			"ticket_id": String(ticket_id),
 			"rule_id": rule.id,
-			"resource_point_id": rule.resource_point_id,
-			"depleted_day": GameClockService.get_day(),
-			"rolled_respawn_days": rng.randi_range(rule.respawn_min_days, rule.respawn_max_days),
+			"resource_point_id": rule.resource_id,
+			"depleted_day": depleted_day,
+			"rolled_respawn_days": rolled_days,
+			"effective_due_day": effective_due_day,
 		}
 
 	return SystemResult.success("资源耗尽计划已经准备。", {
@@ -250,10 +269,12 @@ func build_save_data(allowed_reservation_counts: Dictionary = {}) -> SystemResul
 	var tickets: Array[Dictionary] = []
 	for ticket_id: StringName in _get_sorted_ticket_ids():
 		tickets.append((_pending_respawns[ticket_id] as Dictionary).duplicate(true))
+	var weather_effects := _get_sorted_weather_effects()
 	return SystemResult.success("区域资源快照已经构建。", {"resources": {
 		"initialized_rule_ids": _get_sorted_initialized_rule_ids(),
 		"active_resources": active_data,
 		"pending_respawns": tickets,
+		"weather_effects": weather_effects,
 		"next_resource_instance_index": next_resource_instance_index,
 		"next_respawn_ticket_index": next_respawn_ticket_index,
 	}})
@@ -261,14 +282,15 @@ func build_save_data(allowed_reservation_counts: Dictionary = {}) -> SystemResul
 
 # 无副作用验证资源快照的字段、规则、槽位、种群和单调计数器。
 # data：当前区域 resources 分区。
-func can_load_save_data(data: Dictionary) -> SystemResult:
-	if data.size() != 5 or not data.has_all([
+func can_load_save_data(data: Dictionary, saved_day: int = GameClockService.get_day()) -> SystemResult:
+	if data.size() != 6 or not data.has_all([
 		"initialized_rule_ids", "active_resources", "pending_respawns",
-		"next_resource_instance_index", "next_respawn_ticket_index"
+		"next_resource_instance_index", "next_respawn_ticket_index", "weather_effects"
 	]):
 		return SystemResult.failure("区域资源存档字段无效。")
 	var arrays_valid := data["initialized_rule_ids"] is Array and data["active_resources"] is Array
 	arrays_valid = arrays_valid and data["pending_respawns"] is Array
+	arrays_valid = arrays_valid and data["weather_effects"] is Array
 	if not arrays_valid:
 		return SystemResult.failure("区域资源存档集合类型无效。")
 	var counters_valid := _is_positive_integer(data["next_resource_instance_index"])
@@ -282,14 +304,22 @@ func can_load_save_data(data: Dictionary) -> SystemResult:
 			return SystemResult.failure("区域资源存档包含非法初始化规则。")
 		known_rules[int(raw_rule_id)] = true
 	if known_rules.size() != _rules.size():
+
 		return SystemResult.failure("区域资源存档规则集合与当前配置不一致。")
+	var effect_rule_ids: Dictionary[int, bool] = {}
+	for raw_effect: Variant in data["weather_effects"]:
+		var effect_validation := _validate_saved_weather_effect(raw_effect, saved_day, effect_rule_ids)
+		if not effect_validation.succeeded:
+			return effect_validation
+
+		continue
 
 	var occupied_slots: Dictionary[StringName, bool] = {}
 	var instance_ids: Dictionary[StringName, bool] = {}
 	var population_by_rule: Dictionary[int, int] = {}
 	var max_resource_index := 0
 	for raw_resource: Variant in data["active_resources"]:
-		var validation := _validate_saved_resource(raw_resource, occupied_slots, instance_ids)
+		var validation := _validate_saved_resource(raw_resource, occupied_slots, instance_ids, saved_day)
 		if not validation.succeeded:
 			return validation
 		var resource_data := raw_resource as Dictionary
@@ -300,7 +330,7 @@ func can_load_save_data(data: Dictionary) -> SystemResult:
 	var ticket_ids: Dictionary[StringName, bool] = {}
 	var max_ticket_index := 0
 	for raw_ticket: Variant in data["pending_respawns"]:
-		var validation := _validate_saved_ticket(raw_ticket, ticket_ids)
+		var validation := _validate_saved_ticket(raw_ticket, ticket_ids, saved_day)
 		if not validation.succeeded:
 			return validation
 		var ticket_data := raw_ticket as Dictionary
@@ -310,7 +340,17 @@ func can_load_save_data(data: Dictionary) -> SystemResult:
 
 	for rule_id: int in _get_sorted_rule_ids():
 		var rule := _rules[rule_id]
-		if int(population_by_rule.get(rule_id, 0)) != rule.population_cap:
+		var population := int(population_by_rule.get(rule_id, 0))
+		match rule.mode:
+			GlobalConfig.ResGenMode.INITIAL, GlobalConfig.ResGenMode.WEATHER:
+				if population > rule.cap:
+					return SystemResult.failure("区域资源存档违反种群上限。")
+			GlobalConfig.ResGenMode.RESPAWN:
+				if population != rule.cap:
+					return SystemResult.failure("区域可刷新资源快照缺少实例或待刷新记录。")
+			_:
+				return SystemResult.failure("区域资源存档包含未知生成模式。")
+		if rule.mode == GlobalConfig.ResGenMode.RESPAWN and population != rule.cap:
 			return SystemResult.failure("区域资源存档违反种群上限。")
 	if int(data["next_resource_instance_index"]) <= max_resource_index:
 		return SystemResult.failure("区域资源实例计数器发生回退。")
@@ -332,6 +372,13 @@ func load_save_data(data: Dictionary) -> SystemResult:
 	next_respawn_ticket_index = int(data["next_respawn_ticket_index"])
 	for raw_rule_id: Variant in data["initialized_rule_ids"]:
 		_initialized_rule_ids[int(raw_rule_id)] = true
+	for raw_effect: Variant in data["weather_effects"]:
+		var effect_data := raw_effect as Dictionary
+		_weather_effects[int(effect_data["rule_id"])] = {
+			"weather": int(effect_data["weather"]),
+			"ends_on_day": int(effect_data["ends_on_day"]),
+			"next_weather_refill_day": int(effect_data["next_weather_refill_day"]),
+		}
 	for raw_resource: Variant in data["active_resources"]:
 		var resource_data := raw_resource as Dictionary
 		var rule := _rules[int(resource_data["placement_rule_id"])]
@@ -391,13 +438,17 @@ func get_active_resources(resource_point_id: int) -> Array[ResourcePointComp]:
 func _on_day_changed(day: int) -> void:
 	if not _initialized:
 		return
+	var weather_ctrl := _get_weather_ctrl()
+	if is_instance_valid(weather_ctrl) and weather_ctrl.is_initialized():
+		_apply_weather_effects(day, weather_ctrl.current_weather)
+		_process_weather_refills(day, GameClockService.get_current_season())
 	var due_tickets: Array[Dictionary] = []
 	for ticket: Dictionary in _pending_respawns.values():
-		if day >= int(ticket["depleted_day"]) + int(ticket["rolled_respawn_days"]):
+		if day >= int(ticket["effective_due_day"]):
 			due_tickets.append(ticket)
 	due_tickets.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
-		var left_day := int(left["depleted_day"]) + int(left["rolled_respawn_days"])
-		var right_day := int(right["depleted_day"]) + int(right["rolled_respawn_days"])
+		var left_day := int(left["effective_due_day"])
+		var right_day := int(right["effective_due_day"])
 		return left_day < right_day or (left_day == right_day and String(left["ticket_id"]) < String(right["ticket_id"]))
 	)
 
@@ -423,6 +474,161 @@ func _on_day_changed(day: int) -> void:
 
 # 从 ConfigDb 和场景节点建立区域规则与稳定槽位索引。
 # 形参：无。
+# 返回当前场景中唯一已装配的天气控制器；资源夹具允许没有天气控制器。
+# 形参：无。
+func _get_weather_ctrl() -> WeatherCtrl:
+	if not is_inside_tree():
+		return null
+	return get_tree().get_first_node_in_group(&"weather_ctrl") as WeatherCtrl
+
+
+# 返回当前 placement 对指定天气的效果定义；不匹配时返回 null。
+# rule：当前资源投放规则；weather_id：已经提交的稳定天气 ID。
+func _get_effect_rule(rule: GlobalConfig.ResourcePlacement, weather_id: int) -> GlobalConfig.ResWeatherRule:
+	for effect_rule: GlobalConfig.ResWeatherRule in rule.weather_gen_rule:
+		if effect_rule.weather == weather_id:
+			return effect_rule
+	return null
+
+
+# 返回尚未到期的 placement 天气效果快照；过期效果视为不存在。
+# rule_id：投放规则稳定 ID；day：当前玩法日。
+func _get_active_weather_effect(rule_id: int, day: int) -> Dictionary:
+	var effect := _weather_effects.get(rule_id, {}) as Dictionary
+	if effect.is_empty() or day > int(effect["ends_on_day"]):
+		return {}
+	return effect.duplicate(true)
+# 按已经提交的当天天气开启或覆盖效果，并在换季时清理 WEATHER 规则。
+# day：当前玩法日；current_weather_value：WeatherCtrl 已提交的天气 ID。
+func _apply_weather_effects(day: int, current_weather_value: int) -> void:
+	var season := GameClockService.get_season_for_day(day)
+	for rule_id: int in _get_sorted_rule_ids():
+		var rule := _rules[rule_id]
+		if rule.mode == GlobalConfig.ResGenMode.WEATHER and (rule.season & season) == 0:
+			_weather_effects.erase(rule.id)
+			_remove_weather_resources_for_rule(rule.id)
+			continue
+		var effect_rule := _get_effect_rule(rule, current_weather_value)
+		if effect_rule == null:
+			continue
+		_weather_effects[rule.id] = {
+			"weather": current_weather_value,
+			"ends_on_day": day + effect_rule.effect_days - 1,
+			"next_weather_refill_day": day + effect_rule.amend_days,
+		}
+		if rule.mode == GlobalConfig.ResGenMode.RESPAWN:
+			_shorten_pending_respawns(rule.id, day + effect_rule.amend_days)
+		elif rule.mode == GlobalConfig.ResGenMode.WEATHER:
+			_refill_weather_rule(rule, day)
+
+# 对持续中的 WEATHER 效果执行按 amend_days 节流的补充。
+# day：当前玩法日；season：由 day 派生的季节位标记。
+func _process_weather_refills(day: int, season: int) -> void:
+	for rule_id: int in _get_sorted_rule_ids():
+		var rule := _rules[rule_id]
+		if rule.mode != GlobalConfig.ResGenMode.WEATHER:
+			continue
+		if (rule.season & season) == 0:
+			_weather_effects.erase(rule.id)
+			_remove_weather_resources_for_rule(rule.id)
+			continue
+		var effect := _get_active_weather_effect(rule.id, day)
+		if effect.is_empty():
+			_weather_effects.erase(rule.id)
+			continue
+		if day >= int(effect["next_weather_refill_day"]):
+			_refill_weather_rule(rule, day)
+
+
+# 按当前效果窗口把 WEATHER 规则补到上限，并安排下一次补充日。
+# rule：WEATHER placement；day：本次开始补充的玩法日。
+func _refill_weather_rule(rule: GlobalConfig.ResourcePlacement, day: int) -> void:
+	var effect := _get_active_weather_effect(rule.id, day)
+	if effect.is_empty():
+		return
+	var effect_rule := _get_effect_rule(rule, int(effect["weather"]))
+	if effect_rule == null:
+		return
+	var missing_count := rule.cap - _get_active_population(rule.id)
+	if missing_count > 0:
+		var slots := _select_weather_slots(rule, day)
+		for index in range(mini(missing_count, slots.size())):
+			var instance_id := _allocate_resource_instance_id()
+			if instance_id.is_empty():
+				GameLog.error(GameLog.COLLECTION, "区域资源实例编号已耗尽。", {"region_id": String(region_ctrl.region_id)})
+				assert(false, "RegionResourceCtrl：天气资源实例编号不能耗尽。")
+				return
+			var spawn_result := _spawn_resource(rule, slots[index], instance_id, 0)
+			if not spawn_result.succeeded:
+				GameLog.error(GameLog.COLLECTION, spawn_result.message, {"rule_id": rule.id, "day": day})
+				assert(false, "RegionResourceCtrl：已预检的天气资源生成不能失败。")
+				return
+	effect["next_weather_refill_day"] = day + effect_rule.amend_days
+	_weather_effects[rule.id] = effect
+
+
+# 返回指定 placement 当前活动实例数；待刷新记录不计入 WEATHER 上限。
+# rule_id：投放规则稳定 ID。
+func _get_active_population(rule_id: int) -> int:
+	var count := 0
+	for resource_point: ResourcePointComp in _active_resources.values():
+		if int(resource_point.get_harvest_save_data()["placement_rule_id"]) == rule_id:
+			count += 1
+	return count
+
+
+# 把指定 RESPAWN 规则的现有 ticket 有效到期日单向缩短。
+# rule_id：投放规则稳定 ID；due_day：天气效果覆盖后的最晚到期日。
+func _shorten_pending_respawns(rule_id: int, due_day: int) -> void:
+	for ticket_id: StringName in _get_sorted_ticket_ids():
+		var ticket := _pending_respawns[ticket_id] as Dictionary
+		if int(ticket["rule_id"]) == rule_id:
+			ticket["effective_due_day"] = mini(int(ticket["effective_due_day"]), due_day)
+			_pending_respawns[ticket_id] = ticket
+
+
+# 删除指定 WEATHER placement 的活动实例，不创建票据、掉落或补偿。
+# rule_id：季节已经失配的 WEATHER 投放规则。
+func _remove_weather_resources_for_rule(rule_id: int) -> void:
+	var target_ids: Array[StringName] = []
+	for instance_id: StringName in _get_sorted_instance_ids():
+		var resource_point := _active_resources[instance_id] as ResourcePointComp
+		if int(resource_point.get_harvest_save_data()["placement_rule_id"]) == rule_id:
+			target_ids.append(instance_id)
+	for instance_id: StringName in target_ids:
+		var resource_point := _active_resources[instance_id] as ResourcePointComp
+		var resource_data := resource_point.get_harvest_save_data()
+		var slot_id := StringName(String(resource_data["slot_id"]))
+		assert(resource_point.get_active_reservation_count() == 0, "RegionResourceCtrl：季节清理前必须释放资源预留。")
+		_active_resources.erase(instance_id)
+		_slot_occupants.erase(slot_id)
+		resource_availability_changed.emit(resource_point.resource_point_id)
+		resource_point.get_parent().call_deferred(&"queue_free")
+
+
+# 按规则 ID 升序序列化当前仍有效的天气效果窗口。
+# 形参：无。
+func _get_sorted_weather_effects() -> Array[Dictionary]:
+	var rule_ids: Array[int] = []
+	rule_ids.assign(_weather_effects.keys())
+	rule_ids.sort()
+	var result: Array[Dictionary] = []
+	for rule_id: int in rule_ids:
+		var effect := (_weather_effects[rule_id] as Dictionary).duplicate(true)
+		effect["rule_id"] = rule_id
+		result.append(effect)
+	return result
+
+
+# 为一次 WEATHER 补充按规则、日期和区域种子确定性选择候选槽位。
+# rule：WEATHER placement；day：本次补充的玩法日。
+func _select_weather_slots(rule: GlobalConfig.ResourcePlacement, day: int) -> Array[ResourceSpawnSlot]:
+	var slots := _get_candidate_slots(rule)
+	var rng := _make_rng("weather_refill|%d|%d" % [rule.id, day])
+	_shuffle_slots(slots, rng)
+	return slots
+
+
 func _build_indexes() -> void:
 	var placements := ConfigDb.resource_point.get_placements_for_region(region_ctrl.region_id)
 	for placement: GlobalConfig.ResourcePlacement in placements:
@@ -458,7 +664,7 @@ func _spawn_resource(
 ) -> SystemResult:
 	if rule == null or not is_instance_valid(slot) or instance_id.is_empty() or _slot_occupants.has(slot.get_slot_id()):
 		return SystemResult.failure("资源实例生成参数无效。")
-	var packed_scene := scene_catalog.get_scene(rule.resource_point_id)
+	var packed_scene := scene_catalog.get_scene(rule.resource_id)
 	if packed_scene == null:
 		return SystemResult.failure("资源点场景目录缺少目标场景。")
 	var resource_root := packed_scene.instantiate() as Node2D
@@ -469,7 +675,7 @@ func _spawn_resource(
 		resource_root.free()
 		return SystemResult.failure("资源点场景必须恰好包含一个 ResourcePointComp。")
 	var resource_point := components[0]
-	if resource_point.resource_point_id != rule.resource_point_id:
+	if resource_point.resource_point_id != rule.resource_id:
 		resource_root.free()
 		return SystemResult.failure("资源点场景身份与目录配置不一致。")
 	var navigation := region_ctrl.region_navigation_ctrl
@@ -556,7 +762,7 @@ func _select_initial_slots(rule: GlobalConfig.ResourcePlacement) -> Array[Resour
 	var slots := _get_candidate_slots(rule)
 	var rng := _make_rng("initial|%d" % rule.id)
 	_shuffle_slots(slots, rng)
-	return slots.slice(0, mini(rule.population_cap, slots.size()))
+	return slots.slice(0, mini(rule.cap, slots.size()))
 
 
 # 使用 ticket ID 确定性选择一个当前空闲的合法刷新槽位。
@@ -586,7 +792,7 @@ func _get_candidate_slots(rule: GlobalConfig.ResourcePlacement) -> Array[Resourc
 # rule：准备生成的投放规则。
 # slot：准备检查的区域槽位。
 func _can_place_rule_at_slot(rule: GlobalConfig.ResourcePlacement, slot: ResourceSpawnSlot) -> bool:
-	var packed_scene := scene_catalog.get_scene(rule.resource_point_id)
+	var packed_scene := scene_catalog.get_scene(rule.resource_id)
 	if packed_scene == null:
 		return false
 	var candidate := packed_scene.instantiate() as Node2D
@@ -699,12 +905,41 @@ func _get_sorted_ticket_ids() -> Array[StringName]:
 	return result
 
 
+# 验证单条 placement 天气效果窗口，并拒绝无法由当前配置解释的状态。
+# raw_effect：保存的效果字典；saved_day：存档时的玩法日；seen_rule_ids：重复检测集合。
+func _validate_saved_weather_effect(raw_effect: Variant, saved_day: int, seen_rule_ids: Dictionary) -> SystemResult:
+	if not raw_effect is Dictionary:
+		return SystemResult.failure("资源天气效果必须是 Dictionary。")
+	var data := raw_effect as Dictionary
+	var keys := ["rule_id", "weather", "ends_on_day", "next_weather_refill_day"]
+	if data.size() != 4 or not data.has_all(keys):
+		return SystemResult.failure("资源天气效果字段无效。")
+	if not _is_positive_integer(data["rule_id"]) or seen_rule_ids.has(int(data["rule_id"])):
+		return SystemResult.failure("资源天气效果规则 ID 无效或重复。")
+	if not _is_nonnegative_integer(data["weather"]):
+		return SystemResult.failure("资源天气效果天气 ID 无效。")
+	if not _is_positive_integer(data["ends_on_day"]) or not _is_positive_integer(data["next_weather_refill_day"]):
+		return SystemResult.failure("资源天气效果日期无效。")
+	var rule := _rules.get(int(data["rule_id"])) as GlobalConfig.ResourcePlacement
+	if rule == null or rule.mode == GlobalConfig.ResGenMode.INITIAL:
+		return SystemResult.failure("资源天气效果引用了不支持的投放规则。")
+	if _get_effect_rule(rule, int(data["weather"])) == null:
+		return SystemResult.failure("资源天气效果与当前天气规则不一致。")
+	if int(data["ends_on_day"]) < saved_day or int(data["next_weather_refill_day"]) <= saved_day:
+		return SystemResult.failure("资源天气效果已过期或下次补充日无效。")
+	if rule.mode == GlobalConfig.ResGenMode.WEATHER and (rule.season & GameClockService.get_season_for_day(saved_day)) == 0:
+		return SystemResult.failure("存档包含已失季的 WEATHER 资源效果。")
+	seen_rule_ids[int(data["rule_id"])] = true
+	return SystemResult.success()
+
+
 # 验证单条活动资源快照，并更新本轮重复 ID 与槽位检测集合。
 # raw_resource：待验证 Variant；occupied_slots：已占用槽位集合；instance_ids：已见实例 ID 集合。
 func _validate_saved_resource(
 	raw_resource: Variant,
 	occupied_slots: Dictionary,
-	instance_ids: Dictionary
+	instance_ids: Dictionary,
+	saved_day: int
 ) -> SystemResult:
 	if not raw_resource is Dictionary:
 		return SystemResult.failure("资源实例存档必须是 Dictionary。")
@@ -724,13 +959,15 @@ func _validate_saved_resource(
 		return SystemResult.failure("资源实例存档使用次数无效。")
 	var rule := _rules.get(int(data["placement_rule_id"])) as GlobalConfig.ResourcePlacement
 	var slot := _slots.get(StringName(data["slot_id"])) as ResourceSpawnSlot
-	if rule == null or slot == null or rule.resource_point_id != int(data["resource_point_id"]):
+	if rule == null or slot == null or rule.resource_id != int(data["resource_point_id"]):
 		return SystemResult.failure("资源实例存档与当前规则不一致。")
+	if rule.mode == GlobalConfig.ResGenMode.WEATHER and (rule.season & GameClockService.get_season_for_day(saved_day)) == 0:
+		return SystemResult.failure("存档包含已失季的 WEATHER 资源实例。")
 	if not _is_slot_allowed_for_rule(slot, rule):
 		return SystemResult.failure("资源实例存档使用了不属于当前规则的槽位。")
 	if _parse_runtime_index(String(data["instance_id"]), "resource") <= 0:
 		return SystemResult.failure("资源实例存档 instance_id 格式无效。")
-	var point_info := ConfigDb.resource_point.get_point(rule.resource_point_id)
+	var point_info := ConfigDb.resource_point.get_point(rule.resource_id)
 	if point_info.max_harvests > 0 and int(data["harvests_used"]) >= point_info.max_harvests:
 		return SystemResult.failure("存档包含已经耗尽的活动资源。")
 	instance_ids[StringName(data["instance_id"])] = true
@@ -740,31 +977,34 @@ func _validate_saved_resource(
 
 # 验证单条刷新记录，并更新本轮重复 ticket ID 检测集合。
 # raw_ticket：待验证 Variant；ticket_ids：已见刷新记录 ID 集合。
-func _validate_saved_ticket(raw_ticket: Variant, ticket_ids: Dictionary) -> SystemResult:
+func _validate_saved_ticket(raw_ticket: Variant, ticket_ids: Dictionary, _saved_day: int) -> SystemResult:
 	if not raw_ticket is Dictionary:
 		return SystemResult.failure("刷新记录必须是 Dictionary。")
 	var data := raw_ticket as Dictionary
-	var keys := ["ticket_id", "rule_id", "resource_point_id", "depleted_day", "rolled_respawn_days"]
-	if data.size() != 5 or not data.has_all(keys):
+	var keys := ["ticket_id", "rule_id", "resource_point_id", "depleted_day", "rolled_respawn_days", "effective_due_day"]
+	if data.size() != 6 or not data.has_all(keys):
 		return SystemResult.failure("刷新记录字段无效。")
 	var saved_ticket_id := StringName(String(data["ticket_id"]))
 	if not data["ticket_id"] is String or saved_ticket_id.is_empty() or ticket_ids.has(saved_ticket_id):
 		return SystemResult.failure("刷新记录 ID 无效或重复。")
 	if not _is_positive_integer(data["rule_id"]) or not _is_positive_integer(data["resource_point_id"]):
 		return SystemResult.failure("刷新记录规则或资源 ID 无效。")
-	if not _is_positive_integer(data["depleted_day"]) or not _is_positive_integer(data["rolled_respawn_days"]):
+	if not _is_positive_integer(data["depleted_day"]) or not _is_positive_integer(data["rolled_respawn_days"]) or not _is_positive_integer(data["effective_due_day"]):
 		return SystemResult.failure("刷新记录日期无效。")
 	var rule := _rules.get(int(data["rule_id"])) as GlobalConfig.ResourcePlacement
-	if rule == null or rule.resource_point_id != int(data["resource_point_id"]) or rule.respawn_min_days == 0:
+	if rule == null or rule.resource_id != int(data["resource_point_id"]) or rule.mode != GlobalConfig.ResGenMode.RESPAWN:
 		return SystemResult.failure("刷新记录与当前规则不一致。")
 	if _parse_runtime_index(String(data["ticket_id"]), "respawn") <= 0:
 		return SystemResult.failure("刷新记录 ID 格式无效。")
 	var respawn_days := int(data["rolled_respawn_days"])
-	if respawn_days < rule.respawn_min_days or respawn_days > rule.respawn_max_days:
+	if respawn_days < rule.min_days or respawn_days > rule.max_days:
 		return SystemResult.failure("刷新记录等待天数超出当前规则。")
+	var effective_due_day := int(data["effective_due_day"])
+	if effective_due_day <= int(data["depleted_day"]) or effective_due_day > int(data["depleted_day"]) + respawn_days:
+
+		return SystemResult.failure("刷新记录有效到期日无效。")
 	ticket_ids[StringName(data["ticket_id"])] = true
 	return SystemResult.success()
-
 
 # 判断 JSON 数值是否为可安全转成 int 的严格正整数。
 # value：待验证值。
@@ -814,6 +1054,7 @@ func _reset_uncommitted_runtime() -> void:
 	_active_resources.clear()
 	_slot_occupants.clear()
 	_pending_respawns.clear()
+	_weather_effects.clear()
 	_initialized_rule_ids.clear()
 	next_resource_instance_index = 1
 	next_respawn_ticket_index = 1

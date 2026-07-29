@@ -150,7 +150,12 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 			"minute_of_day": GameClockService.SESSION_START_MINUTE,
 			"game_day_real_seconds": 1080.0,
 		},
-		"session": {
+		"weather": {
+			"current_weather": GlobalConfig.WeatherType.CLEAR,
+			"forecast_weather": GlobalConfig.WeatherType.CLOUDY,
+			"forecast_day": day + 1,
+			"miss_counts": {"0": 0, "1": 0, "2": 0, "3": 0},
+		},		"session": {
 			"active_region_id": "root_surface",
 			"fallback_spawn_id": "initial",
 			"visited_region_ids": ["root_surface"],
@@ -198,6 +203,7 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 				"pending_respawns": [],
 				"next_resource_instance_index": 1,
 				"next_respawn_ticket_index": 1,
+				"weather_effects": [],
 			},
 		}},
 	}

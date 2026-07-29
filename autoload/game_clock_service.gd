@@ -43,6 +43,10 @@ var _forced_faint_emitted := false
 
 
 # Autoload 启动时保持暂停，正式 Main 交付后才启用推进。形参：无。
+# 当前配置中每季包含的玩法日数量。
+var _days_per_season: int = 30
+
+
 func _ready() -> void:
 	set_process(false)
 
@@ -93,6 +97,39 @@ func get_game_day_real_seconds() -> float:
 # 返回一个游戏分钟对应的现实秒数。形参：无。
 func get_real_seconds_per_game_minute() -> float:
 	return _game_day_real_seconds / MINUTES_PER_DAY
+
+
+# 从任意合法玩法日纯派生 SeasonType 位值。
+# target_day：从 1 开始的玩法日。
+func get_season_for_day(target_day: int) -> int:
+	assert(target_day > 0, "GameClockService：季节查询 day 必须大于零。")
+	var season_order := [
+		GlobalConfig.SeasonType.SPRING,
+		GlobalConfig.SeasonType.SUMMER,
+		GlobalConfig.SeasonType.AUTUMN,
+		GlobalConfig.SeasonType.WINTER,
+	]
+	return season_order[((target_day - 1) / _days_per_season) % season_order.size()]
+
+
+# 返回目标玩法日在当前季节中的 1-based 天数。
+# target_day：从 1 开始的玩法日。
+func get_season_day_for_day(target_day: int) -> int:
+	assert(target_day > 0, "GameClockService：季节日查询 day 必须大于零。")
+	return ((target_day - 1) % _days_per_season) + 1
+
+
+# 返回目标玩法日所属的 1-based 四季循环编号。
+# target_day：从 1 开始的玩法日。
+func get_season_cycle_for_day(target_day: int) -> int:
+	assert(target_day > 0, "GameClockService：季节循环查询 day 必须大于零。")
+	return ((target_day - 1) / (_days_per_season * 4)) + 1
+
+
+# 返回当前玩法日派生的 SeasonType 位值。
+# 形参：无。
+func get_current_season() -> int:
+	return get_season_for_day(day)
 
 
 # 返回当前正式会话是否接受普通时间推进。形参：无。
@@ -275,9 +312,10 @@ func _load_clock_config() -> SystemResult:
 	var validation := ConfigDb.world.validate_clock()
 	if not validation.succeeded:
 		return validation
-	_game_day_real_seconds = ConfigDb.world.get_clock().game_day_real_seconds
+	var clock := ConfigDb.world.get_clock()
+	_game_day_real_seconds = clock.game_day_real_seconds
+	_days_per_season = clock.days_per_season
 	return SystemResult.success("全局时钟配置已经读取。")
-
 
 # 确保当前时钟已经读取有效配置。形参：无。
 func _ensure_clock_config() -> SystemResult:

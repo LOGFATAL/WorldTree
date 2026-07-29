@@ -23,6 +23,8 @@ func _ready() -> void:
 	if not _expect(region_host.initialize_new_session(7319).succeeded, "睡眠测试应该初始化新游戏区域资源。"):
 		return
 	var main_save_ctrl := main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	var weather_ctrl := main.get_node("ServicesRoot/WeatherCtrl") as WeatherCtrl
+	assert(weather_ctrl.initialize_new_game(7319).succeeded, "SleepInteractionTest：天气初始化失败。")
 	main_save_ctrl.set_session_visible(true)
 
 	var root_surface := main.get_node("WorldRoot/RegionHost/RootSurfaceFormal") as RegionCtrl

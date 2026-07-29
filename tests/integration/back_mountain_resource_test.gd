@@ -51,17 +51,17 @@ func _test_static_contract(region: RegionCtrl) -> bool:
 		var group := StringName(rule.slot_group)
 		if not _expect(group in EXPECTED_SLOT_GROUPS, "后山投放规则使用了未冻结的槽位组。"):
 			return false
-		if not _expect(rule.population_cap > 0, "后山投放规则必须生成至少一个资源。"):
+		if not _expect(rule.cap > 0, "后山投放规则必须生成至少一个资源。"):
 			return false
-		if not _expect(rule.respawn_min_days >= 1 and rule.respawn_min_days <= rule.respawn_max_days, "后山资源刷新区间无效。"):
+		if not _expect(rule.min_days >= 1 and rule.min_days <= rule.max_days, "后山资源刷新区间无效。"):
 			return false
-		population_by_group[group] = int(population_by_group.get(group, 0)) + rule.population_cap
+		population_by_group[group] = int(population_by_group.get(group, 0)) + rule.cap
 
-		var point_info := ConfigDb.resource_point.get_point(rule.resource_point_id)
+		var point_info := ConfigDb.resource_point.get_point(rule.resource_id)
 		if not _expect(point_info != null and point_info.max_harvests > 0, "后山资源点必须是有效有限资源。"):
 			return false
 		var interact_info := ConfigDb.interaction.get_interact_info(
-			rule.resource_point_id,
+			rule.resource_id,
 			&"main",
 			GlobalConfig.InteractCmd.PRIMARY
 		)

@@ -106,7 +106,7 @@ func request_new_game(slot_id: int, overwrite_confirmed: bool) -> SystemResult:
 	if not candidate_result.succeeded:
 		return _fail_session_transition(candidate_result.message)
 	var main_save_ctrl := candidate_result.changes["main_save_ctrl"] as MainSaveCtrl
-	var initialization := main_save_ctrl.region_host_ctrl.initialize_new_session()
+	var initialization := main_save_ctrl.initialize_new_session()
 	if not initialization.succeeded:
 		_release_candidate(candidate_result.changes["main"] as Node)
 		return _fail_session_transition(initialization.message)

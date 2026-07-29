@@ -48,6 +48,13 @@ var _next_preparation_id: int = 1
 
 # 注册正式世界树控制器，并在两个所有者齐备后初始化世界解锁。
 # ctrl：进入场景树的 WorldTreeCtrl。
+# 当前正式注册的唯一 Main WeatherCtrl。
+var _weather_ctrl: WeatherCtrl = null
+
+# 是否曾检测到第二个 WeatherCtrl 注册。
+var _duplicate_weather_ctrl_registration_detected: bool = false
+
+
 func register_world_tree(ctrl: WorldTreeCtrl) -> bool:
 	if not is_instance_valid(ctrl):
 		GameLog.error(GameLog.WORLD_TREE, "不能注册无效的世界树控制器。")
@@ -141,6 +148,46 @@ func unregister_twig_nest(ctrl: TwigNestCtrl) -> void:
 		_twig_nest = null
 
 
+# 注册 Main 中唯一的天气状态所有者。
+# ctrl：进入场景树的 WeatherCtrl。
+func register_weather_ctrl(ctrl: WeatherCtrl) -> bool:
+	if not is_instance_valid(ctrl):
+		GameLog.error(GameLog.SYSTEM, "不能注册无效的天气控制器。")
+		return false
+	if _weather_ctrl == ctrl:
+		return true
+	if is_instance_valid(_weather_ctrl):
+		_duplicate_weather_ctrl_registration_detected = true
+		GameLog.error(GameLog.SYSTEM, "场景中存在多个天气控制器。")
+		return false
+	_weather_ctrl = ctrl
+	return true
+
+
+# 注销离开场景树的天气状态所有者。
+# ctrl：准备离开场景树的 WeatherCtrl。
+func unregister_weather_ctrl(ctrl: WeatherCtrl) -> void:
+	if _weather_ctrl == ctrl:
+		_weather_ctrl = null
+
+
+# 判断当前是否拥有有效天气状态所有者。
+# 形参：无。
+func has_weather_ctrl() -> bool:
+	return is_instance_valid(_weather_ctrl)
+
+
+# 验证唯一 WeatherCtrl 已完成本局天气初始化。
+# 形参：无。
+func validate_weather_ctrl_registration() -> bool:
+	return (
+		not _duplicate_weather_ctrl_registration_detected
+		and is_instance_valid(_weather_ctrl)
+		and _weather_ctrl.is_inside_tree()
+		and _weather_ctrl.is_initialized()
+	)
+
+
 # 判断当前是否拥有一个有效世界树。
 # 形参：无。
 func has_world_tree() -> bool:
@@ -220,6 +267,8 @@ func validate_twig_nest_registration(required: bool = false) -> bool:
 func reset_session_state() -> void:
 	if not _prepared_night.is_empty():
 		_cancel_prepared_nest_birth(_prepared_night.get("nest_status", TwigNestCtrl.NIGHT_NO_PENDING))
+		if is_instance_valid(_weather_ctrl):
+			_weather_ctrl.cancel_prepared_plan(_prepared_night.get("weather_plan", {}))
 	_prepared_night.clear()
 	_next_preparation_id = 1
 	if is_instance_valid(_world_unlock) and is_instance_valid(_world_tree):
@@ -227,11 +276,12 @@ func reset_session_state() -> void:
 	_world_tree = null
 	_world_unlock = null
 	_twig_nest = null
+	_weather_ctrl = null
 	_world_unlock_initialized = false
 	_duplicate_world_tree_registration_detected = false
 	_duplicate_world_unlock_registration_detected = false
 	_duplicate_twig_nest_registration_detected = false
-
+	_duplicate_weather_ctrl_registration_detected = false
 
 # 无副作用验证夜晚关键领域和时间跳跃合同。
 # reason：主动睡眠或强制昏倒原因。
@@ -246,6 +296,8 @@ func can_prepare_night(reason: SleepReason) -> SystemResult:
 		return SystemResult.failure("世界解锁运行时装配无效，无法完成夜晚结算。")
 	if not validate_twig_nest_registration(false):
 		return SystemResult.failure("嫩枝巢庭运行时装配无效，无法完成夜晚结算。")
+	if not validate_weather_ctrl_registration():
+		return SystemResult.failure("天气运行时装配或初始化无效，无法完成夜晚结算。")
 	var has_pending_upgrade := _world_tree.has_pending_upgrade()
 	var upgrade_validation := _world_tree.can_complete_pending_upgrade()
 	if not upgrade_validation.succeeded:
@@ -263,7 +315,6 @@ func can_prepare_night(reason: SleepReason) -> SystemResult:
 		return jump_validation
 	return SystemResult.success("夜晚关键预检通过。")
 
-
 # 准备一次只允许提交或取消一次的夜晚计划。
 # reason：主动睡眠或强制昏倒原因。
 func prepare_night(reason: SleepReason) -> SystemResult:
@@ -278,6 +329,10 @@ func prepare_night(reason: SleepReason) -> SystemResult:
 		nest_preparation = _twig_nest.prepare_night_birth()
 		if not nest_preparation.succeeded:
 			return nest_preparation
+	var weather_preparation := _weather_ctrl.prepare_next_day(GameClockService.get_day())
+	if not weather_preparation.succeeded:
+		_cancel_prepared_nest_birth(nest_preparation.changes.get("status", TwigNestCtrl.NIGHT_NO_PENDING))
+		return weather_preparation
 	var nest_status: StringName = nest_preparation.changes.get("status", TwigNestCtrl.NIGHT_NO_PENDING)
 	var preparation := {
 		"preparation_id": _next_preparation_id,
@@ -287,11 +342,11 @@ func prepare_night(reason: SleepReason) -> SystemResult:
 		"has_pending_upgrade": _world_tree.has_pending_upgrade(),
 		"nest_preparation": nest_preparation,
 		"nest_status": nest_status,
+		"weather_plan": weather_preparation.changes["plan"],
 	}
 	_next_preparation_id += 1
 	_prepared_night = preparation
 	return SystemResult.success("夜晚计划已经准备。", {"preparation": preparation})
-
 
 # 取消尚未进入提交区的夜晚计划，并释放巢庭出生预留。
 # preparation：prepare_night() 返回的计划。
@@ -351,6 +406,11 @@ func commit_prepared_night(preparation: Dictionary) -> SystemResult:
 		nest_summary["kind"] = _get_nest_kind_name(int(birth_result.changes.get("kind", 0)))
 		nest_summary["twigling_instance_id"] = String(birth_result.changes.get("twigling_instance_id", ""))
 
+	var weather_result := _weather_ctrl.commit_prepared_plan(preparation["weather_plan"] as Dictionary)
+	if not weather_result.succeeded:
+		_discard_preparation(false)
+		return weather_result
+
 	var current_day := GameClockService.commit_next_morning()
 	var current_level := _world_tree.get_current_level()
 	var upgrade_completed := current_level != previous_level
@@ -406,10 +466,11 @@ func _is_current_preparation(preparation: Dictionary) -> bool:
 # 释放当前夜晚计划，并按需取消巢庭出生预留。
 # cancel_nest：true 取消尚未提交的巢庭出生计划。
 func _discard_preparation(cancel_nest: bool) -> void:
+	if not _prepared_night.is_empty() and is_instance_valid(_weather_ctrl):
+		_weather_ctrl.cancel_prepared_plan(_prepared_night.get("weather_plan", {}))
 	if cancel_nest and not _prepared_night.is_empty():
 		_cancel_prepared_nest_birth(_prepared_night.get("nest_status", TwigNestCtrl.NIGHT_NO_PENDING))
 	_prepared_night.clear()
-
 
 # 返回夜晚摘要使用的稳定睡眠原因名称。
 # reason：SleepReason 枚举值。

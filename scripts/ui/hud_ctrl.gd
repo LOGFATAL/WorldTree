@@ -6,6 +6,7 @@ class_name HudCtrl
 
 # 显示最新玩法反馈的标签。
 @onready var _feedback_label: Label = $FeedbackLabel
+@onready var _weather_label: Label = $WeatherLabel
 
 
 # 节点就绪后监听日期和反馈服务，并读取当前状态。形参：无。
@@ -14,6 +15,10 @@ func _ready() -> void:
 	GameClockService.time_changed.connect(_on_time_changed)
 	GameClockService.day_period_changed.connect(_on_day_period_changed)
 	FeedbackService.feedback_message_changed.connect(_on_feedback_message_changed)
+	var weather_ctrl := get_node_or_null("../../ServicesRoot/WeatherCtrl") as WeatherCtrl
+	if is_instance_valid(weather_ctrl):
+		weather_ctrl.weather_changed.connect(_on_weather_changed)
+
 	var main_save_ctrl := get_node_or_null("../../ServicesRoot/MainSaveCtrl") as MainSaveCtrl
 	if is_instance_valid(main_save_ctrl):
 		main_save_ctrl.load_completed.connect(refresh_from_services)
@@ -25,6 +30,7 @@ func _ready() -> void:
 # 形参：无。
 func refresh_from_services() -> void:
 	_refresh_clock()
+	_refresh_weather()
 	_on_feedback_message_changed(FeedbackService.get_latest_message())
 
 
@@ -75,5 +81,38 @@ func _get_period_label(period: GameClockService.DayPeriod) -> String:
 
 # 更新最新玩法反馈显示。
 # message：FeedbackService 保存的最新反馈文本。
+func _on_weather_changed(_current_weather: int, _forecast_weather: int, _forecast_day: int) -> void:
+	_refresh_weather()
+
+
+func _refresh_weather() -> void:
+	var weather_ctrl := get_node_or_null("../../ServicesRoot/WeatherCtrl") as WeatherCtrl
+	if not is_instance_valid(weather_ctrl) or not weather_ctrl.is_initialized():
+		_weather_label.text = ""
+		return
+	var current := weather_ctrl.get_current_weather_info()
+	var forecast := weather_ctrl.get_forecast_weather_info()
+	if current == null or forecast == null:
+		_weather_label.text = ""
+		return
+	_weather_label.text = "%s %s  明日 %s" % [
+		_get_weather_icon(current.id), current.name, _get_weather_icon(forecast.id)
+	]
+	_weather_label.tooltip_text = "明日：%s" % forecast.name
+
+
+func _get_weather_icon(weather_id: int) -> String:
+	match weather_id:
+		GlobalConfig.WeatherType.CLEAR:
+			return "☀"
+		GlobalConfig.WeatherType.CLOUDY:
+			return "☁"
+		GlobalConfig.WeatherType.RAIN:
+			return "☂"
+		GlobalConfig.WeatherType.SNOW:
+			return "❄"
+	return "?"
+
+
 func _on_feedback_message_changed(message: String) -> void:
 	_feedback_label.text = message

@@ -47,7 +47,7 @@ func build_save_data(allowed_reservation_counts: Dictionary = {}) -> SystemResul
 
 # 无副作用地验证区域设施字典、掉落基础字段和每个已保存实例。
 # data：当前 region_id 对应的区域快照。
-func can_load_save_data(data: Dictionary) -> SystemResult:
+func can_load_save_data(data: Dictionary, saved_day: int = GameClockService.get_day()) -> SystemResult:
 	if data.size() != 4 or not data.has_all(["facilities", "drops", "next_drop_index", "resources"]):
 		return SystemResult.failure("区域存档字段无效。")
 	if not data["facilities"] is Dictionary or not data["drops"] is Array:
@@ -56,7 +56,7 @@ func can_load_save_data(data: Dictionary) -> SystemResult:
 		return SystemResult.failure("区域 next_drop_index 无效。")
 	if not data["resources"] is Dictionary:
 		return SystemResult.failure("区域 resources 字段类型无效。")
-	var resource_validation := region_ctrl.region_resource_ctrl.can_load_save_data(data["resources"])
+	var resource_validation := region_ctrl.region_resource_ctrl.can_load_save_data(data["resources"], saved_day)
 	if not resource_validation.succeeded:
 		return resource_validation
 
@@ -79,11 +79,11 @@ func can_load_save_data(data: Dictionary) -> SystemResult:
 
 # 静默恢复存档中存在的设施；当前新增设施保留场景默认状态。
 # data：已经通过 can_load_save_data() 预检的区域快照。
-func load_save_data(data: Dictionary) -> SystemResult:
-	var validation := can_load_save_data(data)
+func load_save_data(data: Dictionary, saved_day: int = GameClockService.get_day()) -> SystemResult:
+	var validation := can_load_save_data(data, saved_day)
 	if not validation.succeeded:
 		return validation
-	var facility_result := load_facility_save_data(data)
+	var facility_result := load_facility_save_data(data, saved_day)
 	if not facility_result.succeeded:
 		return facility_result
 	return load_resource_save_data(data)
@@ -91,8 +91,8 @@ func load_save_data(data: Dictionary) -> SystemResult:
 
 # 静默恢复设施状态，不提前生成动态资源。
 # data：已经通过 can_load_save_data() 预检的区域快照。
-func load_facility_save_data(data: Dictionary) -> SystemResult:
-	var validation := can_load_save_data(data)
+func load_facility_save_data(data: Dictionary, saved_day: int = GameClockService.get_day()) -> SystemResult:
+	var validation := can_load_save_data(data, saved_day)
 	if not validation.succeeded:
 		return validation
 

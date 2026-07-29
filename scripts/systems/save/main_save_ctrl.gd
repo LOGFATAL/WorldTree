@@ -33,6 +33,10 @@ signal load_completed()
 # 当前 Main 的唯一嫩枝巢庭领域控制器。
 @export var twig_nest_ctrl: TwigNestCtrl = null
 
+
+# 当前 Main 的唯一天气状态所有者。
+@export var weather_ctrl: WeatherCtrl = null
+
 # 可整体隐藏的世界根节点。
 @export var world_root: Node2D = null
 
@@ -55,6 +59,8 @@ func _ready() -> void:
 	assert(is_instance_valid(twigling_roster_ctrl), "MainSaveCtrl：缺少 TwiglingRosterCtrl。")
 	assert(is_instance_valid(twigling_task_ctrl), "MainSaveCtrl：缺少 TwiglingTaskCtrl。")
 	assert(is_instance_valid(twig_nest_ctrl), "MainSaveCtrl：缺少 TwigNestCtrl。")
+	assert(is_instance_valid(weather_ctrl), "MainSaveCtrl：缺少 WeatherCtrl。")
+	assert(NightService.register_weather_ctrl(weather_ctrl), "MainSaveCtrl：无法注册唯一 WeatherCtrl。")
 	assert(is_instance_valid(world_root), "MainSaveCtrl：缺少 WorldRoot。")
 	assert(is_instance_valid(ui_root), "MainSaveCtrl：缺少 UiRoot。")
 	NightService.night_completed.connect(_on_night_completed)
@@ -65,6 +71,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if NightService.night_completed.is_connected(_on_night_completed):
 		NightService.night_completed.disconnect(_on_night_completed)
+	NightService.unregister_weather_ctrl(weather_ctrl)
 	GameClockService.set_session_active(false)
 
 
@@ -75,6 +82,18 @@ func set_session_visible(visible_value: bool) -> void:
 	ui_root.visible = visible_value
 	var clock_result := GameClockService.set_session_active(visible_value)
 	assert(clock_result.succeeded, "MainSaveCtrl：无法切换正式时钟会话：%s" % clock_result.message)
+
+
+# 初始化区域会话及依赖同一 world_seed 的天气状态。
+# world_seed_override：测试可传入稳定非零种子；正式新游戏传 0 自动生成。
+func initialize_new_session(world_seed_override: int = 0) -> SystemResult:
+	var region_result := region_host_ctrl.initialize_new_session(world_seed_override)
+	if not region_result.succeeded:
+		return region_result
+	var weather_result := weather_ctrl.initialize_new_game(region_host_ctrl.get_world_seed())
+	if not weather_result.succeeded:
+		return weather_result
+	return SystemResult.success("新游戏区域与天气会话已经初始化。")
 
 
 # 同步构建不含顶层版本和保存时间的完整玩法快照。
@@ -103,6 +122,7 @@ func build_gameplay_snapshot() -> SystemResult:
 			"world_tree_level": int(world_tree_data["level"]),
 		},
 		"clock": clock_data,
+		"weather": weather_ctrl.get_save_data(),
 		"session": session_data,
 		"player": player.get_save_data(),
 		"world_tree": world_tree_data,
@@ -151,7 +171,7 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 # snapshot：SaveService 已迁移到当前 schema 的完整存档。
 func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	var required_sections: Array[String] = [
-		"clock", "session", "player", "world_tree", "water_network", "world_unlock", "twiglings",
+		"clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock", "twiglings",
 		"twigling_tasks", "twig_nest", "regions"
 	]
 	for section_name: String in required_sections:
@@ -364,6 +384,13 @@ func _validate_adjusted_snapshot(snapshot: Dictionary) -> SystemResult:
 	var clock_validation := GameClockService.can_load_save_data(snapshot["clock"])
 	if not clock_validation.succeeded:
 		return clock_validation
+	var weather_validation := weather_ctrl.can_load_save_data(
+		snapshot["weather"],
+		int((snapshot["session"] as Dictionary)["world_seed"]),
+		int((snapshot["clock"] as Dictionary)["day"])
+	)
+	if not weather_validation.succeeded:
+		return weather_validation
 	var world_tree_validation := world_tree_ctrl.can_load_save_data(snapshot["world_tree"])
 	if not world_tree_validation.succeeded:
 		return world_tree_validation
@@ -396,7 +423,10 @@ func _validate_adjusted_snapshot(snapshot: Dictionary) -> SystemResult:
 		var region := region_host_ctrl.get_registered_region(region_id)
 		if not regions.has(String(region_id)) or not regions[String(region_id)] is Dictionary:
 			return SystemResult.failure("存档缺少已准备区域：%s。" % region_id)
-		var region_validation := region.region_save_ctrl.can_load_save_data(regions[String(region_id)])
+		var region_validation := region.region_save_ctrl.can_load_save_data(
+			regions[String(region_id)],
+			int((snapshot["clock"] as Dictionary)["day"])
+		)
 		if not region_validation.succeeded:
 			return SystemResult.failure("区域 %s 无法恢复：%s" % [region_id, region_validation.message])
 	return SystemResult.success("完整玩法快照有效。")
@@ -670,7 +700,10 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var regions := snapshot["regions"] as Dictionary
 	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
 		var region := region_host_ctrl.get_registered_region(region_id)
-		var region_result := region.region_save_ctrl.load_facility_save_data(regions[String(region_id)])
+		var region_result := region.region_save_ctrl.load_facility_save_data(
+			regions[String(region_id)],
+			int((snapshot["clock"] as Dictionary)["day"])
+		)
 		if not region_result.succeeded:
 			return region_result
 
@@ -689,6 +722,16 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var navigation_result := region_host_ctrl.initialize_navigation_for_restore()
 	if not navigation_result.succeeded:
 		return navigation_result
+	var clock_result := GameClockService.load_save_data(snapshot["clock"])
+	if not clock_result.succeeded:
+		return clock_result
+	var weather_result := weather_ctrl.load_save_data(
+		snapshot["weather"],
+		int((snapshot["session"] as Dictionary)["world_seed"]),
+		GameClockService.get_day()
+	)
+	if not weather_result.succeeded:
+		return weather_result
 
 	for region_id: StringName in region_host_ctrl.get_registered_region_ids():
 		var region := region_host_ctrl.get_registered_region(region_id)
@@ -726,9 +769,6 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var nest_result := twig_nest_ctrl.load_save_data(snapshot["twig_nest"])
 	if not nest_result.succeeded:
 		return nest_result
-	var clock_result := GameClockService.load_save_data(snapshot["clock"])
-	if not clock_result.succeeded:
-		return clock_result
 	var session_result := region_host_ctrl.load_save_data(snapshot["session"])
 	if not session_result.succeeded:
 		return session_result

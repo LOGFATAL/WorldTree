@@ -64,12 +64,12 @@ func _get_storage_group(facility_id: int, level: int, storage_key: StringName) -
 # 查询设施升到指定目标等级时需要满足的升级配置。
 # facility_id：设施配置 ID。
 # target_level：准备升级到的目标等级。
-func get_upgrade_info(facility_id: int, target_level: int) -> GlobalConfig.UpgradeInfo:
+func get_upgrade_info(facility_id: int, target_level: int) -> GlobalConfig.CondVec:
 	var row: GlobalConfig.BuildingUpgrade = _tables.TbUpgrade.get_item(facility_id)
 	if row == null:
 		return null
 
-	return row.info.get(target_level) as GlobalConfig.UpgradeInfo
+	return row.info.get(target_level) as GlobalConfig.CondVec
 
 
 # 返回设施指定等级配置的完整能力集合副本。

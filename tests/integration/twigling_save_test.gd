@@ -19,6 +19,8 @@ func _ready() -> void:
 	if not _expect(source_region_host.initialize_new_session(7319).succeeded, "存档测试应该初始化新区域会话。"):
 		return
 	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	var weather_ctrl := source.get_node("ServicesRoot/WeatherCtrl") as WeatherCtrl
+	assert(weather_ctrl.initialize_new_game(7319).succeeded, "TwiglingSaveTest：天气初始化失败。")
 	source_save.set_session_visible(true)
 	var source_roster := source.get_node("ServicesRoot/TwiglingRosterCtrl") as TwiglingRosterCtrl
 	var nest_root := source_region_host.initial_region.get_node("Interactables/TwigNest01")

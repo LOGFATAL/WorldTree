@@ -24,6 +24,9 @@ func _ready() -> void:
 	if not _expect(initialization.succeeded, "巢庭测试无法初始化正式区域会话：%s" % initialization.message):
 		return
 
+	var weather_ctrl := main.get_node("ServicesRoot/WeatherCtrl") as WeatherCtrl
+	assert(weather_ctrl.initialize_new_game(380038).succeeded, "TwigNestFlowTest：天气初始化失败。")
+
 	var root_surface := region_host.get_registered_region(&"root_surface")
 	var nest_region := region_host.get_registered_region(&"twigling_nest")
 	var player := main.get_node("WorldRoot/ActorsRoot/Player") as PlayerCtrl

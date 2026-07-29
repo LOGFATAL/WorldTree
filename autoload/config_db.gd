@@ -93,6 +93,12 @@ func reload_config() -> bool:
 	var clock_validation := world.validate_clock()
 	if not clock_validation.succeeded:
 		return _fail_load(clock_validation.message)
+	var weather_validation := world.validate_weather_catalog()
+	if not weather_validation.succeeded:
+		return _fail_load(weather_validation.message)
+	var resource_validation := resource_point.validate_catalog(world)
+	if not resource_validation.succeeded:
+		return _fail_load(resource_validation.message)
 	twigling = TwiglingConfigRepo.new(_tables.TbType)
 	var twigling_validation := twigling.validate_catalog()
 	if not twigling_validation.succeeded:
@@ -188,9 +194,9 @@ func _validate_object_id_contracts() -> SystemResult:
 	if not result.succeeded:
 		return result
 	for placement: GlobalConfig.ResourcePlacement in _tables.TbPlacement.get_data_list():
-		if not resource_ids.has(placement.resource_point_id):
+		if not resource_ids.has(placement.resource_id):
 			return SystemResult.failure("资源投放 %d 引用了未知资源点。" % placement.id)
-		if ids.get_object_kind(placement.resource_point_id) != GlobalConfig.ObjectKind.RESOURCE_POINT:
+		if ids.get_object_kind(placement.resource_id) != GlobalConfig.ObjectKind.RESOURCE_POINT:
 			return SystemResult.failure("资源投放 %d 引用了非 RESOURCE_POINT 对象。" % placement.id)
 
 	var twigling_ids: Dictionary[int, bool] = {}

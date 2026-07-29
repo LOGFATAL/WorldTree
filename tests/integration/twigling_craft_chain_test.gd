@@ -15,6 +15,8 @@ func _ready() -> void:
 	if not _expect(host.initialize_new_session(85003).succeeded, "制作链测试应该初始化正式区域。"):
 		return
 	var source_save := source.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	var weather_ctrl := source.get_node("ServicesRoot/WeatherCtrl") as WeatherCtrl
+	assert(weather_ctrl.initialize_new_game(85003).succeeded, "TwiglingCraftChainTest：天气初始化失败。")
 	source_save.set_session_visible(true)
 	var player := source.get_node("WorldRoot/ActorsRoot/Player") as PlayerCtrl
 	var nest_repair := source.get_node(
@@ -61,7 +63,7 @@ func _ready() -> void:
 	if not _expect(snapshot_result.succeeded, "加工中制作快照应该能够构建：%s" % snapshot_result.message):
 		return
 	var snapshot := snapshot_result.changes["snapshot"] as Dictionary
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 15, "WT-043 必须使用 schema v15。"):
+	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 16, "WT-044 必须使用 schema v16。"):
 		return
 	source.queue_free()
 	await get_tree().process_frame

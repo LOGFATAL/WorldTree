@@ -36,6 +36,21 @@ func get_clock() -> GlobalConfig.WorldClock:
 	return _tables.TbClock.get_item("default")
 
 
+# 返回指定稳定天气身份的完整配置；不存在时返回 null。
+# weather：WeatherType 稳定枚举值。
+func get_weather(weather: int) -> GlobalConfig.WorldWeather:
+	return _tables.TbWeather.get_item(weather)
+
+
+# 返回按稳定天气身份升序排列的完整天气目录副本。
+# 形参：无。
+func get_weathers() -> Array[GlobalConfig.WorldWeather]:
+	var result: Array[GlobalConfig.WorldWeather] = []
+	result.assign(_tables.TbWeather.get_data_list())
+	result.sort_custom(func(left: GlobalConfig.WorldWeather, right: GlobalConfig.WorldWeather) -> bool: return left.id < right.id)
+	return result
+
+
 # 验证全局时钟表只包含 default 行，且完整游戏日现实秒数大于零。
 # 形参：无。
 func validate_clock() -> SystemResult:
@@ -49,8 +64,44 @@ func validate_clock() -> SystemResult:
 		return SystemResult.failure("全局时钟配置必须是有限数值。")
 	if clock.game_day_real_seconds <= 0.0:
 		return SystemResult.failure("全局时钟配置必须大于零。")
+	if clock.days_per_season != 30:
+		return SystemResult.failure("全局时钟配置每季必须为 30 天。")
 	return SystemResult.success("全局时钟配置有效。")
 
+
+# 验证四天气、季节掩码、权重保护和唯一默认天气合同。
+# 形参：无。
+func validate_weather_catalog() -> SystemResult:
+	var rows := get_weathers()
+	var expected_ids := [
+		GlobalConfig.WeatherType.CLEAR,
+		GlobalConfig.WeatherType.CLOUDY,
+		GlobalConfig.WeatherType.RAIN,
+		GlobalConfig.WeatherType.SNOW,
+	]
+	if rows.size() != expected_ids.size():
+		return SystemResult.failure("天气目录必须且只能包含四种首发天气。")
+	var default_count := 0
+	for index in rows.size():
+		var weather := rows[index]
+		if weather.id != expected_ids[index] or weather.key.is_empty() or weather.name.is_empty():
+			return SystemResult.failure("天气目录身份、显示键或名称无效。")
+		if weather.weight < 0 or weather.increment < 0 or weather.threshold < 1:
+			return SystemResult.failure("天气权重、递增值或保证阈值无效。")
+		var expected_season := (
+			GlobalConfig.SeasonType.WINTER
+			if weather.id == GlobalConfig.WeatherType.SNOW
+			else GlobalConfig.SeasonType.ALL
+		)
+		if weather.season != expected_season:
+			return SystemResult.failure("天气允许季节与首发合同不一致。")
+		if weather.is_default:
+			default_count += 1
+			if weather.id != GlobalConfig.WeatherType.CLEAR:
+				return SystemResult.failure("新游戏默认天气必须为 CLEAR。")
+	if default_count != 1:
+		return SystemResult.failure("天气目录必须且只能包含一个新游戏默认天气。")
+	return SystemResult.success("天气目录配置有效。")
 
 # 查询依赖指定条件来源的全部候选解锁 ID。
 # condition_type：CondType 枚举值。
