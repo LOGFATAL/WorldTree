@@ -1,0 +1,66 @@
+[
+  {
+    "id": 20000,
+    "chains": [
+      {
+        "id": 0,
+        "repeat": true,
+        "conds": [],
+        "dialogs": [
+          {
+            "id": 1,
+            "text": "根系还在恢复，先照看好巢庭吧。"
+          },
+          {
+            "id": 2,
+            "text": "嫩枝们已经准备好继续成长了。"
+          }
+        ]
+      },
+      {
+        "id": 1,
+        "repeat": true,
+        "conds": [
+          {
+            "target_id": 10000,
+            "target_value": 2,
+            "opt": 1,
+            "type": 4
+          }
+        ],
+        "dialogs": [
+          {
+            "id": 1,
+            "text": "根系已经越过沉睡最深的地方了。"
+          },
+          {
+            "id": 2,
+            "text": "水脉稳定之后，巢庭会有更多空间。"
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "repeat": true,
+        "conds": [
+          {
+            "target_id": 10000,
+            "target_value": 3,
+            "opt": 1,
+            "type": 4
+          }
+        ],
+        "dialogs": [
+          {
+            "id": 1,
+            "text": "世界树的脉流已经重新连成一体。"
+          },
+          {
+            "id": 2,
+            "text": "现在可以把目光放到更远的根系之外了。"
+          }
+        ]
+      }
+    ]
+  }
+]

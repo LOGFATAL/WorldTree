@@ -1,0 +1,42 @@
+[
+  {
+    "id": 0,
+    "key": "clear",
+    "name": "晴朗",
+    "weight": 50,
+    "increment": 2,
+    "threshold": 8,
+    "is_default": true,
+    "season": 15
+  },
+  {
+    "id": 1,
+    "key": "cloudy",
+    "name": "多云",
+    "weight": 25,
+    "increment": 3,
+    "threshold": 8,
+    "is_default": false,
+    "season": 15
+  },
+  {
+    "id": 2,
+    "key": "rain",
+    "name": "下雨",
+    "weight": 15,
+    "increment": 4,
+    "threshold": 10,
+    "is_default": false,
+    "season": 15
+  },
+  {
+    "id": 3,
+    "key": "snow",
+    "name": "下雪",
+    "weight": 10,
+    "increment": 5,
+    "threshold": 6,
+    "is_default": false,
+    "season": 1
+  }
+]

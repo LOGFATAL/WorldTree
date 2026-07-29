@@ -2,37 +2,67 @@
   {
     "id": 1000,
     "region_id": "root_surface",
-    "resource_point_id": 40000,
+    "resource_id": 40000,
     "slot_group": "",
-    "population_cap": 1,
-    "respawn_min_days": 0,
-    "respawn_max_days": 0
+    "cap": 1,
+    "min_days": 0,
+    "max_days": 0,
+    "mode": 1,
+    "season": 0,
+    "weather_gen_rule": []
   },
   {
     "id": 1001,
     "region_id": "back_mountain",
-    "resource_point_id": 40001,
+    "resource_id": 40001,
     "slot_group": "forest",
-    "population_cap": 2,
-    "respawn_min_days": 1,
-    "respawn_max_days": 2
+    "cap": 2,
+    "min_days": 1,
+    "max_days": 2,
+    "mode": 2,
+    "season": 0,
+    "weather_gen_rule": []
   },
   {
     "id": 1002,
     "region_id": "back_mountain",
-    "resource_point_id": 40002,
+    "resource_id": 40002,
     "slot_group": "mineral",
-    "population_cap": 2,
-    "respawn_min_days": 1,
-    "respawn_max_days": 2
+    "cap": 2,
+    "min_days": 1,
+    "max_days": 2,
+    "mode": 2,
+    "season": 0,
+    "weather_gen_rule": []
   },
   {
     "id": 1003,
     "region_id": "back_mountain",
-    "resource_point_id": 40003,
+    "resource_id": 40003,
     "slot_group": "forage",
-    "population_cap": 2,
-    "respawn_min_days": 1,
-    "respawn_max_days": 2
+    "cap": 2,
+    "min_days": 1,
+    "max_days": 2,
+    "mode": 2,
+    "season": 0,
+    "weather_gen_rule": []
+  },
+  {
+    "id": 1004,
+    "region_id": "root_surface",
+    "resource_id": 40003,
+    "slot_group": "weather",
+    "cap": 3,
+    "min_days": 0,
+    "max_days": 0,
+    "mode": 3,
+    "season": 2,
+    "weather_gen_rule": [
+      {
+        "weather": 2,
+        "amend_days": 1,
+        "effect_days": 1
+      }
+    ]
   }
 ]

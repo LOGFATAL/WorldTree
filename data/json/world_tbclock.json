@@ -1,6 +1,7 @@
 [
   {
     "id": "default",
-    "game_day_real_seconds": 1080
+    "game_day_real_seconds": 1080,
+    "days_per_season": 30
   }
 ]

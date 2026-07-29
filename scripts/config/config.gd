@@ -10,6 +10,7 @@ class_name GlobalConfig
 extends RefCounted
 
 
+## 能力类型
 enum CompType
 {
     ## 存储
@@ -21,6 +22,7 @@ enum CompType
 }
 
 
+## 条件判断方式
 enum CondOpt
 {
     ## 大于等于
@@ -40,6 +42,7 @@ enum CondOpt
 }
 
 
+## 条件类型
 enum CondType
 {
     ## 事件
@@ -57,6 +60,7 @@ enum CondType
 }
 
 
+## 交互类型
 enum InteractAct
 {
     ## 无效
@@ -76,6 +80,7 @@ enum InteractAct
 }
 
 
+## 交互指令级别
 enum InteractCmd
 {
     ## 无效
@@ -89,6 +94,7 @@ enum InteractCmd
 }
 
 
+## 道具类型
 enum ItemType
 {
     ## 资源
@@ -108,6 +114,7 @@ enum ItemType
 }
 
 
+## 对象类型
 enum ObjectKind
 {
     ## 设施
@@ -123,6 +130,49 @@ enum ObjectKind
 }
 
 
+## 资源生成模式
+enum ResGenMode
+{
+    ## 固定生成
+    INITIAL = 1,
+    ## 自然刷新
+    RESPAWN = 2,
+    ## 天气刷新
+    WEATHER = 3,
+}
+
+
+## 季节
+enum SeasonType
+{
+    ## 冬
+    WINTER = 1,
+    ## 春
+    SPRING = 2,
+    ## 夏
+    SUMMER = 4,
+    ## 秋
+    AUTUMN = 8,
+    ## 四季
+    ALL = 15,
+}
+
+
+## 天气
+enum WeatherType
+{
+    ## 晴朗
+    CLEAR = 0,
+    ## 多云
+    CLOUDY = 1,
+    ## 大雨
+    RAIN = 2,
+    ## 下雪
+    SNOW = 3,
+}
+
+
+## 工作类型
 enum WorkKind
 {
     ## 采集
@@ -193,8 +243,28 @@ class BuildingUpgrade:
     func _init(_json_) -> void:
         self.id = _json_["id"]
         self.info = {}
-        for _e in _json_["info"]: var _k: int; _k = _e[0]; var _v: UpgradeInfo; _v = UpgradeInfo.new(_e[1]); self.info[_k] = _v
+        for _e in _json_["info"]: var _k: int; _k = _e[0]; var _v: CondVec; _v = CondVec.new(_e[1]); self.info[_k] = _v
         self.desc = _json_["desc"]
+
+
+## 对话链
+class ChainInfo:
+    ## 对话链id
+    var id: int
+    ## 是否重复
+    var repeat: bool
+    ## 对话条件
+    var conds: Array[Condition]
+    ## 对话信息
+    var dialogs: Array[DialogInfo]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.repeat = _json_["repeat"]
+        self.conds = []
+        for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+        self.dialogs = []
+        for _ele in _json_["dialogs"]: var _e: DialogInfo; _e = DialogInfo.new(_ele); self.dialogs.append(_e)
 
 
 class CommonIds:
@@ -276,6 +346,28 @@ class Condition:
         self.type = _json_["type"]
 
 
+## 升级信息
+class CondVec:
+    ## 升级条件
+    var conds: Array[Condition]
+
+    func _init(_json_) -> void:
+        self.conds = []
+        for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+
+
+## 对话信息
+class DialogInfo:
+    ## 对话id
+    var id: int
+    ## 对话文本
+    var text: String
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.text = _json_["text"]
+
+
 ## 交互信息
 class InteractInfo:
     var action: int
@@ -307,6 +399,16 @@ class ItemPair:
         self.amount = _json_["amount"]
 
 
+class NpcDialog:
+    var id: int
+    var chains: Array[ChainInfo]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.chains = []
+        for _ele in _json_["chains"]: var _e: ChainInfo; _e = ChainInfo.new(_ele); self.chains.append(_e)
+
+
 ## 处理信息
 class ProcessingInfo:
     ## 配方信息
@@ -335,20 +437,30 @@ class RecipeInfo:
 class ResourcePlacement:
     var id: int
     var region_id: String
-    var resource_point_id: int
+    var resource_id: int
     var slot_group: String
-    var population_cap: int
-    var respawn_min_days: int
-    var respawn_max_days: int
+    var cap: int
+    var min_days: int
+    var max_days: int
+    ## enum=ResGenMode
+    var mode: int
+    ## enum=SeasonType
+    var season: int
+    ## enum=WeatherType
+    var weather_gen_rule: Array[ResWeatherRule]
 
     func _init(_json_) -> void:
         self.id = _json_["id"]
         self.region_id = _json_["region_id"]
-        self.resource_point_id = _json_["resource_point_id"]
+        self.resource_id = _json_["resource_id"]
         self.slot_group = _json_["slot_group"]
-        self.population_cap = _json_["population_cap"]
-        self.respawn_min_days = _json_["respawn_min_days"]
-        self.respawn_max_days = _json_["respawn_max_days"]
+        self.cap = _json_["cap"]
+        self.min_days = _json_["min_days"]
+        self.max_days = _json_["max_days"]
+        self.mode = _json_["mode"]
+        self.season = _json_["season"]
+        self.weather_gen_rule = []
+        for _ele in _json_["weather_gen_rule"]: var _e: ResWeatherRule; _e = ResWeatherRule.new(_ele); self.weather_gen_rule.append(_e)
 
 
 class ResourcePoint:
@@ -365,6 +477,20 @@ class ResourcePoint:
         self.max_harvests = _json_["max_harvests"]
         self.outputs = []
         for _ele in _json_["outputs"]: var _e: ItemPair; _e = ItemPair.new(_ele); self.outputs.append(_e)
+
+
+class ResWeatherRule:
+    ## 天气
+    var weather: int
+    ## 修正天数
+    var amend_days: int
+    ## 影响天数
+    var effect_days: int
+
+    func _init(_json_) -> void:
+        self.weather = _json_["weather"]
+        self.amend_days = _json_["amend_days"]
+        self.effect_days = _json_["effect_days"]
 
 
 ## 命名存储组信息
@@ -462,23 +588,15 @@ class TwiglingInfo:
         self.upgrade_exp = _json_["upgrade_exp"]
 
 
-## 升级信息
-class UpgradeInfo:
-    ## 升级条件
-    var conds: Array[Condition]
-
-    func _init(_json_) -> void:
-        self.conds = []
-        for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
-
-
 class WorldClock:
     var id: String
     var game_day_real_seconds: float
+    var days_per_season: int
 
     func _init(_json_) -> void:
         self.id = _json_["id"]
         self.game_day_real_seconds = _json_["game_day_real_seconds"]
+        self.days_per_season = _json_["days_per_season"]
 
 
 class WorldInteraction:
@@ -505,6 +623,29 @@ class WorldUnlock:
         self.summary_priority = _json_["summary_priority"]
         self.conds = []
         for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+
+
+class WorldWeather:
+    ## enum=WeatherType
+    var id: int
+    var key: String
+    var name: String
+    var weight: int
+    var increment: int
+    var threshold: int
+    var is_default: bool
+    ## enum=SeasonType
+    var season: int
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.key = _json_["key"]
+        self.name = _json_["name"]
+        self.weight = _json_["weight"]
+        self.increment = _json_["increment"]
+        self.threshold = _json_["threshold"]
+        self.is_default = _json_["is_default"]
+        self.season = _json_["season"]
 
 
 class CommonTbItem:
@@ -843,6 +984,48 @@ class WorldTbClock:
         return self._data_map.get(key)
 
 
+class WorldTbWeather:
+    var _data_list: Array[WorldWeather]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: WorldWeather
+            _v = WorldWeather.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[WorldWeather]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> WorldWeather:
+        return self._data_map.get(key)
+
+
+class NpcTbNpc:
+    var _data_list: Array[NpcDialog]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: NpcDialog
+            _v = NpcDialog.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[NpcDialog]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> NpcDialog:
+        return self._data_map.get(key)
+
+
 class ConfigTables:
     var TbItem: CommonTbItem
     var TbRecipe: CommonTbRecipe
@@ -860,6 +1043,8 @@ class ConfigTables:
     var TbBreeding: TwiglingTbBreeding
     var TbIds: CommonTbIds
     var TbClock: WorldTbClock
+    var TbWeather: WorldTbWeather
+    var TbNpc: NpcTbNpc
     
     func _init(loader: Callable) -> void:
         self.TbItem = CommonTbItem.new(loader.call('common_tbitem'))
@@ -878,4 +1063,6 @@ class ConfigTables:
         self.TbBreeding = TwiglingTbBreeding.new(loader.call('twigling_tbbreeding'))
         self.TbIds = CommonTbIds.new(loader.call('common_tbids'))
         self.TbClock = WorldTbClock.new(loader.call('world_tbclock'))
+        self.TbWeather = WorldTbWeather.new(loader.call('world_tbweather'))
+        self.TbNpc = NpcTbNpc.new(loader.call('npc_tbnpc'))
 
