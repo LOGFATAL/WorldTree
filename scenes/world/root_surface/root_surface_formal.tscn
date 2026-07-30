@@ -211,6 +211,9 @@ y_sort_enabled = true
 [node name="Initial" type="Marker2D" parent="SpawnPoints" unique_id=799240557]
 position = Vector2(512, 512)
 
+[node name="SeedKeeperHome" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(640, 512)
+
 [node name="FromWorldTreeMiddle" type="Marker2D" parent="SpawnPoints" unique_id=212775512]
 position = Vector2(576, 448)
 rotation = 1.5707964

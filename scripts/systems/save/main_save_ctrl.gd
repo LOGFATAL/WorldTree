@@ -24,6 +24,9 @@ signal load_completed()
 # 当前 Main 的唯一 NPC 对话进度所有者。
 @export var npc_talk_progress_ctrl: NpcTalkProgressCtrl = null
 
+# 当前 Main 的唯一动态 NPC 名册。
+@export var npc_roster_ctrl: Node = null
+
 # 当前 Main 的公共物品 UI 会话。
 @export var item_ui_session: ItemUiSessionCtrl = null
 
@@ -59,6 +62,7 @@ func _ready() -> void:
 	assert(is_instance_valid(water_network_ctrl), "MainSaveCtrl：缺少 WaterNetworkCtrl。")
 	assert(is_instance_valid(world_unlock_ctrl), "MainSaveCtrl：缺少 WorldUnlockCtrl。")
 	assert(is_instance_valid(npc_talk_progress_ctrl), "MainSaveCtrl：缺少 NpcTalkProgressCtrl。")
+	assert(is_instance_valid(npc_roster_ctrl), "MainSaveCtrl：缺少 NpcRosterCtrl。")
 	assert(is_instance_valid(item_ui_session), "MainSaveCtrl：缺少 ItemUiSessionCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "MainSaveCtrl：缺少 TwiglingRosterCtrl。")
 	assert(is_instance_valid(twigling_task_ctrl), "MainSaveCtrl：缺少 TwiglingTaskCtrl。")
@@ -98,7 +102,10 @@ func initialize_new_session(world_seed_override: int = 0) -> SystemResult:
 	if not weather_result.succeeded:
 		return weather_result
 	npc_talk_progress_ctrl.reset_session_state()
-	return SystemResult.success("新游戏区域、天气与 NPC 对话会话已经初始化。")
+	var npc_reconcile: SystemResult = npc_roster_ctrl.call("reconcile_from_conditions", false)
+	if not npc_reconcile.succeeded:
+		return npc_reconcile
+	return SystemResult.success("新游戏区域、天气、NPC 名册与对话会话已经初始化。")
 
 # 同步构建不含顶层版本和保存时间的完整玩法快照。
 # 形参：无。
@@ -133,6 +140,7 @@ func build_gameplay_snapshot() -> SystemResult:
 		"water_network": water_network_ctrl.get_save_data(),
 		"world_unlock": world_unlock_ctrl.get_save_data(),
 		"talk_progress": npc_talk_progress_ctrl.get_save_data(),
+		"npcs": npc_roster_ctrl.call("get_save_data") as Dictionary,
 		"twiglings": twigling_roster_ctrl.get_save_data(),
 		"twigling_tasks": twigling_task_ctrl.get_save_data(),
 		"twig_nest": twig_nest_ctrl.get_save_data(),
@@ -176,7 +184,7 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 # snapshot：SaveService 已迁移到当前 schema 的完整存档。
 func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	var required_sections: Array[String] = [
-		"clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock", "talk_progress",
+		"clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock", "talk_progress", "npcs",
 		"twiglings", "twigling_tasks", "twig_nest", "regions"
 	]
 	for section_name: String in required_sections:
@@ -187,6 +195,9 @@ func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	var talk_progress_result := npc_talk_progress_ctrl.build_restore_plan(snapshot["talk_progress"])
 	if not talk_progress_result.succeeded:
 		return talk_progress_result
+	var npc_roster_result: SystemResult = npc_roster_ctrl.call("build_restore_plan", snapshot["npcs"])
+	if not npc_roster_result.succeeded:
+		return npc_roster_result
 	var water_network_result := water_network_ctrl.can_load_save_data(snapshot["water_network"])
 	if not water_network_result.succeeded:
 		return water_network_result
@@ -230,6 +241,7 @@ func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	return SystemResult.success("完整隐藏恢复计划已经建立。", {
 		"snapshot": adjusted_snapshot,
 		"talk_progress_plan": talk_progress_result.changes,
+		"npc_roster_plan": npc_roster_result.changes,
 		"drop_plans": drop_plans,
 		"removed_audit": removed_audit,
 		"overflow_total": _sum_nested_amounts(overflow_by_region),
@@ -731,6 +743,17 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var unlock_rebuild := world_unlock_ctrl.rebuild_from_sources_for_restore()
 	if not unlock_rebuild.succeeded:
 		return unlock_rebuild
+	var npc_plan := plan["npc_roster_plan"] as Dictionary
+	var npc_load: SystemResult = npc_roster_ctrl.call("load_save_data", npc_plan["data"] as Dictionary)
+	if not npc_load.succeeded:
+		return npc_load
+	var npc_reconcile: SystemResult = npc_roster_ctrl.call("reconcile_from_conditions", false)
+	if not npc_reconcile.succeeded:
+		return npc_reconcile
+	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
+		var npc_sync: SystemResult = npc_roster_ctrl.call("sync_region", region)
+		if not npc_sync.succeeded:
+			return npc_sync
 	var navigation_result := region_host_ctrl.initialize_navigation_for_restore()
 	if not navigation_result.succeeded:
 		return navigation_result

@@ -142,7 +142,8 @@ func _build_repo() -> NpcConfigRepo:
 	}]
 	return NpcConfigRepo.new(
 		GlobalConfig.NpcTbNpcInfo.new(catalogs),
-		GlobalConfig.NpcTbDialog.new(dialogs)
+		GlobalConfig.NpcTbDialog.new(dialogs),
+		GlobalConfig.NpcTbNpcUnlock.new([])
 	)
 
 

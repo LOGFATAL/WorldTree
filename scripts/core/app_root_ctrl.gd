@@ -255,6 +255,9 @@ func _create_candidate_main() -> SystemResult:
 	if not NightService.validate_world_tree_registration() or not NightService.validate_world_unlock_registration():
 		_release_candidate(candidate)
 		return SystemResult.failure("Main 的世界树注册无效。")
+	if not NightService.validate_npc_roster_registration():
+		_release_candidate(candidate)
+		return SystemResult.failure("Main 的 NPC 名册注册无效。")
 	if not NightService.validate_twig_nest_registration(true):
 		_release_candidate(candidate)
 		return SystemResult.failure("Main 的嫩枝巢庭注册无效。")

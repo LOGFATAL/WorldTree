@@ -21,6 +21,8 @@ func _ready() -> void:
 		return
 	if not _test_talk_progress_schema_validation():
 		return
+	if not _test_npc_roster_schema_validation():
+		return
 	if not _test_corrupted_unsupported_and_lock():
 		return
 	_cleanup_slots()
@@ -142,7 +144,7 @@ func _test_release_intent_schema_validation() -> bool:
 	return _expect(not SaveService._prepare_snapshot(extra_field).succeeded, "release intent 不能保存导航路径字段。")
 
 
-# 验证 schema 17 的 talk_progress 精确字段、基础类型和局部唯一性。
+# 验证 schema 18 的 talk_progress 精确字段、基础类型和局部唯一性。
 # 形参：无。
 func _test_talk_progress_schema_validation() -> bool:
 	var valid := _build_envelope(3)
@@ -156,7 +158,7 @@ func _test_talk_progress_schema_validation() -> bool:
 
 	var missing := _build_envelope(3)
 	missing.erase("talk_progress")
-	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema 17 不能缺少 talk_progress。"):
+	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema 18 不能缺少 talk_progress。"):
 		return false
 	var extra_field := valid.duplicate(true)
 	(extra_field["talk_progress"] as Dictionary)["current_chain_id"] = 0
@@ -183,6 +185,36 @@ func _test_talk_progress_schema_validation() -> bool:
 	var wrong_chain_type := valid.duplicate(true)
 	wrong_chain_type["talk_progress"]["npcs"][0]["chains"] = ["invalid"]
 	return _expect(not SaveService._prepare_snapshot(wrong_chain_type).succeeded, "chain 进度条目必须是 Dictionary。")
+
+
+func _test_npc_roster_schema_validation() -> bool:
+	var valid := _build_envelope(3)
+	valid["npcs"] = {"returned_npc_ids": [20001]}
+	if not _expect(SaveService._prepare_snapshot(valid).succeeded, "合法动态 NPC 名册应该通过文件层校验。"):
+		return false
+	var missing := valid.duplicate(true)
+	missing.erase("npcs")
+	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema 18 不能缺少 npcs。"):
+		return false
+	var extra := valid.duplicate(true)
+	(extra["npcs"] as Dictionary)["positions"] = {}
+	if not _expect(not SaveService._prepare_snapshot(extra).succeeded, "NPC 名册不能包含实例状态。"):
+		return false
+	var duplicate := valid.duplicate(true)
+	(duplicate["npcs"] as Dictionary)["returned_npc_ids"] = [20001, 20001]
+	if not _expect(not SaveService._prepare_snapshot(duplicate).succeeded, "NPC 名册重复 ID 必须拒绝。"):
+		return false
+	var fixed_npc := valid.duplicate(true)
+	(fixed_npc["npcs"] as Dictionary)["returned_npc_ids"] = [20000]
+	if not _expect(not SaveService._prepare_snapshot(fixed_npc).succeeded, "固定枝管家不能进入动态名册。"):
+		return false
+	var unknown_npc := valid.duplicate(true)
+	(unknown_npc["npcs"] as Dictionary)["returned_npc_ids"] = [20002]
+	if not _expect(not SaveService._prepare_snapshot(unknown_npc).succeeded, "未知 NPC 不能进入动态名册。"):
+		return false
+	var non_npc := valid.duplicate(true)
+	(non_npc["npcs"] as Dictionary)["returned_npc_ids"] = [10000]
+	return _expect(not SaveService._prepare_snapshot(non_npc).succeeded, "非 NPC 段 ID 不能进入动态名册。")
 
 
 # 构造不含顶层元数据的最小合法玩法快照。
@@ -226,6 +258,7 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 		},
 		"world_unlock": {"acknowledged_unlock_ids": []},
 		"talk_progress": {"npcs": []},
+		"npcs": {"returned_npc_ids": []},
 		"twiglings": {"next_twigling_index": 1, "units": {}},
 		"twigling_tasks": {
 			"next_request_index": 1,

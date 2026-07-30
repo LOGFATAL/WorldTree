@@ -78,6 +78,9 @@ const REGION_DEFAULT_SPAWNS: Dictionary[StringName, StringName] = {
 # Main 中唯一的嫩枝名册。
 @export var twigling_roster_ctrl: TwiglingRosterCtrl = null
 
+# Main 永久持有的唯一动态 NPC 名册。
+@export var npc_roster_ctrl: Node = null
+
 # 地表唯一外部巢庭的领域控制器。
 @export var twig_nest_ctrl: TwigNestCtrl = null
 
@@ -118,6 +121,7 @@ func _ready() -> void:
 	assert(is_instance_valid(world_unlock_ctrl), "RegionHostCtrl：缺少 WorldUnlockCtrl。")
 	assert(is_instance_valid(world_tree_ctrl), "RegionHostCtrl：缺少 WorldTreeCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "RegionHostCtrl：缺少 TwiglingRosterCtrl。")
+	assert(is_instance_valid(npc_roster_ctrl), "RegionHostCtrl：缺少 NpcRosterCtrl。")
 	assert(is_instance_valid(twig_nest_ctrl), "RegionHostCtrl：缺少 TwigNestCtrl。")
 	assert(initial_region.get_parent() == self, "RegionHostCtrl：初始区域必须是 RegionHost 的直接子节点。")
 
@@ -138,6 +142,24 @@ func _ready() -> void:
 		assert(unregister_result.succeeded, "RegionHostCtrl：初始区域设施回滚失败。")
 		GameLog.error(GameLog.SYSTEM, unlock_initialization.message, {"region_id": ROOT_SURFACE_REGION_ID})
 		assert(unlock_initialization.succeeded, unlock_initialization.message)
+		return
+	var npc_contract: SystemResult = npc_roster_ctrl.call("validate_startup_contract")
+	if not npc_contract.succeeded:
+		var unregister_result := facility_registry_ctrl.unregister_region(initial_region)
+		assert(unregister_result.succeeded, "RegionHostCtrl：NPC 合同失败后的设施回滚失败。")
+		assert(npc_contract.succeeded, npc_contract.message)
+		return
+	var npc_reconcile: SystemResult = npc_roster_ctrl.call("reconcile_from_conditions", false)
+	if not npc_reconcile.succeeded:
+		var unregister_result := facility_registry_ctrl.unregister_region(initial_region)
+		assert(unregister_result.succeeded, "RegionHostCtrl：NPC 回归失败后的设施回滚失败。")
+		assert(npc_reconcile.succeeded, npc_reconcile.message)
+		return
+	var npc_sync: SystemResult = npc_roster_ctrl.call("sync_region", initial_region)
+	if not npc_sync.succeeded:
+		var unregister_result := facility_registry_ctrl.unregister_region(initial_region)
+		assert(unregister_result.succeeded, "RegionHostCtrl：NPC 同步失败后的设施回滚失败。")
+		assert(npc_sync.succeeded, npc_sync.message)
 		return
 
 	_regions[ROOT_SURFACE_REGION_ID] = initial_region
@@ -856,6 +878,13 @@ func _prepare_region(region_id: StringName, spawn_id: StringName, initialize_res
 			GameLog.error(GameLog.SYSTEM, sync_result.message, {"region_id": region_id})
 			region.free()
 			return null
+	var npc_sync: SystemResult = npc_roster_ctrl.call("sync_region", region)
+	if not npc_sync.succeeded:
+		var unregister_result := facility_registry_ctrl.unregister_region(region)
+		assert(unregister_result.succeeded, "RegionHostCtrl：NPC 同步失败后的设施回滚失败。")
+		GameLog.error(GameLog.SYSTEM, npc_sync.message, {"region_id": region_id})
+		region.free()
+		return null
 
 	_regions[region_id] = region
 	_bind_travel_components(region)

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="NpcSceneCatalog" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/npcs/npc_scene_catalog.gd" id="1_catalog"]
+[ext_resource type="Script" path="res://scripts/actors/npcs/npc_scene_entry.gd" id="2_entry"]
+[ext_resource type="PackedScene" path="res://scenes/actors/npcs/seed_keeper.tscn" id="3_seed_keeper"]
+
+[sub_resource type="Resource" id="NpcSceneEntry_seed_keeper"]
+script = ExtResource("2_entry")
+npc_id = 20001
+scene = ExtResource("3_seed_keeper")
+
+[resource]
+script = ExtResource("1_catalog")
+entries = [SubResource("NpcSceneEntry_seed_keeper")]

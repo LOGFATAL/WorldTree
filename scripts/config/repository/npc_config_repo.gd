@@ -1,20 +1,27 @@
 extends RefCounted
 class_name NpcConfigRepo
 
-# NPC A 阶段配置仓库：封装 catalog/dialog 查询并执行静态合同校验。
+# NPC 统一配置仓库：封装 catalog/dialog/unlock 查询、稳定索引和静态合同校验。
 
 var _catalog_table: GlobalConfig.NpcTbNpcInfo
 var _dialog_table: GlobalConfig.NpcTbDialog
+var _unlock_table: GlobalConfig.NpcTbNpcUnlock
+var _unlock_ids_by_dependency: Dictionary[Vector2i, Array] = {}
+var _unlock_ids_by_region: Dictionary[StringName, Array] = {}
 
 
 func _init(
 	catalog_table: GlobalConfig.NpcTbNpcInfo,
-	dialog_table: GlobalConfig.NpcTbDialog
+	dialog_table: GlobalConfig.NpcTbDialog,
+	unlock_table: GlobalConfig.NpcTbNpcUnlock
 ) -> void:
 	assert(catalog_table != null, "NpcConfigRepo：catalog 表不能为空。")
 	assert(dialog_table != null, "NpcConfigRepo：dialog 表不能为空。")
+	assert(unlock_table != null, "NpcConfigRepo：unlock 表不能为空。")
 	_catalog_table = catalog_table
 	_dialog_table = dialog_table
+	_unlock_table = unlock_table
+	_build_unlock_indexes()
 
 
 # 返回指定 NPC 的目录记录；不存在时返回 null。
@@ -25,6 +32,35 @@ func get_catalog(npc_id: int) -> GlobalConfig.NpcNpcInfo:
 # 返回指定 NPC 的对话记录；不存在时返回 null。
 func get_dialog(npc_id: int) -> GlobalConfig.NpcDialog:
 	return _dialog_table.get_item(npc_id)
+
+
+func get_unlock(npc_id: int) -> GlobalConfig.NpcNpcUnlock:
+	return _unlock_table.get_item(npc_id)
+
+
+func get_unlock_ids() -> Array[int]:
+	var result: Array[int] = []
+	for info: GlobalConfig.NpcNpcUnlock in _unlock_table.get_data_list():
+		result.append(info.id)
+	result.sort()
+	return result
+
+
+func get_unlock_ids_by_dependency(condition_type: int, target_id: int) -> Array[int]:
+	var result: Array[int] = []
+	var key := Vector2i(condition_type, target_id)
+	if _unlock_ids_by_dependency.has(key):
+		result.assign(_unlock_ids_by_dependency[key])
+	result.sort()
+	return result
+
+
+func get_unlock_ids_by_region(region_id: StringName) -> Array[int]:
+	var result: Array[int] = []
+	if _unlock_ids_by_region.has(region_id):
+		result.assign(_unlock_ids_by_region[region_id])
+	result.sort()
+	return result
 
 
 # 返回 catalog 中的唯一玩家可见名称；不存在时返回空字符串。
@@ -100,7 +136,20 @@ func validate_catalog(ids_repo: IdsConfigRepo, facility_repo: FacilityConfigRepo
 			return dialog_validation
 		dialog_npc_ids[info.id] = true
 
-	return SystemResult.success("NPC catalog/dialog 配置有效。")
+	var unlock_ids: Dictionary[int, bool] = {}
+	for info: GlobalConfig.NpcNpcUnlock in _unlock_table.get_data_list():
+		if unlock_ids.has(info.id) or not catalog_ids.has(info.id):
+			return SystemResult.failure("NPC unlock ID 重复或未出现在 catalog：%d。" % info.id)
+		if info.region_id.strip_edges().is_empty() or info.spawn_id.strip_edges().is_empty():
+			return SystemResult.failure("NPC unlock %d 缺少区域或首次 Spawn。" % info.id)
+		if info.feedback.strip_edges().is_empty() or info.conds.is_empty():
+			return SystemResult.failure("NPC unlock %d 缺少反馈或正式条件。" % info.id)
+		var condition_validation := _validate_condition_list(info.id, info.conds, ids_repo, facility_repo, "unlock")
+		if not condition_validation.succeeded:
+			return condition_validation
+		unlock_ids[info.id] = true
+
+	return SystemResult.success("NPC catalog/dialog/unlock 配置有效。")
 
 
 func _validate_dialog(
@@ -143,9 +192,19 @@ func _validate_conditions(
 	ids_repo: IdsConfigRepo,
 	facility_repo: FacilityConfigRepo
 ) -> SystemResult:
-	for condition: GlobalConfig.Condition in chain.conds:
+	return _validate_condition_list(npc_id, chain.conds, ids_repo, facility_repo, "chain %d" % chain.id)
+
+
+func _validate_condition_list(
+	npc_id: int,
+	conditions: Array,
+	ids_repo: IdsConfigRepo,
+	facility_repo: FacilityConfigRepo,
+	label: String
+) -> SystemResult:
+	for condition: GlobalConfig.Condition in conditions:
 		if condition.type != GlobalConfig.CondType.BUILDING_LEVEL:
-			return SystemResult.failure("NPC %d 的 chain %d 使用了未支持的条件类型。" % [npc_id, chain.id])
+			return SystemResult.failure("NPC %d 的 %s 使用了未支持的条件类型。" % [npc_id, label])
 		if condition.opt not in [
 			GlobalConfig.CondOpt.GTE,
 			GlobalConfig.CondOpt.GT,
@@ -153,11 +212,26 @@ func _validate_conditions(
 			GlobalConfig.CondOpt.LTE,
 			GlobalConfig.CondOpt.LT,
 		]:
-			return SystemResult.failure("NPC %d 的 chain %d 使用了未支持的判断方式。" % [npc_id, chain.id])
+			return SystemResult.failure("NPC %d 的 %s 使用了未支持的判断方式。" % [npc_id, label])
 		if condition.target_id <= 0 or condition.target_value <= 0:
-			return SystemResult.failure("NPC %d 的 chain %d 条件目标无效。" % [npc_id, chain.id])
+			return SystemResult.failure("NPC %d 的 %s 条件目标无效。" % [npc_id, label])
 		if ids_repo.get_object_kind(condition.target_id) != GlobalConfig.ObjectKind.FACILITY:
-			return SystemResult.failure("NPC %d 的 chain %d 条件目标不是设施。" % [npc_id, chain.id])
+			return SystemResult.failure("NPC %d 的 %s 条件目标不是设施。" % [npc_id, label])
 		if facility_repo.get_facility(condition.target_id) == null:
-			return SystemResult.failure("NPC %d 的 chain %d 引用了未知设施。" % [npc_id, chain.id])
-	return SystemResult.success("NPC dialog 条件有效。")
+			return SystemResult.failure("NPC %d 的 %s 引用了未知设施。" % [npc_id, label])
+	return SystemResult.success("NPC 条件有效。")
+
+
+func _build_unlock_indexes() -> void:
+	_unlock_ids_by_dependency.clear()
+	_unlock_ids_by_region.clear()
+	for info: GlobalConfig.NpcNpcUnlock in _unlock_table.get_data_list():
+		_add_unlock_index(_unlock_ids_by_region, StringName(info.region_id), info.id)
+		for condition: GlobalConfig.Condition in info.conds:
+			_add_unlock_index(_unlock_ids_by_dependency, Vector2i(condition.type, condition.target_id), info.id)
+
+
+func _add_unlock_index(index: Dictionary, key: Variant, npc_id: int) -> void:
+	if not index.has(key):
+		index[key] = []
+	(index[key] as Array).append(npc_id)

@@ -178,7 +178,8 @@ func _build_repo(dialog_rows: Array) -> NpcConfigRepo:
 	var catalog_rows := [{"id": 20000, "key": "twig_steward", "name": "嫩枝管家", "desc": "测试"}]
 	return NpcConfigRepo.new(
 		GlobalConfig.NpcTbNpcInfo.new(catalog_rows),
-		GlobalConfig.NpcTbDialog.new(dialog_rows)
+		GlobalConfig.NpcTbDialog.new(dialog_rows),
+		GlobalConfig.NpcTbNpcUnlock.new([])
 	)
 
 

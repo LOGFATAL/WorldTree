@@ -24,6 +24,9 @@ var _world_tree: WorldTreeCtrl = null
 # 当前正式注册的唯一世界解锁控制器。
 var _world_unlock: WorldUnlockCtrl = null
 
+# 当前正式注册的唯一动态 NPC 名册。
+var _npc_roster: Node = null
+
 # 世界解锁是否已经在设施注册后完成初始区域事务。
 var _world_unlock_initialized: bool = false
 
@@ -38,6 +41,9 @@ var _duplicate_world_tree_registration_detected: bool = false
 
 # 是否曾检测到第二个世界解锁控制器注册。
 var _duplicate_world_unlock_registration_detected: bool = false
+
+# 是否曾检测到第二个动态 NPC 名册注册。
+var _duplicate_npc_roster_registration_detected: bool = false
 
 # 是否曾检测到第二个嫩枝巢庭控制器注册。
 var _duplicate_twig_nest_registration_detected: bool = false
@@ -103,6 +109,33 @@ func unregister_world_unlock(ctrl: WorldUnlockCtrl) -> void:
 	_world_unlock = null
 	_world_unlock_initialized = false
 	_world_unlock_initial_region = null
+
+
+func register_npc_roster(ctrl: Node) -> bool:
+	if not is_instance_valid(ctrl):
+		GameLog.error(GameLog.SYSTEM, "不能注册无效的 NPC 名册。")
+		return false
+	if _npc_roster == ctrl:
+		return true
+	if is_instance_valid(_npc_roster):
+		_duplicate_npc_roster_registration_detected = true
+		GameLog.error(GameLog.SYSTEM, "场景中存在多个 NPC 名册。")
+		return false
+	_npc_roster = ctrl
+	return true
+
+
+func unregister_npc_roster(ctrl: Node) -> void:
+	if _npc_roster == ctrl:
+		_npc_roster = null
+
+
+func validate_npc_roster_registration() -> bool:
+	return (
+		is_instance_valid(_npc_roster)
+		and _npc_roster.is_inside_tree()
+		and not _duplicate_npc_roster_registration_detected
+	)
 
 # 注册 Main 中唯一的嫩枝巢庭控制器。
 # ctrl：完成运行时绑定的 TwigNestCtrl。
@@ -245,6 +278,8 @@ func validate_twig_nest_registration(required: bool = false) -> bool:
 # 形参：无。
 func reset_session_state() -> void:
 	if not _prepared_night.is_empty():
+		if is_instance_valid(_npc_roster):
+			_npc_roster.call("cancel_return_plan", _prepared_night.get("npc_return_plan", {}) as Dictionary)
 		_cancel_prepared_nest_birth(_prepared_night.get("nest_status", TwigNestCtrl.NIGHT_NO_PENDING))
 		if is_instance_valid(_weather_ctrl):
 			_weather_ctrl.cancel_prepared_plan(_prepared_night.get("weather_plan", {}))
@@ -252,12 +287,14 @@ func reset_session_state() -> void:
 	_next_preparation_id = 1
 	_world_tree = null
 	_world_unlock = null
+	_npc_roster = null
 	_world_unlock_initial_region = null
 	_twig_nest = null
 	_weather_ctrl = null
 	_world_unlock_initialized = false
 	_duplicate_world_tree_registration_detected = false
 	_duplicate_world_unlock_registration_detected = false
+	_duplicate_npc_roster_registration_detected = false
 	_duplicate_twig_nest_registration_detected = false
 	_duplicate_weather_ctrl_registration_detected = false
 # 无副作用验证夜晚关键领域和时间跳跃合同。
@@ -271,6 +308,8 @@ func can_prepare_night(reason: SleepReason) -> SystemResult:
 		return SystemResult.failure("世界树运行时装配无效，无法完成夜晚结算。")
 	if not validate_world_unlock_registration():
 		return SystemResult.failure("世界解锁运行时装配无效，无法完成夜晚结算。")
+	if not validate_npc_roster_registration():
+		return SystemResult.failure("NPC 名册运行时装配无效，无法完成夜晚结算。")
 	if not validate_twig_nest_registration(false):
 		return SystemResult.failure("嫩枝巢庭运行时装配无效，无法完成夜晚结算。")
 	if not validate_weather_ctrl_registration():
@@ -299,15 +338,29 @@ func prepare_night(reason: SleepReason) -> SystemResult:
 	if not validation.succeeded:
 		return validation
 
+	var npc_plan: Dictionary = {}
+	if _world_tree.has_pending_upgrade():
+		var npc_plan_result: SystemResult = _npc_roster.call(
+			"build_condition_change_plan",
+			GlobalConfig.CondType.BUILDING_LEVEL,
+			WorldTreeCtrl.WORLD_TREE_FACILITY_ID,
+			_world_tree.pending_upgrade_level,
+			true
+		)
+		if not npc_plan_result.succeeded:
+			return npc_plan_result
+		npc_plan = npc_plan_result.changes["plan"] as Dictionary
 	var nest_preparation := SystemResult.success("当前测试会话没有嫩枝巢庭。", {
 		"status": TwigNestCtrl.NIGHT_NO_PENDING,
 	})
 	if is_instance_valid(_twig_nest):
 		nest_preparation = _twig_nest.prepare_night_birth()
 		if not nest_preparation.succeeded:
+			_npc_roster.cancel_return_plan(npc_plan)
 			return nest_preparation
 	var weather_preparation := _weather_ctrl.prepare_next_day(GameClockService.get_day())
 	if not weather_preparation.succeeded:
+		_npc_roster.cancel_return_plan(npc_plan)
 		_cancel_prepared_nest_birth(nest_preparation.changes.get("status", TwigNestCtrl.NIGHT_NO_PENDING))
 		return weather_preparation
 	var nest_status: StringName = nest_preparation.changes.get("status", TwigNestCtrl.NIGHT_NO_PENDING)
@@ -317,6 +370,7 @@ func prepare_night(reason: SleepReason) -> SystemResult:
 		"previous_day": GameClockService.get_day(),
 		"previous_level": _world_tree.get_current_level(),
 		"has_pending_upgrade": _world_tree.has_pending_upgrade(),
+		"npc_return_plan": npc_plan,
 		"nest_preparation": nest_preparation,
 		"nest_status": nest_status,
 		"weather_plan": weather_preparation.changes["plan"],
@@ -351,6 +405,8 @@ func commit_prepared_night(preparation: Dictionary) -> SystemResult:
 	night_started.emit(previous_day)
 
 	var unlock_batch := WorldUnlockBatch.new()
+	var npc_feedback_messages: Array[String] = []
+	var returned_npc_ids: Array[int] = []
 	if has_pending_upgrade:
 		var upgrade_result := _world_tree.complete_pending_upgrade()
 		if not upgrade_result.succeeded:
@@ -369,6 +425,15 @@ func commit_prepared_night(preparation: Dictionary) -> SystemResult:
 		if unlock_batch == null:
 			_discard_preparation(true)
 			return SystemResult.failure("世界树升级完成，但世界解锁提交失败。")
+		var npc_result: SystemResult = _npc_roster.call(
+			"commit_return_plan",
+			preparation["npc_return_plan"] as Dictionary
+		)
+		if not npc_result.succeeded:
+			_discard_preparation(true)
+			return npc_result
+		npc_feedback_messages.assign(npc_result.changes.get("feedback_messages", []))
+		returned_npc_ids.assign(npc_result.changes.get("returned_npc_ids", []))
 
 	var nest_summary := {"status": "none", "kind": "none", "twigling_instance_id": ""}
 	if nest_status == TwigNestCtrl.NIGHT_WAITING_FOR_SPACE:
@@ -392,6 +457,7 @@ func commit_prepared_night(preparation: Dictionary) -> SystemResult:
 	var current_level := _world_tree.get_current_level()
 	var upgrade_completed := current_level != previous_level
 	var displayed_messages := _get_displayed_messages(unlock_batch.summary_messages)
+	displayed_messages.append_array(npc_feedback_messages)
 	var feedback_message := _build_feedback_message(
 		current_day,
 		current_level,
@@ -413,6 +479,7 @@ func commit_prepared_night(preparation: Dictionary) -> SystemResult:
 			"upgrade_completed": upgrade_completed,
 		},
 		"newly_unlocked_ids": unlock_batch.newly_unlocked_ids,
+		"returned_npc_ids": returned_npc_ids,
 		"displayed_messages": displayed_messages,
 		"twig_nest": nest_summary,
 		"feedback_message": feedback_message,
@@ -443,6 +510,8 @@ func _is_current_preparation(preparation: Dictionary) -> bool:
 # 释放当前夜晚计划，并按需取消巢庭出生预留。
 # cancel_nest：true 取消尚未提交的巢庭出生计划。
 func _discard_preparation(cancel_nest: bool) -> void:
+	if not _prepared_night.is_empty() and is_instance_valid(_npc_roster):
+		_npc_roster.cancel_return_plan(_prepared_night.get("npc_return_plan", {}) as Dictionary)
 	if not _prepared_night.is_empty() and is_instance_valid(_weather_ctrl):
 		_weather_ctrl.cancel_prepared_plan(_prepared_night.get("weather_plan", {}))
 	if cancel_nest and not _prepared_night.is_empty():

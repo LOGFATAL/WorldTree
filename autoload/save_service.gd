@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 17
+const CURRENT_SCHEMA_VERSION: int = 18
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -372,6 +372,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		"water_network",
 		"world_unlock",
 		"talk_progress",
+		"npcs",
 		"twiglings",
 		"twigling_tasks",
 		"twig_nest",
@@ -390,7 +391,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 
 	for section_name: String in [
 		"summary", "clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock",
-		"talk_progress", "twiglings", "twigling_tasks", "twig_nest", "regions"
+		"talk_progress", "npcs", "twiglings", "twigling_tasks", "twig_nest", "regions"
 	]:
 		if not snapshot[section_name] is Dictionary:
 			return SystemResult.failure("存档分区 %s 必须是 Dictionary。" % section_name)
@@ -422,6 +423,9 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	var talk_progress_result := _validate_talk_progress(snapshot["talk_progress"] as Dictionary)
 	if not talk_progress_result.succeeded:
 		return talk_progress_result
+	var npc_result := _validate_npcs(snapshot["npcs"] as Dictionary)
+	if not npc_result.succeeded:
+		return npc_result
 	var twigling_result := _validate_twiglings(snapshot["twiglings"] as Dictionary)
 	if not twigling_result.succeeded:
 		return twigling_result
@@ -485,6 +489,26 @@ func _validate_talk_progress(data: Dictionary) -> SystemResult:
 				return SystemResult.failure("存档 talk_progress chain_id 重复。")
 			chain_ids[chain_id] = true
 	return SystemResult.success("存档 talk_progress 结构有效。")
+
+
+func _validate_npcs(data: Dictionary) -> SystemResult:
+	if not _has_exact_keys(data, ["returned_npc_ids"]) or not data["returned_npc_ids"] is Array:
+		return SystemResult.failure("存档 NPC 名册字段无效。")
+	var previous_id := 0
+	for raw_id: Variant in data["returned_npc_ids"] as Array:
+		if not _is_positive_integer(raw_id):
+			return SystemResult.failure("存档 NPC 名册包含非法 ID。")
+		var npc_id := int(raw_id)
+		if npc_id <= previous_id:
+			return SystemResult.failure("存档 NPC 名册必须严格升序且不重复。")
+		if ConfigDb.ids.get_object_kind(npc_id) != GlobalConfig.ObjectKind.NPC:
+			return SystemResult.failure("存档 NPC 名册包含非 NPC 段 ID。")
+		if ConfigDb.npc.get_unlock(npc_id) == null:
+			return SystemResult.failure("存档 NPC 名册包含未知或固定 NPC。")
+		if ConfigDb.npc_scene_catalog.call("get_scene", npc_id) == null:
+			return SystemResult.failure("存档 NPC 名册包含没有场景映射的 NPC。")
+		previous_id = npc_id
+	return SystemResult.success("存档 NPC 名册结构有效。")
 
 
 # 验证嫩枝名册的 JSON 结构；类型、区域和容器兼容性由 TwiglingRosterCtrl 负责。

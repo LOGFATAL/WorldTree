@@ -45,6 +45,32 @@ class TestWorldUnlock extends WorldUnlockCtrl:
 		return SystemResult.success("测试世界解锁已经初始化。")
 
 
+class TestNpcRoster extends Node:
+	var _next_plan_id := 1
+
+	func _ready() -> void:
+		assert(NightService.register_npc_roster(self))
+
+	func _exit_tree() -> void:
+		NightService.unregister_npc_roster(self)
+
+	func build_condition_change_plan(
+		_condition_type: int,
+		_target_id: int,
+		_prospective_value: int,
+		_emit_feedback: bool
+	) -> SystemResult:
+		var plan := {"plan_id": _next_plan_id}
+		_next_plan_id += 1
+		return SystemResult.success("", {"plan": plan})
+
+	func commit_return_plan(_plan: Dictionary) -> SystemResult:
+		return SystemResult.success("", {"feedback_messages": [], "returned_npc_ids": []})
+
+	func cancel_return_plan(_plan: Dictionary) -> void:
+		pass
+
+
 # 为测试设施生成唯一的运行时实例 ID。
 var _fixture_index: int = 0
 
@@ -345,6 +371,9 @@ func _make_fixture(initialize_unlock: bool = true, world_unlock_first: bool = fa
 	game_condition.name = "GameConditionCtrl"
 	game_condition.facility_registry_ctrl = registry
 	root.add_child(game_condition)
+	var npc_roster := TestNpcRoster.new()
+	npc_roster.name = "NpcRosterCtrl"
+	root.add_child(npc_roster)
 
 	var region_host := EmptyRegionHost.new()
 	region_host.name = "RegionHost"

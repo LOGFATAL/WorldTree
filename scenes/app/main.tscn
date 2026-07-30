@@ -31,6 +31,7 @@
 [ext_resource type="Script" path="res://scripts/systems/weather/weather_ctrl.gd" id="21_weather"]
 [ext_resource type="Script" path="res://scripts/systems/conditions/game_condition_ctrl.gd" id="22_condition"]
 [ext_resource type="Script" path="res://scripts/systems/npcs/npc_talk_progress_ctrl.gd" id="23_talk_progress"]
+[ext_resource type="Script" path="res://scripts/systems/npcs/npc_roster_ctrl.gd" id="24_npc_roster"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -45,6 +46,11 @@ facility_registry_ctrl = NodePath("../FacilityRegistryCtrl")
 
 [node name="NpcTalkProgressCtrl" type="Node" parent="ServicesRoot"]
 script = ExtResource("23_talk_progress")
+
+[node name="NpcRosterCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "game_condition_ctrl")]
+script = ExtResource("24_npc_roster")
+region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
+game_condition_ctrl = NodePath("../GameConditionCtrl")
 
 [node name="WaterNetworkCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("facility_registry_ctrl", "main_save_ctrl")]
 script = ExtResource("19_water_network")
@@ -92,7 +98,7 @@ twigling_roster_ctrl = NodePath("../../TwiglingRosterCtrl")
 player = NodePath("../../../WorldRoot/ActorsRoot/Player")
 water_network_ctrl = NodePath("../../WaterNetworkCtrl")
 
-[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "water_network_ctrl", "world_unlock_ctrl", "npc_talk_progress_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "weather_ctrl", "world_root", "ui_root")]
+[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "water_network_ctrl", "world_unlock_ctrl", "npc_talk_progress_ctrl", "npc_roster_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "weather_ctrl", "world_root", "ui_root")]
 script = ExtResource("9_save")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 player = NodePath("../../WorldRoot/ActorsRoot/Player")
@@ -100,6 +106,7 @@ world_tree_ctrl = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/SetPiec
 water_network_ctrl = NodePath("../WaterNetworkCtrl")
 world_unlock_ctrl = NodePath("../WorldUnlockCtrl")
 npc_talk_progress_ctrl = NodePath("../NpcTalkProgressCtrl")
+npc_roster_ctrl = NodePath("../NpcRosterCtrl")
 item_ui_session = NodePath("../../UiRoot/ItemUiSession")
 twigling_roster_ctrl = NodePath("../TwiglingRosterCtrl")
 twigling_task_ctrl = NodePath("../TwiglingTaskCtrl")
@@ -120,7 +127,7 @@ transition_fade = NodePath("../../UiRoot/TravelFade")
 
 [node name="WorldRoot" type="Node2D" parent="." unique_id=210889546]
 
-[node name="RegionHost" type="Node2D" parent="WorldRoot" unique_id=1841927721 node_paths=PackedStringArray("initial_region", "facility_registry_ctrl", "player", "game_input_ctrl", "player_interactor", "camera_follow", "travel_fade", "world_unlock_ctrl", "world_tree_ctrl", "twigling_roster_ctrl", "twig_nest_ctrl")]
+[node name="RegionHost" type="Node2D" parent="WorldRoot" unique_id=1841927721 node_paths=PackedStringArray("initial_region", "facility_registry_ctrl", "player", "game_input_ctrl", "player_interactor", "camera_follow", "travel_fade", "world_unlock_ctrl", "world_tree_ctrl", "twigling_roster_ctrl", "npc_roster_ctrl", "twig_nest_ctrl")]
 script = ExtResource("1_r5qur")
 initial_region = NodePath("RootSurfaceFormal")
 facility_registry_ctrl = NodePath("../../ServicesRoot/FacilityRegistryCtrl")
@@ -132,6 +139,7 @@ travel_fade = NodePath("../../UiRoot/TravelFade")
 world_unlock_ctrl = NodePath("../../ServicesRoot/WorldUnlockCtrl")
 world_tree_ctrl = NodePath("RootSurfaceFormal/SetPieces/WorldTreeRoot/WorldTreeCtrl")
 twigling_roster_ctrl = NodePath("../../ServicesRoot/TwiglingRosterCtrl")
+npc_roster_ctrl = NodePath("../../ServicesRoot/NpcRosterCtrl")
 twig_nest_ctrl = NodePath("RootSurfaceFormal/Interactables/TwigNest01/TwigNestCtrl")
 
 [node name="RootSurfaceFormal" parent="WorldRoot/RegionHost" unique_id=1350342029 instance=ExtResource("1_root_surface")]

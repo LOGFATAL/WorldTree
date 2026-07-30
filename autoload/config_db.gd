@@ -12,6 +12,7 @@ enum LoadState {
 
 # Luban JSON 数据目录。
 const JSON_DIR: String = "res://data/json/"
+const NPC_SCENE_CATALOG_PATH: String = "res://data/definitions/npcs/npc_scene_catalog.tres"
 
 # 是否在 Autoload 就绪时自动加载配置。
 @export var load_on_ready: bool = true
@@ -55,6 +56,9 @@ var twig_nest: TwigNestConfigRepo = null
 
 # NPC catalog 与 dialog 的统一只读查询仓库。
 var npc: NpcConfigRepo = null
+
+# 动态 NPC 稳定身份到正式 PackedScene 的唯一目录。
+var npc_scene_catalog: Resource = null
 #----------------------------------------------------------------------------#
 
 
@@ -90,10 +94,16 @@ func reload_config() -> bool:
 	var processing_validation := facility.validate_processing_catalog(item)
 	if not processing_validation.succeeded:
 		return _fail_load(processing_validation.message)
-	npc = NpcConfigRepo.new(_tables.TbNpcInfo, _tables.TbDialog)
+	npc = NpcConfigRepo.new(_tables.TbNpcInfo, _tables.TbDialog, _tables.TbNpcUnlock)
 	var npc_validation := npc.validate_catalog(ids, facility)
 	if not npc_validation.succeeded:
 		return _fail_load(npc_validation.message)
+	npc_scene_catalog = load(NPC_SCENE_CATALOG_PATH) as Resource
+	if npc_scene_catalog == null or not npc_scene_catalog.has_method("validate_catalog"):
+		return _fail_load("NPC 场景目录无法加载。")
+	var npc_scene_validation := npc_scene_catalog.call("validate_catalog", npc) as SystemResult
+	if not npc_scene_validation.succeeded:
+		return _fail_load(npc_scene_validation.message)
 	interaction = InteractionConfigRepo.new(_tables.TbInteraction)
 	resource_point = ResourcePointConfigRepo.new(_tables)
 	world = WorldConfigRepo.new(_tables)
@@ -143,6 +153,7 @@ func _clear_repositories() -> void:
 	twigling = null
 	twig_nest = null
 	npc = null
+	npc_scene_catalog = null
 
 
 # 终止当前加载并清空全部半初始化状态。

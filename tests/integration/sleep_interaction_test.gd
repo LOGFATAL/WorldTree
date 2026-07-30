@@ -71,6 +71,13 @@ func _ready() -> void:
 	var expected_feedback := _build_expected_upgrade_feedback(2, 2, expected_ids)
 	if not _expect(first_sleep.message == expected_feedback, "第一次睡眠没有生成升级与世界解锁清晨反馈。"):
 		return
+	var npc_roster := main.get_node("ServicesRoot/NpcRosterCtrl")
+	if not _expect(
+		npc_roster.call("get_returned_npc_ids") == [20001]
+		and npc_roster.call("get_npc_actor", 20001) != null,
+		"第一次睡眠必须同时提交种子守永久回归。"
+	):
+		return
 	if not _expect(FeedbackService.get_latest_message() == first_sleep.message, "第一次睡眠反馈没有写入 FeedbackService。"):
 		return
 	for unlock_id: StringName in expected_ids:
@@ -183,6 +190,7 @@ func _build_expected_upgrade_feedback(day: int, level: int, unlock_ids: Array[St
 		displayed_count += 1
 		if displayed_count >= 3:
 			break
+	lines.append("- %s" % ConfigDb.npc.get_unlock(20001).feedback)
 	return "\n".join(lines)
 
 
