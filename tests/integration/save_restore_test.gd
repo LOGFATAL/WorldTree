@@ -33,6 +33,15 @@ func _ready() -> void:
 
 	var restored := _create_main(true)
 	var restored_save := restored.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	var restored_progress_events: Array[Array] = []
+	restored_save.npc_talk_progress_ctrl.progress_changed.connect(
+		func(npc_id: int, chain_id: int, dialog_id: int, count: int) -> void:
+			restored_progress_events.append([npc_id, chain_id, dialog_id, count])
+	)
+	var restored_unlock_events: Array[Array] = []
+	restored_save.world_unlock_ctrl.unlocks_applied.connect(
+		func(unlock_ids: Array[StringName]) -> void: restored_unlock_events.append(unlock_ids.duplicate())
+	)
 	var visited_ids := expected["session"]["visited_region_ids"] as Array
 	if not _expect(restored_save.region_host_ctrl.prepare_visited_regions(visited_ids).succeeded, "读档应准备全部已访问区域。"):
 		return
@@ -42,6 +51,10 @@ func _ready() -> void:
 	if not _expect(restored_save.can_restore_snapshot(expected).succeeded, "完整快照预检应该成功。"):
 		return
 	if not _expect(restored_save.restore_snapshot(expected).succeeded, "完整快照静默恢复应该成功。"):
+		return
+	if not _expect(restored_progress_events.is_empty(), "NPC 对话进度恢复不能发布历史进度信号。"):
+		return
+	if not _expect(restored_unlock_events.is_empty(), "WorldUnlock 恢复重建不能发布历史解锁反馈。"):
 		return
 	var actual_result := restored_save.build_gameplay_snapshot()
 	if not _expect(actual_result.succeeded, "恢复后应该能够重新构建快照：%s" % actual_result.message):
@@ -115,6 +128,15 @@ func _prepare_complex_state(main: Node, main_save: MainSaveCtrl) -> bool:
 	main_save.water_network_ctrl.last_granted_once_consumer_id = &"saved_once_boundary"
 	main_save.water_network_ctrl.last_granted_background_consumer_id = &"saved_background_boundary"
 
+	var talk_plan := main_save.npc_talk_progress_ctrl.build_display_plan(20000, 0)
+	if not _expect(talk_plan.succeeded, "测试应该能够建立枝管家默认链第一句计划。"):
+		return false
+	if not _expect(
+		main_save.npc_talk_progress_ctrl.commit_display_plan(talk_plan.changes).succeeded,
+		"测试应该能够提交枝管家默认链第一句进度。"
+	):
+		return false
+
 	main_save.world_unlock_ctrl.acknowledge_unlocks([&"historical_unknown_unlock"])
 	for region_id: StringName in [&"back_mountain", &"world_tree_middle"]:
 		var spawn_id := main_save.region_host_ctrl.get_default_spawn_id(region_id)
@@ -142,6 +164,29 @@ func _verify_restored_runtime(main: Node) -> bool:
 	):
 		return false
 	if not _expect(GameClockService.get_day() == 1, "日期没有静默恢复。"):
+		return false
+	var progress := save_ctrl.npc_talk_progress_ctrl
+	if not _expect(
+		progress.get_talk_count(20000) == 1 and progress.get_last_read_dialog_id(20000, 0) == 1,
+		"枝管家默认链进度和总次数没有恢复。"
+	):
+		return false
+	var next_talk := progress.build_display_plan(20000, 0)
+	if not _expect(
+		next_talk.succeeded
+		and int(next_talk.changes["dialog_id"]) == 2
+		and int(next_talk.changes["expected_talk_count"]) == 1,
+		"恢复后的下一次 TALK 没有从默认链正确下一句继续。"
+	):
+		return false
+	var talk_panel := main.get_node("UiRoot/TalkPanel") as TalkPanelCtrl
+	var message_label := talk_panel.find_child("MessageLabel", true, false) as Label
+	var talk_stayed_hidden := (
+		not talk_panel.visible
+		and message_label.text.is_empty()
+		and UiStateService.active_modal == UiStateService.ModalUi.NONE
+	)
+	if not _expect(talk_stayed_hidden, "静默恢复不能显示历史 TALK 或打开模态。"):
 		return false
 	var root_surface := save_ctrl.region_host_ctrl.initial_region
 	var storage := root_surface.get_node("Interactables/StorageChest01/StorageContainer") as ItemContainerComp

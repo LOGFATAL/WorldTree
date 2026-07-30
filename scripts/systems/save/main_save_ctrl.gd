@@ -21,6 +21,9 @@ signal load_completed()
 # 当前 Main 的世界解锁控制器。
 @export var world_unlock_ctrl: WorldUnlockCtrl = null
 
+# 当前 Main 的唯一 NPC 对话进度所有者。
+@export var npc_talk_progress_ctrl: NpcTalkProgressCtrl = null
+
 # 当前 Main 的公共物品 UI 会话。
 @export var item_ui_session: ItemUiSessionCtrl = null
 
@@ -55,6 +58,7 @@ func _ready() -> void:
 	assert(is_instance_valid(world_tree_ctrl), "MainSaveCtrl：缺少 WorldTreeCtrl。")
 	assert(is_instance_valid(water_network_ctrl), "MainSaveCtrl：缺少 WaterNetworkCtrl。")
 	assert(is_instance_valid(world_unlock_ctrl), "MainSaveCtrl：缺少 WorldUnlockCtrl。")
+	assert(is_instance_valid(npc_talk_progress_ctrl), "MainSaveCtrl：缺少 NpcTalkProgressCtrl。")
 	assert(is_instance_valid(item_ui_session), "MainSaveCtrl：缺少 ItemUiSessionCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "MainSaveCtrl：缺少 TwiglingRosterCtrl。")
 	assert(is_instance_valid(twigling_task_ctrl), "MainSaveCtrl：缺少 TwiglingTaskCtrl。")
@@ -93,8 +97,8 @@ func initialize_new_session(world_seed_override: int = 0) -> SystemResult:
 	var weather_result := weather_ctrl.initialize_new_game(region_host_ctrl.get_world_seed())
 	if not weather_result.succeeded:
 		return weather_result
-	return SystemResult.success("新游戏区域与天气会话已经初始化。")
-
+	npc_talk_progress_ctrl.reset_session_state()
+	return SystemResult.success("新游戏区域、天气与 NPC 对话会话已经初始化。")
 
 # 同步构建不含顶层版本和保存时间的完整玩法快照。
 # 形参：无。
@@ -128,6 +132,7 @@ func build_gameplay_snapshot() -> SystemResult:
 		"world_tree": world_tree_data,
 		"water_network": water_network_ctrl.get_save_data(),
 		"world_unlock": world_unlock_ctrl.get_save_data(),
+		"talk_progress": npc_talk_progress_ctrl.get_save_data(),
 		"twiglings": twigling_roster_ctrl.get_save_data(),
 		"twigling_tasks": twigling_task_ctrl.get_save_data(),
 		"twig_nest": twig_nest_ctrl.get_save_data(),
@@ -171,14 +176,17 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 # snapshot：SaveService 已迁移到当前 schema 的完整存档。
 func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	var required_sections: Array[String] = [
-		"clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock", "twiglings",
-		"twigling_tasks", "twig_nest", "regions"
+		"clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock", "talk_progress",
+		"twiglings", "twigling_tasks", "twig_nest", "regions"
 	]
 	for section_name: String in required_sections:
 		if not snapshot.get(section_name) is Dictionary:
 			return SystemResult.failure("存档缺少领域分区：%s。" % section_name)
 	if not NightService.validate_world_tree_registration() or not NightService.validate_world_unlock_registration():
 		return SystemResult.failure("隐藏 Main 的世界树或世界解锁注册无效。")
+	var talk_progress_result := npc_talk_progress_ctrl.build_restore_plan(snapshot["talk_progress"])
+	if not talk_progress_result.succeeded:
+		return talk_progress_result
 	var water_network_result := water_network_ctrl.can_load_save_data(snapshot["water_network"])
 	if not water_network_result.succeeded:
 		return water_network_result
@@ -221,6 +229,7 @@ func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 		return craft_owner_validation
 	return SystemResult.success("完整隐藏恢复计划已经建立。", {
 		"snapshot": adjusted_snapshot,
+		"talk_progress_plan": talk_progress_result.changes,
 		"drop_plans": drop_plans,
 		"removed_audit": removed_audit,
 		"overflow_total": _sum_nested_amounts(overflow_by_region),
@@ -676,6 +685,9 @@ func _can_build_snapshot() -> SystemResult:
 	var nest_result := twig_nest_ctrl.can_build_save_data()
 	if not nest_result.succeeded:
 		return nest_result
+	var talk_progress_result := npc_talk_progress_ctrl.can_build_save_data()
+	if not talk_progress_result.succeeded:
+		return talk_progress_result
 	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
 		if not is_instance_valid(region) or not is_instance_valid(region.region_drop_ctrl):
 			return SystemResult.failure("已访问区域缺少掉落存档所有者。")
@@ -772,6 +784,9 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var session_result := region_host_ctrl.load_save_data(snapshot["session"])
 	if not session_result.succeeded:
 		return session_result
+	var talk_progress_result := npc_talk_progress_ctrl.commit_restore_plan(plan["talk_progress_plan"])
+	if not talk_progress_result.succeeded:
+		return talk_progress_result
 	_request_processing_auto_checks()
 
 	for entry: Dictionary in plan.get("removed_audit", []):

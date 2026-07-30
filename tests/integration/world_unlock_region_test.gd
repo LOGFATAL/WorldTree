@@ -11,6 +11,21 @@ const WORLD_TREE_MIDDLE_SCENE: PackedScene = preload("res://scenes/world/world_t
 # 正式后山区域场景。
 const BACK_MOUNTAIN_SCENE: PackedScene = preload("res://scenes/world/back_mountain/back_mountain.tscn")
 
+# 正式 Main 场景，用于验证 RegionHost 的设施登记和解锁同步顺序。
+const MAIN_SCENE: PackedScene = preload("res://scenes/app/main.tscn")
+
+
+# 记录普通区域 sync 调用并允许构造失败。
+class SpyWorldUnlock extends WorldUnlockCtrl:
+	var sync_calls: Array[StringName] = []
+	var fail_sync: bool = false
+
+	func sync_region(region: RegionCtrl) -> SystemResult:
+		sync_calls.append(region.region_id)
+		if fail_sync:
+			return SystemResult.failure("测试同步失败。")
+		return SystemResult.success("测试同步成功。")
+
 
 # 验证正式区域合同和独立效果组件行为。
 # 形参：无。
@@ -18,6 +33,8 @@ func _ready() -> void:
 	if not _test_formal_region_contracts():
 		return
 	if not await _test_effect_components():
+		return
+	if not await _test_region_host_registration_order():
 		return
 
 	print("[WorldTreeTest] WT-010 world unlock region passed")
@@ -148,6 +165,76 @@ func _test_effect_components() -> bool:
 		return false
 
 	fixture.free()
+	return true
+
+
+# 验证普通区域先登记设施再 sync，失败回滚；读档候选只登记设施并进入缓存。
+# 形参：无。
+func _test_region_host_registration_order() -> bool:
+	NightService.reset_session_state()
+	GameClockService.reset_session_state()
+	FeedbackService.reset_session_state()
+	UiStateService.reset_session_state()
+	RuntimeInstanceIdService.reset_allocator()
+	var main := MAIN_SCENE.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	var save_ctrl := main.get_node("ServicesRoot/MainSaveCtrl") as MainSaveCtrl
+	if not _expect(save_ctrl.initialize_new_session(46046).succeeded, "区域顺序测试无法初始化正式会话。"):
+		return false
+	var host := save_ctrl.region_host_ctrl
+	var registry := main.get_node("ServicesRoot/FacilityRegistryCtrl") as FacilityRegistryCtrl
+	var original_unlock := host.world_unlock_ctrl
+	var spy := SpyWorldUnlock.new()
+	host.world_unlock_ctrl = spy
+	var registered_ids: Array[StringName] = []
+	host.region_registered.connect(func(region: RegionCtrl) -> void: registered_ids.append(region.region_id))
+
+	spy.fail_sync = true
+	var back_spawn := host.get_default_spawn_id(&"back_mountain")
+	var failed_region := host._prepare_region(&"back_mountain", back_spawn, true)
+	if not _expect(
+		failed_region == null
+		and spy.sync_calls == [&"back_mountain"]
+		and host.get_registered_region(&"back_mountain") == null
+		and not registry._regions_by_id.has(&"back_mountain")
+		and registered_ids.is_empty(),
+		"普通区域 sync 失败后必须注销设施、不写缓存且不发 region_registered。"
+	):
+		return false
+
+	spy.fail_sync = false
+	var restore_candidate := host._prepare_region(&"back_mountain", back_spawn, false)
+	if not _expect(
+		is_instance_valid(restore_candidate)
+		and spy.sync_calls == [&"back_mountain"]
+		and host.get_registered_region(&"back_mountain") == restore_candidate
+		and registry._regions_by_id.get(&"back_mountain") == restore_candidate
+		and registered_ids == [&"back_mountain"],
+		"读档候选区域必须登记设施并进入缓存，但不能执行普通 sync。"
+	):
+		return false
+
+	var middle_spawn := host.get_default_spawn_id(&"world_tree_middle")
+	var ordinary_region := host._prepare_region(&"world_tree_middle", middle_spawn, true)
+	if not _expect(
+		is_instance_valid(ordinary_region)
+		and spy.sync_calls == [&"back_mountain", &"world_tree_middle"]
+		and registry._regions_by_id.get(&"world_tree_middle") == ordinary_region
+		and registered_ids == [&"back_mountain", &"world_tree_middle"],
+		"普通后续区域必须在设施登记成功后执行一次 sync 并进入缓存。"
+	):
+		return false
+
+	host.world_unlock_ctrl = original_unlock
+	spy.free()
+	main.queue_free()
+	await get_tree().process_frame
+	NightService.reset_session_state()
+	GameClockService.reset_session_state()
+	FeedbackService.reset_session_state()
+	UiStateService.reset_session_state()
+	RuntimeInstanceIdService.reset_allocator()
 	return true
 
 

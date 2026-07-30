@@ -36,9 +36,9 @@ script = ExtResource("3_source")
 npc_id = 20000
 actor_ctrl = NodePath("..")
 
-[node name="TalkComp" type="Node" parent="." node_paths=PackedStringArray("talk_target")]
+[node name="TalkComp" type="Node" parent="." node_paths=PackedStringArray("npc_source", "talk_target")]
 script = ExtResource("4_talk")
-speaker_name = "枝管家"
+npc_source = NodePath("../NpcInteractionSource")
 talk_view_scene = ExtResource("6_view")
 talk_target = NodePath("..")
 

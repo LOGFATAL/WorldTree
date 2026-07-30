@@ -127,15 +127,17 @@ func _ready() -> void:
 	var initial_spawn := initial_region.get_spawn(INITIAL_SPAWN_ID)
 	assert(is_instance_valid(initial_spawn), "RegionHostCtrl：初始区域缺少 initial Spawn。")
 
-	var sync_result := world_unlock_ctrl.sync_region(initial_region)
-	if not sync_result.succeeded:
-		GameLog.error(GameLog.SYSTEM, sync_result.message, {"region_id": ROOT_SURFACE_REGION_ID})
-		assert(sync_result.succeeded, sync_result.message)
-		return
 	var facility_registration := facility_registry_ctrl.register_region(initial_region)
 	if not facility_registration.succeeded:
 		GameLog.error(GameLog.FACILITY, facility_registration.message, {"region_id": ROOT_SURFACE_REGION_ID})
 		assert(facility_registration.succeeded, facility_registration.message)
+		return
+	var unlock_initialization := NightService.initialize_world_unlock(initial_region)
+	if not unlock_initialization.succeeded:
+		var unregister_result := facility_registry_ctrl.unregister_region(initial_region)
+		assert(unregister_result.succeeded, "RegionHostCtrl：初始区域设施回滚失败。")
+		GameLog.error(GameLog.SYSTEM, unlock_initialization.message, {"region_id": ROOT_SURFACE_REGION_ID})
+		assert(unlock_initialization.succeeded, unlock_initialization.message)
 		return
 
 	_regions[ROOT_SURFACE_REGION_ID] = initial_region
@@ -824,12 +826,6 @@ func _prepare_region(region_id: StringName, spawn_id: StringName, initialize_res
 		region.free()
 		return null
 
-	var sync_result := world_unlock_ctrl.sync_region(region)
-	if not sync_result.succeeded:
-		GameLog.error(GameLog.SYSTEM, sync_result.message, {"region_id": region_id})
-		region.free()
-		return null
-
 	if initialize_resources:
 		var navigation_result := region.region_navigation_ctrl.initialize(region)
 		if not navigation_result.succeeded:
@@ -852,6 +848,14 @@ func _prepare_region(region_id: StringName, spawn_id: StringName, initialize_res
 		GameLog.error(GameLog.FACILITY, facility_registration.message, {"region_id": region_id})
 		region.free()
 		return null
+	if initialize_resources:
+		var sync_result := world_unlock_ctrl.sync_region(region)
+		if not sync_result.succeeded:
+			var unregister_result := facility_registry_ctrl.unregister_region(region)
+			assert(unregister_result.succeeded, "RegionHostCtrl：区域设施回滚失败。")
+			GameLog.error(GameLog.SYSTEM, sync_result.message, {"region_id": region_id})
+			region.free()
+			return null
 
 	_regions[region_id] = region
 	_bind_travel_components(region)

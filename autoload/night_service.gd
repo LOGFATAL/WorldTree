@@ -24,8 +24,11 @@ var _world_tree: WorldTreeCtrl = null
 # 当前正式注册的唯一世界解锁控制器。
 var _world_unlock: WorldUnlockCtrl = null
 
-# 世界解锁是否已经绑定正式世界树并完成初始重建。
+# 世界解锁是否已经在设施注册后完成初始区域事务。
 var _world_unlock_initialized: bool = false
+
+# 首次初始化使用的正式初始区域，供重复调用验证幂等身份。
+var _world_unlock_initial_region: RegionCtrl = null
 
 # 当前正式注册的唯一嫩枝巢庭控制器；测试夹具允许为空。
 var _twig_nest: TwigNestCtrl = null
@@ -46,7 +49,7 @@ var _prepared_night: Dictionary = {}
 var _next_preparation_id: int = 1
 
 
-# 注册正式世界树控制器，并在两个所有者齐备后初始化世界解锁。
+# 注册正式世界树控制器并保持世界解锁 pending，不在节点就绪顺序中抢跑初始化。
 # ctrl：进入场景树的 WorldTreeCtrl。
 # 当前正式注册的唯一 Main WeatherCtrl。
 var _weather_ctrl: WeatherCtrl = null
@@ -59,71 +62,47 @@ func register_world_tree(ctrl: WorldTreeCtrl) -> bool:
 	if not is_instance_valid(ctrl):
 		GameLog.error(GameLog.WORLD_TREE, "不能注册无效的世界树控制器。")
 		return false
-
 	if _world_tree == ctrl:
 		return true
-
 	if is_instance_valid(_world_tree):
 		_duplicate_world_tree_registration_detected = true
 		GameLog.error(GameLog.WORLD_TREE, "场景中存在多个世界树控制器。")
 		return false
-
 	_world_tree = ctrl
-	if not _try_initialize_world_unlock():
-		GameLog.error(GameLog.WORLD_TREE, "世界树注册后初始化世界解锁失败。")
-		return false
-
 	return true
-
 
 # 注销离开场景树的世界树控制器，并解除对应条件源绑定。
 # ctrl：准备离开场景树的 WorldTreeCtrl。
 func unregister_world_tree(ctrl: WorldTreeCtrl) -> void:
 	if _world_tree != ctrl:
 		return
-
-	if is_instance_valid(_world_unlock):
-		_world_unlock.unbind_world_tree_source(ctrl)
-
 	_world_tree = null
 	_world_unlock_initialized = false
+	_world_unlock_initial_region = null
 
-
-# 注册 Main 中唯一的世界解锁控制器，并在两个所有者齐备后完成初始重建。
+# 注册 Main 中唯一的世界解锁控制器并保持 pending，等待 RegionHost 显式初始化。
 # ctrl：进入场景树的 WorldUnlockCtrl。
 func register_world_unlock(ctrl: WorldUnlockCtrl) -> bool:
 	if not is_instance_valid(ctrl):
 		GameLog.error(GameLog.SYSTEM, "不能注册无效的世界解锁控制器。")
 		return false
-
 	if _world_unlock == ctrl:
 		return true
-
 	if is_instance_valid(_world_unlock):
 		_duplicate_world_unlock_registration_detected = true
 		GameLog.error(GameLog.SYSTEM, "场景中存在多个世界解锁控制器。")
 		return false
-
 	_world_unlock = ctrl
-	if not _try_initialize_world_unlock():
-		GameLog.error(GameLog.SYSTEM, "世界解锁控制器注册后初始化失败。")
-		return false
-
 	return true
-
 
 # 注销离开场景树的世界解锁控制器。
 # ctrl：准备离开场景树的 WorldUnlockCtrl。
 func unregister_world_unlock(ctrl: WorldUnlockCtrl) -> void:
 	if _world_unlock != ctrl:
 		return
-
-	if is_instance_valid(_world_tree):
-		ctrl.unbind_world_tree_source(_world_tree)
-
 	_world_unlock = null
 	_world_unlock_initialized = false
-
+	_world_unlock_initial_region = null
 
 # 注册 Main 中唯一的嫩枝巢庭控制器。
 # ctrl：完成运行时绑定的 TwigNestCtrl。
@@ -271,10 +250,9 @@ func reset_session_state() -> void:
 			_weather_ctrl.cancel_prepared_plan(_prepared_night.get("weather_plan", {}))
 	_prepared_night.clear()
 	_next_preparation_id = 1
-	if is_instance_valid(_world_unlock) and is_instance_valid(_world_tree):
-		_world_unlock.unbind_world_tree_source(_world_tree)
 	_world_tree = null
 	_world_unlock = null
+	_world_unlock_initial_region = null
 	_twig_nest = null
 	_weather_ctrl = null
 	_world_unlock_initialized = false
@@ -282,7 +260,6 @@ func reset_session_state() -> void:
 	_duplicate_world_unlock_registration_detected = false
 	_duplicate_twig_nest_registration_detected = false
 	_duplicate_weather_ctrl_registration_detected = false
-
 # 无副作用验证夜晚关键领域和时间跳跃合同。
 # reason：主动睡眠或强制昏倒原因。
 func can_prepare_night(reason: SleepReason) -> SystemResult:
@@ -478,35 +455,34 @@ func _get_sleep_reason_name(reason: int) -> String:
 	return "forced_faint" if reason == SleepReason.FORCED_FAINT else "active_sleep"
 
 
-# 在世界树与世界解锁控制器都有效后绑定条件源并执行一次无历史反馈的重建。
-# 形参：无。
-func _try_initialize_world_unlock() -> bool:
+# 在初始区域设施登记后显式执行一次无历史反馈的世界解锁初始化事务。
+# initial_region：已经进入 FacilityRegistry 的正式初始区域。
+func initialize_world_unlock(initial_region: RegionCtrl) -> SystemResult:
 	if _world_unlock_initialized:
-		return true
-	if not is_instance_valid(_world_tree) or not is_instance_valid(_world_unlock):
-		return true
+		if initial_region != _world_unlock_initial_region:
+			return SystemResult.failure("世界解锁已经由另一个初始区域完成初始化。")
+		if not validate_world_unlock_registration():
+			return SystemResult.failure("世界解锁重复初始化时运行时合同已失效。")
+		return SystemResult.success("世界解锁已经完成初始化。")
+	if _duplicate_world_tree_registration_detected or _duplicate_world_unlock_registration_detected:
+		return SystemResult.failure("世界树或世界解锁存在重复注册。")
+	if not validate_world_tree_registration():
+		return SystemResult.failure("世界树尚未完成有效注册。")
+	if not is_instance_valid(_world_unlock) or not _world_unlock.is_inside_tree():
+		return SystemResult.failure("世界解锁控制器尚未完成有效注册。")
 	if not ConfigDb.is_loaded() or ConfigDb.world == null:
-		return false
-	if not _world_unlock.bind_world_tree_source(_world_tree):
-		return false
+		return SystemResult.failure("世界解锁配置尚未完成加载。")
+	if not is_instance_valid(initial_region) or not initial_region.is_inside_tree():
+		return SystemResult.failure("世界解锁初始区域无效。")
+	if initial_region != _world_unlock.region_host_ctrl.initial_region:
+		return SystemResult.failure("世界解锁初始区域与 RegionHost 合同不一致。")
 
-	_world_unlock.rebuild_from_sources(true)
-
-	var validation := _world_unlock.can_apply_condition_change(
-		GlobalConfig.CondType.BUILDING_LEVEL,
-		WorldTreeCtrl.WORLD_TREE_FACILITY_ID,
-		_world_tree.get_current_level()
-	)
-	if not validation.succeeded:
-		_world_unlock.unbind_world_tree_source(_world_tree)
-		GameLog.error(GameLog.SYSTEM, "世界解锁初始重建后的合同验证失败。", {
-			"reason": validation.message,
-		})
-		return false
-
+	var initialization := _world_unlock.initialize_region(initial_region)
+	if not initialization.succeeded:
+		return initialization
+	_world_unlock_initial_region = initial_region
 	_world_unlock_initialized = true
-	return true
-
+	return SystemResult.success("世界解锁初始化事务已经完成。")
 
 # 从完整摘要中取得最多三条实际显示文本。
 # summary_messages：已经按优先级和稳定 ID 排序的全部非空摘要。

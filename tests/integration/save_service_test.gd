@@ -19,6 +19,8 @@ func _ready() -> void:
 		return
 	if not _test_release_intent_schema_validation():
 		return
+	if not _test_talk_progress_schema_validation():
+		return
 	if not _test_corrupted_unsupported_and_lock():
 		return
 	_cleanup_slots()
@@ -140,6 +142,49 @@ func _test_release_intent_schema_validation() -> bool:
 	return _expect(not SaveService._prepare_snapshot(extra_field).succeeded, "release intent 不能保存导航路径字段。")
 
 
+# 验证 schema 17 的 talk_progress 精确字段、基础类型和局部唯一性。
+# 形参：无。
+func _test_talk_progress_schema_validation() -> bool:
+	var valid := _build_envelope(3)
+	valid["talk_progress"] = {"npcs": [{
+		"npc_id": 20000,
+		"talk_count": 2,
+		"chains": [{"chain_id": 0, "last_read_dialog_id": 2}],
+	}]}
+	if not _expect(SaveService._prepare_snapshot(valid).succeeded, "合法非空 talk_progress 应该通过文件层校验。"):
+		return false
+
+	var missing := _build_envelope(3)
+	missing.erase("talk_progress")
+	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema 17 不能缺少 talk_progress。"):
+		return false
+	var extra_field := valid.duplicate(true)
+	(extra_field["talk_progress"] as Dictionary)["current_chain_id"] = 0
+	if not _expect(not SaveService._prepare_snapshot(extra_field).succeeded, "talk_progress 不能包含额外字段。"):
+		return false
+	var wrong_type := valid.duplicate(true)
+	(wrong_type["talk_progress"] as Dictionary)["npcs"] = {}
+	if not _expect(not SaveService._prepare_snapshot(wrong_type).succeeded, "talk_progress.npcs 必须是 Array。"):
+		return false
+	var negative_count := valid.duplicate(true)
+	(negative_count["talk_progress"]["npcs"][0] as Dictionary)["talk_count"] = -1
+	if not _expect(not SaveService._prepare_snapshot(negative_count).succeeded, "负数 talk_count 必须拒绝。"):
+		return false
+	var duplicate_npc := valid.duplicate(true)
+	var npc_entry := duplicate_npc["talk_progress"]["npcs"][0] as Dictionary
+	(duplicate_npc["talk_progress"]["npcs"] as Array).append(npc_entry.duplicate(true))
+	if not _expect(not SaveService._prepare_snapshot(duplicate_npc).succeeded, "重复 NPC 进度必须拒绝。"):
+		return false
+	var duplicate_chain := valid.duplicate(true)
+	var chain_entry := duplicate_chain["talk_progress"]["npcs"][0]["chains"][0] as Dictionary
+	(duplicate_chain["talk_progress"]["npcs"][0]["chains"] as Array).append(chain_entry.duplicate(true))
+	if not _expect(not SaveService._prepare_snapshot(duplicate_chain).succeeded, "重复 chain 进度必须拒绝。"):
+		return false
+	var wrong_chain_type := valid.duplicate(true)
+	wrong_chain_type["talk_progress"]["npcs"][0]["chains"] = ["invalid"]
+	return _expect(not SaveService._prepare_snapshot(wrong_chain_type).succeeded, "chain 进度条目必须是 Dictionary。")
+
+
 # 构造不含顶层元数据的最小合法玩法快照。
 # day：摘要和正式时钟使用的当前天数。
 func _build_gameplay_snapshot(day: int) -> Dictionary:
@@ -155,7 +200,8 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 			"forecast_weather": GlobalConfig.WeatherType.CLOUDY,
 			"forecast_day": day + 1,
 			"miss_counts": {"0": 0, "1": 0, "2": 0, "3": 0},
-		},		"session": {
+		},
+		"session": {
 			"active_region_id": "root_surface",
 			"fallback_spawn_id": "initial",
 			"visited_region_ids": ["root_surface"],
@@ -179,6 +225,7 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 			"last_granted_background_consumer_id": "",
 		},
 		"world_unlock": {"acknowledged_unlock_ids": []},
+		"talk_progress": {"npcs": []},
 		"twiglings": {"next_twigling_index": 1, "units": {}},
 		"twigling_tasks": {
 			"next_request_index": 1,

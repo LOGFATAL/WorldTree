@@ -9,6 +9,21 @@ class_name TwigStewardView
 # 培育详情页。
 @onready var _cultivation_view: VBoxContainer = %CultivationView
 
+# 只承载继续/返回命令的聊天页。
+@onready var _chat_view: VBoxContainer = %ChatView
+
+# 打开小人管理窗口的按钮。
+@onready var _management_button: Button = %ManagementButton
+
+# 进入聊天页并请求下一句的按钮。
+@onready var _chat_button: Button = %ChatButton
+
+# 在聊天页继续请求下一句的按钮。
+@onready var _continue_button: Button = %ContinueButton
+
+# 从聊天页返回服务菜单的按钮。
+@onready var _chat_back_button: Button = %ChatBackButton
+
 # 进入培育详情页的按钮。
 @onready var _open_cultivation_button: Button = %OpenCultivationButton
 
@@ -58,6 +73,10 @@ func setup(talk_target: Node, player: PlayerCtrl) -> void:
 	assert(is_instance_valid(_nest), "TwigStewardView：枝管家尚未绑定巢庭。")
 
 	_open_cultivation_button.pressed.connect(_on_open_cultivation_pressed)
+	_management_button.pressed.connect(_on_management_pressed)
+	_chat_button.pressed.connect(_on_chat_pressed)
+	_continue_button.pressed.connect(_on_continue_pressed)
+	_chat_back_button.pressed.connect(_on_chat_back_pressed)
 	_leave_button.pressed.connect(_on_leave_pressed)
 	_back_button.pressed.connect(_on_back_pressed)
 	_cultivate_button.pressed.connect(_on_cultivate_pressed)
@@ -71,9 +90,9 @@ func setup(talk_target: Node, player: PlayerCtrl) -> void:
 		_nest.water_network_ctrl.reserve_changed.connect(_on_reserve_changed)
 	_menu_view.show()
 	_cultivation_view.hide()
+	_chat_view.hide()
 	_feedback_label.text = ""
 	_refresh()
-
 
 # 断开全部运行时信号并清理目标引用，不改变巢庭领域状态。
 # 形参：无。
@@ -156,6 +175,30 @@ func _on_open_cultivation_pressed() -> void:
 	_menu_view.hide()
 	_cultivation_view.show()
 	_refresh()
+
+
+# 请求公共 TALK 外壳同步交接到小人管理窗口。
+func _on_management_pressed() -> void:
+	twigling_management_requested.emit(_steward)
+
+
+# 进入聊天页并请求结算下一句配置对白。
+func _on_chat_pressed() -> void:
+	_menu_view.hide()
+	_cultivation_view.hide()
+	_chat_view.show()
+	next_dialog_requested.emit()
+
+
+# 在聊天页继续请求下一句配置对白。
+func _on_continue_pressed() -> void:
+	next_dialog_requested.emit()
+
+
+# 返回服务菜单，不请求对白也不推进进度。
+func _on_chat_back_pressed() -> void:
+	_chat_view.hide()
+	_menu_view.show()
 
 
 # 请求公共 TALK 外壳关闭。

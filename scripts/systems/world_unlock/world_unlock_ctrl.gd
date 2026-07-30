@@ -10,8 +10,8 @@ signal unlocks_applied(unlock_ids: Array[StringName])
 # 永久持有区域目录和已注册区域的控制器。
 @export var region_host_ctrl: RegionHostCtrl = null
 
-# 首版 BUILDING_LEVEL 条件使用的唯一世界树状态源。
-var _world_tree_source: WorldTreeCtrl = null
+# 无状态只读条件求值入口。
+@export var game_condition_ctrl: GameConditionCtrl = null
 
 # 当前正式条件已经满足的永久解锁 ID。
 var _active_unlock_ids: Dictionary[StringName, bool] = {}
@@ -24,6 +24,7 @@ var _acknowledged_unlock_ids: Dictionary[StringName, bool] = {}
 # 形参：无。
 func _ready() -> void:
 	assert(is_instance_valid(region_host_ctrl), "WorldUnlockCtrl：缺少 RegionHostCtrl。")
+	assert(is_instance_valid(game_condition_ctrl), "WorldUnlockCtrl：缺少 GameConditionCtrl。")
 
 	var registered := NightService.register_world_unlock(self)
 	assert(registered, "WorldUnlockCtrl：注册到 NightService 失败。")
@@ -35,31 +36,45 @@ func _exit_tree() -> void:
 	NightService.unregister_world_unlock(self)
 
 
-# 绑定 NightService 已验证的唯一世界树条件源。
-# ctrl：正式世界树控制器。
-func bind_world_tree_source(ctrl: WorldTreeCtrl) -> bool:
-	if not is_instance_valid(ctrl):
-		GameLog.error(GameLog.SYSTEM, "不能绑定无效的世界树解锁条件源。")
-		return false
-	if ctrl.facility_comp == null:
-		GameLog.error(GameLog.SYSTEM, "世界树解锁条件源缺少 FacilityComp。")
-		return false
-	if ctrl.facility_comp.facility_id != WorldTreeCtrl.WORLD_TREE_FACILITY_ID:
-		GameLog.error(GameLog.SYSTEM, "世界树解锁条件源使用了错误的设施 ID。")
-		return false
-	if is_instance_valid(_world_tree_source) and _world_tree_source != ctrl:
-		GameLog.error(GameLog.SYSTEM, "WorldUnlockCtrl 已经绑定另一个世界树条件源。")
-		return false
+# 在设施注册完成后，原子初始化 active IDs 与初始区域效果，不发布历史反馈。
+func initialize_region(initial_region: RegionCtrl) -> SystemResult:
+	var runtime_error := _get_runtime_error()
+	if not runtime_error.is_empty():
+		return SystemResult.failure(runtime_error)
+	if not is_instance_valid(initial_region) or initial_region != region_host_ctrl.initial_region:
+		return SystemResult.failure("世界解锁初始化区域不是正式初始区域。")
+	if not is_instance_valid(initial_region.region_unlock_ctrl):
+		return SystemResult.failure("世界解锁初始区域缺少 RegionUnlockCtrl。")
 
-	_world_tree_source = ctrl
-	return true
+	var rebuilt_ids: Array[StringName] = []
+	var collect_result := _collect_matching_unlock_ids(
+		ConfigDb.world.get_all_ids(),
+		false,
+		0,
+		0,
+		0,
+		false,
+		rebuilt_ids
+	)
+	if not collect_result.succeeded:
+		return collect_result
 
+	var initial_ids := _filter_ids_by_region(rebuilt_ids, initial_region.region_id)
+	var configured_ids := ConfigDb.world.get_ids_by_region(initial_region.region_id)
+	var binding_validation := initial_region.region_unlock_ctrl.validate_bindings(initial_region, configured_ids)
+	if not binding_validation.succeeded:
+		return binding_validation
+	var effect_preflight := initial_region.region_unlock_ctrl.can_apply_unlocks(initial_ids)
+	if not effect_preflight.succeeded:
+		return effect_preflight
+	var apply_result := initial_region.region_unlock_ctrl.apply_unlocks(initial_ids)
+	if not apply_result.succeeded:
+		return apply_result
 
-# 在正式世界树注销时解除对应条件源绑定。
-# ctrl：正在从 NightService 注销的世界树控制器。
-func unbind_world_tree_source(ctrl: WorldTreeCtrl) -> void:
-	if _world_tree_source == ctrl:
-		_world_tree_source = null
+	_active_unlock_ids.clear()
+	for unlock_id: StringName in rebuilt_ids:
+		_active_unlock_ids[unlock_id] = true
+	return SystemResult.success("世界解锁与初始区域效果已经初始化。")
 
 
 # 使用目标状态的预期值，无副作用地检查本次条件变化及全部已注册区域效果。
@@ -105,8 +120,7 @@ func apply_condition_change(condition_type: int, target_id: int) -> WorldUnlockB
 		_report_commit_failure(runtime_error, condition_type, target_id)
 		return null
 
-	var current_value := _world_tree_source.get_current_level()
-	var request_validation := _validate_change_request(condition_type, target_id, current_value)
+	var request_validation := _validate_change_request(condition_type, target_id, 0)
 	if not request_validation.succeeded:
 		_report_commit_failure(request_validation.message, condition_type, target_id)
 		return null
@@ -118,7 +132,7 @@ func apply_condition_change(condition_type: int, target_id: int) -> WorldUnlockB
 		false,
 		condition_type,
 		target_id,
-		current_value,
+		0,
 		true,
 		newly_unlocked_ids
 	)
@@ -142,9 +156,7 @@ func apply_condition_change(condition_type: int, target_id: int) -> WorldUnlockB
 	var batch := _build_batch(newly_unlocked_ids)
 	if not newly_unlocked_ids.is_empty():
 		unlocks_applied.emit(newly_unlocked_ids)
-
 	return batch
-
 
 # 从全部正式条件源重建活动解锁，并同步所有已注册区域。
 # suppress_feedback：true 时不发送历史解锁通知。
@@ -334,14 +346,9 @@ func _get_runtime_error() -> String:
 		return "世界解锁配置尚未完成加载。"
 	if not is_instance_valid(region_host_ctrl):
 		return "世界解锁缺少有效 RegionHostCtrl。"
-	if not is_instance_valid(_world_tree_source):
-		return "世界解锁尚未绑定唯一世界树条件源。"
-	if _world_tree_source.facility_comp == null:
-		return "世界树解锁条件源缺少 FacilityComp。"
-	if _world_tree_source.facility_comp.facility_id != WorldTreeCtrl.WORLD_TREE_FACILITY_ID:
-		return "世界树解锁条件源设施 ID 无效。"
+	if not is_instance_valid(game_condition_ctrl):
+		return "世界解锁缺少有效 GameConditionCtrl。"
 	return ""
-
 
 # 验证公开条件变化请求属于首版支持的永久世界树等级增长。
 # condition_type：请求中的条件类型。
@@ -356,13 +363,9 @@ func _validate_change_request(
 		return SystemResult.failure("首版世界解锁只支持 BUILDING_LEVEL 条件变化。")
 	if target_id != WorldTreeCtrl.WORLD_TREE_FACILITY_ID:
 		return SystemResult.failure("首版世界解锁只接受正式世界树设施 ID。")
-	if target_id != _world_tree_source.facility_comp.facility_id:
-		return SystemResult.failure("条件变化目标与已绑定世界树不一致。")
-	if prospective_value < _world_tree_source.get_current_level():
-		return SystemResult.failure("永久世界解锁不接受等级回退。")
-
+	if prospective_value < 0:
+		return SystemResult.failure("世界解锁条件预期值不能为负数。")
 	return SystemResult.success("世界解锁条件变化请求有效。")
-
 
 # 收集在当前状态或预期状态下满足的规则，并完成规则静态合同校验。
 # candidate_ids：本次需要求值的候选解锁 ID。
@@ -391,18 +394,20 @@ func _collect_matching_unlock_ids(
 
 		if only_inactive and _active_unlock_ids.has(unlock_id):
 			continue
-		if _is_rule_satisfied(
+		var satisfaction := _is_rule_satisfied(
 			info,
 			use_prospective_value,
 			prospective_condition_type,
 			prospective_target_id,
 			prospective_value
-		):
+		)
+		if not satisfaction.succeeded:
+			return SystemResult.failure("世界解锁 %s 条件不可判断：%s" % [unlock_id, satisfaction.message])
+		if bool(satisfaction.changes.get("satisfied", false)):
 			result_ids.append(unlock_id)
 
 	result_ids.sort_custom(Callable(self, "_string_name_precedes"))
 	return SystemResult.success("世界解锁候选规则有效。")
-
 
 # 验证一条解锁规则、所属区域和首版条件合同。
 # unlock_id：Repo 查询使用的稳定 ID。
@@ -437,11 +442,7 @@ func _validate_condition(unlock_id: StringName, condition: GlobalConfig.Conditio
 		return SystemResult.failure("世界解锁 %s 使用了未支持的判断方式。" % unlock_id)
 	if condition.target_id != WorldTreeCtrl.WORLD_TREE_FACILITY_ID:
 		return SystemResult.failure("世界解锁 %s 引用了非正式世界树条件源。" % unlock_id)
-	if condition.target_id != _world_tree_source.facility_comp.facility_id:
-		return SystemResult.failure("世界解锁 %s 的条件源与运行时世界树不一致。" % unlock_id)
-
 	return SystemResult.success("世界解锁条件有效。")
-
 
 # 按 AND 语义判断一条规则的全部条件是否满足。
 # info：需要求值的世界解锁配置。
@@ -455,21 +456,11 @@ func _is_rule_satisfied(
 	prospective_condition_type: int,
 	prospective_target_id: int,
 	prospective_value: int
-) -> bool:
-	for condition: GlobalConfig.Condition in info.conds:
-		var current_value := _world_tree_source.get_current_level()
-		if (
-			use_prospective_value
-			and condition.type == prospective_condition_type
-			and condition.target_id == prospective_target_id
-		):
-			current_value = prospective_value
-
-		if current_value < condition.target_value:
-			return false
-
-	return true
-
+) -> SystemResult:
+	var overrides := {}
+	if use_prospective_value:
+		overrides[Vector2i(prospective_condition_type, prospective_target_id)] = prospective_value
+	return game_condition_ctrl.evaluate_all(info.conds, overrides)
 
 # 无副作用验证全部已注册区域的双向绑定和本批效果。
 # unlock_ids：准备首次应用的解锁 ID。

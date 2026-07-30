@@ -67,6 +67,7 @@ layout_mode = 2
 
 [node name="MessageLabel" type="Label" parent="Panel/PanelMargin/RootVBox"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 autowrap_mode = 2
 

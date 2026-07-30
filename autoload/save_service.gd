@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 16
+const CURRENT_SCHEMA_VERSION: int = 17
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -371,6 +371,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		"world_tree",
 		"water_network",
 		"world_unlock",
+		"talk_progress",
 		"twiglings",
 		"twigling_tasks",
 		"twig_nest",
@@ -388,8 +389,8 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		return SystemResult.failure("存档包含无法写入 JSON 的值。")
 
 	for section_name: String in [
-		"summary", "clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock", "twiglings",
-		"twigling_tasks", "twig_nest", "regions"
+		"summary", "clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock",
+		"talk_progress", "twiglings", "twigling_tasks", "twig_nest", "regions"
 	]:
 		if not snapshot[section_name] is Dictionary:
 			return SystemResult.failure("存档分区 %s 必须是 Dictionary。" % section_name)
@@ -418,6 +419,9 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	var unlock_result := _validate_world_unlock(snapshot["world_unlock"] as Dictionary)
 	if not unlock_result.succeeded:
 		return unlock_result
+	var talk_progress_result := _validate_talk_progress(snapshot["talk_progress"] as Dictionary)
+	if not talk_progress_result.succeeded:
+		return talk_progress_result
 	var twigling_result := _validate_twiglings(snapshot["twiglings"] as Dictionary)
 	if not twigling_result.succeeded:
 		return twigling_result
@@ -439,6 +443,48 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	if int(summary["world_tree_level"]) != int(world_tree["level"]):
 		return SystemResult.failure("存档摘要世界树等级与正式状态不一致。")
 	return SystemResult.success("当前存档 schema 有效。")
+
+
+# 验证 NPC 对话进度的 JSON 结构、基础类型和局部唯一性。
+# data：talk_progress 分区的 JSON 字典。
+func _validate_talk_progress(data: Dictionary) -> SystemResult:
+	if not _has_exact_keys(data, ["npcs"]) or not data["npcs"] is Array:
+		return SystemResult.failure("存档 talk_progress 字段无效。")
+
+	var npc_ids: Dictionary[int, bool] = {}
+	for raw_npc: Variant in data["npcs"] as Array:
+		if not raw_npc is Dictionary:
+			return SystemResult.failure("存档 talk_progress NPC 条目必须是 Dictionary。")
+		var npc := raw_npc as Dictionary
+		if not _has_exact_keys(npc, ["npc_id", "talk_count", "chains"]):
+			return SystemResult.failure("存档 talk_progress NPC 条目字段无效。")
+		if not _is_positive_integer(npc["npc_id"]):
+			return SystemResult.failure("存档 talk_progress npc_id 无效。")
+		if not _is_integer_value(npc["talk_count"]) or int(npc["talk_count"]) < 0:
+			return SystemResult.failure("存档 talk_progress talk_count 无效。")
+		if not npc["chains"] is Array:
+			return SystemResult.failure("存档 talk_progress chains 必须是数组。")
+		var npc_id := int(npc["npc_id"])
+		if npc_ids.has(npc_id):
+			return SystemResult.failure("存档 talk_progress npc_id 重复。")
+		npc_ids[npc_id] = true
+
+		var chain_ids: Dictionary[int, bool] = {}
+		for raw_chain: Variant in npc["chains"] as Array:
+			if not raw_chain is Dictionary:
+				return SystemResult.failure("存档 talk_progress chain 条目必须是 Dictionary。")
+			var chain := raw_chain as Dictionary
+			if not _has_exact_keys(chain, ["chain_id", "last_read_dialog_id"]):
+				return SystemResult.failure("存档 talk_progress chain 条目字段无效。")
+			if not _is_integer_value(chain["chain_id"]) or int(chain["chain_id"]) < 0:
+				return SystemResult.failure("存档 talk_progress chain_id 无效。")
+			if not _is_positive_integer(chain["last_read_dialog_id"]):
+				return SystemResult.failure("存档 talk_progress last_read_dialog_id 无效。")
+			var chain_id := int(chain["chain_id"])
+			if chain_ids.has(chain_id):
+				return SystemResult.failure("存档 talk_progress chain_id 重复。")
+			chain_ids[chain_id] = true
+	return SystemResult.success("存档 talk_progress 结构有效。")
 
 
 # 验证嫩枝名册的 JSON 结构；类型、区域和容器兼容性由 TwiglingRosterCtrl 负责。

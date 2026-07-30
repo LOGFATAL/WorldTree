@@ -22,24 +22,56 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 12
 
-[node name="Greeting" type="Label" parent="MenuView"]
-layout_mode = 2
-size_flags_vertical = 3
-text = "巢庭会记住每一颗愿意扎根的嫩芽。"
-autowrap_mode = 2
-vertical_alignment = 1
-
 [node name="OpenCultivationButton" type="Button" parent="MenuView"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 text = "培育"
 
+[node name="ManagementButton" type="Button" parent="MenuView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "管理小人"
+
+[node name="ChatButton" type="Button" parent="MenuView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "聊聊"
+
 [node name="LeaveButton" type="Button" parent="MenuView"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 text = "离开"
+
+[node name="ChatView" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="ChatSpacer" type="Control" parent="ChatView"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ContinueButton" type="Button" parent="ChatView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "继续"
+
+[node name="ChatBackButton" type="Button" parent="ChatView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "返回"
 
 [node name="CultivationView" type="VBoxContainer" parent="."]
 unique_name_in_owner = true

@@ -19,7 +19,7 @@ func _ready() -> void:
 		return
 	if not _test_invalid_catalogs():
 		return
-	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 16, "WT-044 必须使用 schema 16。"):
+	if not _expect(SaveService.CURRENT_SCHEMA_VERSION == 17, "WT-046A 必须使用 schema 17。"):
 		return
 	var main := MAIN_SCENE.instantiate()
 	add_child(main)

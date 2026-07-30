@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://tests/integration/game_input_ctrl_test.gd" id="1_test"]
 [ext_resource type="PackedScene" path="res://scenes/actors/player/player.tscn" id="2_player"]
@@ -10,6 +10,9 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/talk/talk_panel.tscn" id="8_talk_panel"]
 [ext_resource type="Script" path="res://tests/fixtures/twigling_management_panel_stub.gd" id="9_management_stub"]
 [ext_resource type="Script" path="res://tests/fixtures/twigling_detail_panel_stub.gd" id="10_detail_stub"]
+[ext_resource type="Script" path="res://scripts/systems/facilities/facility_registry_ctrl.gd" id="11_registry"]
+[ext_resource type="Script" path="res://scripts/systems/conditions/game_condition_ctrl.gd" id="12_condition"]
+[ext_resource type="Script" path="res://scripts/systems/npcs/npc_talk_progress_ctrl.gd" id="13_progress"]
 
 [node name="GameInputCtrlTest" type="Node"]
 script = ExtResource("1_test")
@@ -26,7 +29,19 @@ item_ui_session = NodePath("../ItemUiSession")
 [node name="PlayerPanel" parent="." node_paths=PackedStringArray("item_ui_session") instance=ExtResource("5_player_panel")]
 item_ui_session = NodePath("../ItemUiSession")
 
-[node name="TalkPanel" parent="." instance=ExtResource("8_talk_panel")]
+[node name="FacilityRegistryCtrl" type="Node" parent="."]
+script = ExtResource("11_registry")
+
+[node name="GameConditionCtrl" type="Node" parent="." node_paths=PackedStringArray("facility_registry_ctrl")]
+script = ExtResource("12_condition")
+facility_registry_ctrl = NodePath("../FacilityRegistryCtrl")
+
+[node name="NpcTalkProgressCtrl" type="Node" parent="."]
+script = ExtResource("13_progress")
+
+[node name="TalkPanel" parent="." node_paths=PackedStringArray("game_condition_ctrl", "talk_progress_ctrl") instance=ExtResource("8_talk_panel")]
+game_condition_ctrl = NodePath("../GameConditionCtrl")
+talk_progress_ctrl = NodePath("../NpcTalkProgressCtrl")
 
 [node name="TwiglingManagementPanel" type="Control" parent="."]
 script = ExtResource("9_management_stub")

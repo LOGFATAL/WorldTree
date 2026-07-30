@@ -19,6 +19,32 @@ class EmptyRegionHost extends RegionHostCtrl:
 	func get_registered_regions() -> Array[RegionCtrl]:
 		return []
 
+# 跳过正式 RegionCtrl 装配，只保留 FacilityRegistry 所需的区域身份。
+class TestRegion extends RegionCtrl:
+	func _ready() -> void:
+		pass
+
+
+# 记录显式初始化次数，并通过正式 GameConditionCtrl 验证设施必须先登记。
+class TestWorldUnlock extends WorldUnlockCtrl:
+	var initialize_calls: int = 0
+
+	func initialize_region(initial_region: RegionCtrl) -> SystemResult:
+		initialize_calls += 1
+		if initial_region != region_host_ctrl.initial_region:
+			return SystemResult.failure("测试初始区域身份不一致。")
+		var condition := GlobalConfig.Condition.new({
+			"type": GlobalConfig.CondType.BUILDING_LEVEL,
+			"opt": GlobalConfig.CondOpt.GTE,
+			"target_id": WorldTreeCtrl.WORLD_TREE_FACILITY_ID,
+			"target_value": 1,
+		})
+		var evaluation := game_condition_ctrl.evaluate(condition)
+		if not evaluation.succeeded:
+			return evaluation
+		return SystemResult.success("测试世界解锁已经初始化。")
+
+
 # 为测试设施生成唯一的运行时实例 ID。
 var _fixture_index: int = 0
 
@@ -40,7 +66,7 @@ func _ready() -> void:
 	NightService.night_started.connect(_on_night_started)
 	NightService.night_completed.connect(_on_night_completed)
 
-	var fixture := _make_fixture()
+	var fixture := _make_fixture(false)
 	if not _test_registration(fixture):
 		return
 	if not _test_night_without_pending_upgrade(fixture):
@@ -48,6 +74,8 @@ func _ready() -> void:
 	if not _test_pending_upgrade_completes_once(fixture):
 		return
 	if not _test_world_tree_unregisters(fixture):
+		return
+	if not _test_world_unlock_first_remains_pending():
 		return
 	if not _test_missing_storage_preflight_is_atomic():
 		return
@@ -64,16 +92,46 @@ func _ready() -> void:
 # fixture：当前测试使用的世界树节点集合。
 func _test_registration(fixture: Dictionary) -> bool:
 	var ctrl := fixture.ctrl as WorldTreeCtrl
-	return _expect(
+	var world_unlock := fixture.world_unlock as TestWorldUnlock
+	var registry := fixture.registry as FacilityRegistryCtrl
+	var initial_region := fixture.initial_region as RegionCtrl
+	if not _expect(
 		NightService.has_world_tree()
 		and NightService.has_world_unlock()
 		and NightService.validate_world_tree_registration()
-		and NightService.validate_world_unlock_registration()
+		and not NightService.validate_world_unlock_registration()
+		and world_unlock.initialize_calls == 0,
+		"两个所有者注册后必须保持 pending，不能抢跑世界解锁初始化。"
+	):
+		return false
+
+	var early_initialization := NightService.initialize_world_unlock(initial_region)
+	if not _expect(
+		not early_initialization.succeeded
+		and world_unlock.initialize_calls == 1
+		and not NightService.validate_world_unlock_registration()
+		and world_unlock.get_active_unlock_ids().is_empty(),
+		"设施登记前的显式初始化必须失败并保持 pending 与空 active IDs。"
+	):
+		return false
+	if not _expect(registry.register_region(initial_region).succeeded, "初始区域设施应该能够显式登记。"):
+		return false
+	var initialization := NightService.initialize_world_unlock(initial_region)
+	if not _expect(
+		initialization.succeeded
+		and world_unlock.initialize_calls == 2
+		and NightService.validate_world_unlock_registration(),
+		"设施登记后世界解锁初始化应该成功。"
+	):
+		return false
+	var repeated := NightService.initialize_world_unlock(initial_region)
+	return _expect(
+		repeated.succeeded
+		and world_unlock.initialize_calls == 2
 		and InteractionService._dispatcher.has_handler(GlobalConfig.InteractAct.SLEEP)
 		and ctrl.get_current_level() == 1,
-		"NightService 或 SLEEP 处理器没有正确注册。"
+		"世界解锁重复初始化必须幂等，且不能重复执行领域初始化。"
 	)
-
 
 # 验证没有 pending 升级时只推进一天且世界树等级不变。
 # fixture：当前测试使用的世界树节点集合。
@@ -152,6 +210,26 @@ func _test_world_tree_unregisters(fixture: Dictionary) -> bool:
 	var root := fixture.root as Node
 	root.free()
 	return _expect(not NightService.has_world_tree(), "世界树释放后没有从 NightService 注销。")
+
+
+# 验证 WorldUnlock 先于 WorldTree 注册时同样保持 pending，直到设施显式登记。
+# 形参：无。
+func _test_world_unlock_first_remains_pending() -> bool:
+	var fixture := _make_fixture(false, true)
+	var world_unlock := fixture.world_unlock as TestWorldUnlock
+	if not _expect(
+		NightService.has_world_tree()
+		and NightService.has_world_unlock()
+		and not NightService.validate_world_unlock_registration()
+		and world_unlock.initialize_calls == 0,
+		"WorldUnlock 先注册时也不能在设施登记前求值条件。"
+	):
+		return false
+	if not _initialize_fixture(fixture):
+		return false
+	var root := fixture.root as Node
+	root.free()
+	return true
 
 
 # 验证目标等级缺少 storage 时不会推进日期、覆盖反馈或发出夜晚信号。形参：无。
@@ -255,53 +333,70 @@ func _test_duplicate_registration_is_rejected() -> bool:
 
 
 # 创建一套使用正式配置的世界树控制器、中央水槽和玩家背包。形参：无。
-func _make_fixture() -> Dictionary:
+func _make_fixture(initialize_unlock: bool = true, world_unlock_first: bool = false) -> Dictionary:
 	_fixture_index += 1
 	var root := Node.new()
 	root.name = "NightServiceFixture%d" % _fixture_index
 
+	var registry := FacilityRegistryCtrl.new()
+	registry.name = "FacilityRegistryCtrl"
+	root.add_child(registry)
+	var game_condition := GameConditionCtrl.new()
+	game_condition.name = "GameConditionCtrl"
+	game_condition.facility_registry_ctrl = registry
+	root.add_child(game_condition)
+
 	var region_host := EmptyRegionHost.new()
 	region_host.name = "RegionHost"
-	root.add_child(region_host)
+	var initial_region := TestRegion.new()
+	initial_region.name = "InitialRegion"
+	initial_region.region_id = &"root_surface"
+	region_host.initial_region = initial_region
+	region_host.add_child(initial_region)
 
-	var world_unlock := WorldUnlockCtrl.new()
+	var world_unlock := TestWorldUnlock.new()
 	world_unlock.name = "WorldUnlockCtrl"
 	world_unlock.region_host_ctrl = region_host
-	root.add_child(world_unlock)
+	world_unlock.game_condition_ctrl = game_condition
+	if world_unlock_first:
+		root.add_child(world_unlock)
+	root.add_child(region_host)
+	if not world_unlock_first:
+		root.add_child(world_unlock)
 
 	var facility := FacilityComp.new()
 	facility.name = "FacilityComp"
 	facility.facility_id = WorldTreeCtrl.WORLD_TREE_FACILITY_ID
 	facility.level = 1
 	facility.instance_id = StringName("night_service_test_%04d" % _fixture_index)
-	root.add_child(facility)
+	initial_region.add_child(facility)
 
 	var water := ItemContainerComp.new()
 	water.name = "WaterContainer"
-	root.add_child(water)
+	initial_region.add_child(water)
 	var input := ItemContainerComp.new()
 	input.name = "InputContainer"
-	root.add_child(input)
+	initial_region.add_child(input)
 
 	var binder := FacilityStorageBinder.new()
 	binder.name = "WaterStorageBinder"
 	binder.facility_comp = facility
 	binder.storage_key = &"water"
 	binder.container = water
-	root.add_child(binder)
+	initial_region.add_child(binder)
 	var input_binder := FacilityStorageBinder.new()
 	input_binder.name = "InputStorageBinder"
 	input_binder.facility_comp = facility
 	input_binder.storage_key = &"input"
 	input_binder.container = input
-	root.add_child(input_binder)
+	initial_region.add_child(input_binder)
 
 	var processing := ProcessingComp.new()
 	processing.name = "ProcessingComp"
 	processing.facility_comp = facility
 	processing.input_container = input
 	processing.output_container = water
-	root.add_child(processing)
+	initial_region.add_child(processing)
 
 	var ctrl := WorldTreeCtrl.new()
 	ctrl.name = "WorldTreeCtrl"
@@ -311,7 +406,7 @@ func _make_fixture() -> Dictionary:
 	ctrl.water_storage_binder = binder
 	ctrl.input_storage_binder = input_binder
 	ctrl.processing_comp = processing
-	root.add_child(ctrl)
+	initial_region.add_child(ctrl)
 
 	var player_items := ItemContainerComp.new()
 	player_items.name = "PlayerItems"
@@ -321,7 +416,6 @@ func _make_fixture() -> Dictionary:
 	var actor := Node.new()
 	actor.name = "SleepActor"
 	root.add_child(actor)
-
 	var target := Node.new()
 	target.name = "SleepTarget"
 	root.add_child(target)
@@ -339,8 +433,11 @@ func _make_fixture() -> Dictionary:
 	sleep_ctx.set_action(GlobalConfig.InteractAct.SLEEP)
 
 	add_child(root)
-	return {
+	var fixture := {
 		"root": root,
+		"registry": registry,
+		"game_condition": game_condition,
+		"initial_region": initial_region,
 		"facility": facility,
 		"water": water,
 		"ctrl": ctrl,
@@ -348,7 +445,22 @@ func _make_fixture() -> Dictionary:
 		"player_items": player_items,
 		"sleep_ctx": sleep_ctx,
 	}
+	if initialize_unlock:
+		assert(_initialize_fixture(fixture), "NightServiceTest：世界解锁夹具初始化失败。")
+	return fixture
 
+
+# 按 v1.2 顺序登记设施并显式完成世界解锁初始化。
+# fixture：_make_fixture() 构造的 pending 夹具。
+func _initialize_fixture(fixture: Dictionary) -> bool:
+	var registry := fixture.registry as FacilityRegistryCtrl
+	var initial_region := fixture.initial_region as RegionCtrl
+	if not _expect(registry.register_region(initial_region).succeeded, "NightService 夹具区域设施登记失败。"):
+		return false
+	return _expect(
+		NightService.initialize_world_unlock(initial_region).succeeded,
+		"NightService 夹具世界解锁显式初始化失败。"
+	)
 
 # 验证一条夜晚完成摘要的全部稳定字段。
 # summary：NightService 发出的摘要。

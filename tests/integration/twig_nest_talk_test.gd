@@ -55,6 +55,33 @@ func _test_input_and_npc_lifecycle() -> bool:
 
 	var talk_panel := main.get_node("UiRoot/TalkPanel") as TalkPanelCtrl
 	var player_panel := main.get_node("UiRoot/PlayerPanel") as PlayerPanelCtrl
+	var progress := main.get_node("ServicesRoot/NpcTalkProgressCtrl") as NpcTalkProgressCtrl
+	var speaker_label := talk_panel.find_child("SpeakerLabel", true, false) as Label
+	var message_label := talk_panel.find_child("MessageLabel", true, false) as Label
+	var talk_view := talk_panel.find_child("TwigStewardView", true, false) as TwigStewardView
+	if not _expect(
+		speaker_label.text == ConfigDb.npc.get_display_name(20000)
+		and message_label.text == ConfigDb.npc.get_dialog_info(20000, 0, 1).text
+		and progress.get_talk_count(20000) == 1,
+		"TALK 打开必须从 catalog 显示名称并结算默认链第一句。"
+	):
+		return false
+	var chat_button := talk_view.find_child("ChatButton", true, false) as Button
+	var chat_back_button := talk_view.find_child("ChatBackButton", true, false) as Button
+	chat_button.pressed.emit()
+	if not _expect(
+		message_label.text == ConfigDb.npc.get_dialog_info(20000, 0, 2).text
+		and progress.get_talk_count(20000) == 2,
+		"聊聊必须显示并结算默认链下一句。"
+	):
+		return false
+	var message_before_back := message_label.text
+	chat_back_button.pressed.emit()
+	if not _expect(
+		message_label.text == message_before_back and progress.get_talk_count(20000) == 2,
+		"聊天返回只能切页，不能显示新句或推进进度。"
+	):
+		return false
 	if not _expect(not player.is_movement_enabled(), "TALK 打开后必须冻结玩家移动。"):
 		return false
 	await _send_action(&"interact")
@@ -105,6 +132,22 @@ func _test_nest_lifecycle() -> bool:
 	if not _open_talk(interactable, player):
 		return false
 	var talk_panel := main.get_node("UiRoot/TalkPanel") as TalkPanelCtrl
+	var talk_view := talk_panel.find_child("TwigStewardView", true, false) as TwigStewardView
+	var management_button := talk_view.find_child("ManagementButton", true, false) as Button
+	management_button.pressed.emit()
+	var management_panel := main.get_node("UiRoot/TwiglingManagementPanel") as TwiglingManagementPanelCtrl
+	if not _expect(
+		not talk_panel.visible
+		and management_panel.visible
+		and UiStateService.active_modal == UiStateService.ModalUi.TWIGLING_MANAGEMENT
+		and not player.is_movement_enabled(),
+		"管理交接必须同步关闭 TALK、打开唯一管理模态并持续冻结玩家。"
+	):
+		return false
+	if not _expect(management_panel.try_close_panel().succeeded, "管理交接测试无法关闭管理面板。"):
+		return false
+	if not _open_talk(interactable, player):
+		return false
 	var nest := steward.get_twig_nest_ctrl()
 	nest.queue_free()
 	await get_tree().process_frame

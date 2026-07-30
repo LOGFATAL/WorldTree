@@ -29,6 +29,8 @@
 [ext_resource type="Script" path="res://scripts/systems/water/water_network_ctrl.gd" id="19_water_network"]
 [ext_resource type="Script" path="res://scripts/systems/time/sleep_transition_ctrl.gd" id="20_sleep_transition"]
 [ext_resource type="Script" path="res://scripts/systems/weather/weather_ctrl.gd" id="21_weather"]
+[ext_resource type="Script" path="res://scripts/systems/conditions/game_condition_ctrl.gd" id="22_condition"]
+[ext_resource type="Script" path="res://scripts/systems/npcs/npc_talk_progress_ctrl.gd" id="23_talk_progress"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -36,6 +38,13 @@
 
 [node name="FacilityRegistryCtrl" type="Node" parent="ServicesRoot"]
 script = ExtResource("18_facility_registry")
+
+[node name="GameConditionCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("facility_registry_ctrl")]
+script = ExtResource("22_condition")
+facility_registry_ctrl = NodePath("../FacilityRegistryCtrl")
+
+[node name="NpcTalkProgressCtrl" type="Node" parent="ServicesRoot"]
+script = ExtResource("23_talk_progress")
 
 [node name="WaterNetworkCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("facility_registry_ctrl", "main_save_ctrl")]
 script = ExtResource("19_water_network")
@@ -45,9 +54,10 @@ main_save_ctrl = NodePath("../MainSaveCtrl")
 [node name="WeatherCtrl" type="Node" parent="ServicesRoot"]
 script = ExtResource("21_weather")
 
-[node name="WorldUnlockCtrl" type="Node" parent="ServicesRoot" unique_id=108585984 node_paths=PackedStringArray("region_host_ctrl")]
+[node name="WorldUnlockCtrl" type="Node" parent="ServicesRoot" unique_id=108585984 node_paths=PackedStringArray("region_host_ctrl", "game_condition_ctrl")]
 script = ExtResource("1_g3loi")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
+game_condition_ctrl = NodePath("../GameConditionCtrl")
 
 [node name="TwiglingRosterCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl")]
 script = ExtResource("10_twigling_roster")
@@ -82,13 +92,14 @@ twigling_roster_ctrl = NodePath("../../TwiglingRosterCtrl")
 player = NodePath("../../../WorldRoot/ActorsRoot/Player")
 water_network_ctrl = NodePath("../../WaterNetworkCtrl")
 
-[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "water_network_ctrl", "world_unlock_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "weather_ctrl", "world_root", "ui_root")]
+[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "water_network_ctrl", "world_unlock_ctrl", "npc_talk_progress_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "weather_ctrl", "world_root", "ui_root")]
 script = ExtResource("9_save")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 player = NodePath("../../WorldRoot/ActorsRoot/Player")
 world_tree_ctrl = NodePath("../../WorldRoot/RegionHost/RootSurfaceFormal/SetPieces/WorldTreeRoot/WorldTreeCtrl")
 water_network_ctrl = NodePath("../WaterNetworkCtrl")
 world_unlock_ctrl = NodePath("../WorldUnlockCtrl")
+npc_talk_progress_ctrl = NodePath("../NpcTalkProgressCtrl")
 item_ui_session = NodePath("../../UiRoot/ItemUiSession")
 twigling_roster_ctrl = NodePath("../TwiglingRosterCtrl")
 twigling_task_ctrl = NodePath("../TwiglingTaskCtrl")
@@ -149,7 +160,9 @@ zoom = Vector2(2, 2)
 
 [node name="FacilityStatusOverlay" parent="UiRoot" instance=ExtResource("5_status")]
 
-[node name="TalkPanel" parent="UiRoot" instance=ExtResource("12_talk_panel")]
+[node name="TalkPanel" parent="UiRoot" node_paths=PackedStringArray("game_condition_ctrl", "talk_progress_ctrl") instance=ExtResource("12_talk_panel")]
+game_condition_ctrl = NodePath("../../ServicesRoot/GameConditionCtrl")
+talk_progress_ctrl = NodePath("../../ServicesRoot/NpcTalkProgressCtrl")
 
 [node name="FacilityPanel" parent="UiRoot" unique_id=2143169831 node_paths=PackedStringArray("item_ui_session") instance=ExtResource("4_r51t7")]
 item_ui_session = NodePath("../ItemUiSession")

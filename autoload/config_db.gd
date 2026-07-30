@@ -52,6 +52,9 @@ var twigling: TwiglingConfigRepo = null
 
 # 嫩枝巢庭等级与培育成本的配置查询仓库。
 var twig_nest: TwigNestConfigRepo = null
+
+# NPC catalog 与 dialog 的统一只读查询仓库。
+var npc: NpcConfigRepo = null
 #----------------------------------------------------------------------------#
 
 
@@ -87,6 +90,10 @@ func reload_config() -> bool:
 	var processing_validation := facility.validate_processing_catalog(item)
 	if not processing_validation.succeeded:
 		return _fail_load(processing_validation.message)
+	npc = NpcConfigRepo.new(_tables.TbNpcInfo, _tables.TbDialog)
+	var npc_validation := npc.validate_catalog(ids, facility)
+	if not npc_validation.succeeded:
+		return _fail_load(npc_validation.message)
 	interaction = InteractionConfigRepo.new(_tables.TbInteraction)
 	resource_point = ResourcePointConfigRepo.new(_tables)
 	world = WorldConfigRepo.new(_tables)
@@ -135,6 +142,7 @@ func _clear_repositories() -> void:
 	world = null
 	twigling = null
 	twig_nest = null
+	npc = null
 
 
 # 终止当前加载并清空全部半初始化状态。
