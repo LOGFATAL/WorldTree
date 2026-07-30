@@ -1,0 +1,24 @@
+[
+  {
+    "id": 20001,
+    "offers": [
+      {
+        "id": 1,
+        "daily_limit": 3,
+        "conds": [],
+        "costs": [
+          {
+            "id": 1004,
+            "amount": 5
+          }
+        ],
+        "rewards": [
+          {
+            "id": 1003,
+            "amount": 1
+          }
+        ]
+      }
+    ]
+  }
+]

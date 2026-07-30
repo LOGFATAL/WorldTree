@@ -1,0 +1,16 @@
+[
+  {
+    "id": 20001,
+    "region_id": "root_surface",
+    "spawn_id": "seed_keeper_home",
+    "feedback": "种子守回到了世界树脚下。",
+    "conds": [
+      {
+        "target_id": 10000,
+        "target_value": 2,
+        "opt": 1,
+        "type": 4
+      }
+    ]
+  }
+]

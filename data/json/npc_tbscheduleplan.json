@@ -1,0 +1,28 @@
+[
+  {
+    "id": "seed_keeper_normal",
+    "conds": [],
+    "entries": [
+      {
+        "time": "6:00",
+        "region_id": "root_surface",
+        "spawn_id": "seed_keeper_home"
+      },
+      {
+        "time": "9:00",
+        "region_id": "back_mountain",
+        "spawn_id": "forage_clearing"
+      },
+      {
+        "time": "16:00",
+        "region_id": "root_surface",
+        "spawn_id": "market_stall_01"
+      },
+      {
+        "time": "22:00",
+        "region_id": "root_surface",
+        "spawn_id": "seed_keeper_home"
+      }
+    ]
+  }
+]

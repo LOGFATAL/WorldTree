@@ -409,6 +409,77 @@ class NpcDialog:
         for _ele in _json_["chains"]: var _e: ChainInfo; _e = ChainInfo.new(_ele); self.chains.append(_e)
 
 
+class NpcNpcInfo:
+    var id: int
+    var key: String
+    var name: String
+    var desc: String
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.key = _json_["key"]
+        self.name = _json_["name"]
+        self.desc = _json_["desc"]
+
+
+class NpcNpcSetting:
+    var id: String
+    var move_speed: float
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.move_speed = _json_["move_speed"]
+
+
+class NpcNpcUnlock:
+    var id: int
+    var region_id: String
+    var spawn_id: String
+    var feedback: String
+    var conds: Array[Condition]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.region_id = _json_["region_id"]
+        self.spawn_id = _json_["spawn_id"]
+        self.feedback = _json_["feedback"]
+        self.conds = []
+        for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+
+
+class NpcSchedule:
+    var id: int
+    var plans: Array[String]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.plans = []
+        for _ele in _json_["plans"]: var _e: String; _e = _ele; self.plans.append(_e)
+
+
+class NpcSchedulePlan:
+    var id: String
+    var conds: Array[Condition]
+    var entries: Array[ScheduleEntries]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.conds = []
+        for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+        self.entries = []
+        for _ele in _json_["entries"]: var _e: ScheduleEntries; _e = ScheduleEntries.new(_ele); self.entries.append(_e)
+
+
+class NpcTrade:
+    var id: int
+    var offers: Array[TradeOffer]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.offers = []
+        for _ele in _json_["offers"]: var _e: TradeOffer; _e = TradeOffer.new(_ele); self.offers.append(_e)
+
+
 ## 处理信息
 class ProcessingInfo:
     ## 配方信息
@@ -493,6 +564,38 @@ class ResWeatherRule:
         self.effect_days = _json_["effect_days"]
 
 
+## 日程条目
+class ScheduleEntries:
+    ## 时间
+    var time: String
+    ## 区域id
+    var region_id: String
+    ## 站立位置
+    var spawn_id: String
+
+    func _init(_json_) -> void:
+        self.time = _json_["time"]
+        self.region_id = _json_["region_id"]
+        self.spawn_id = _json_["spawn_id"]
+
+
+## 日程计划
+class SchedulePlan:
+    ## 计划id
+    var id: String
+    ## 计划条件
+    var conds: Array[Condition]
+    ## 日程条目
+    var entries: Array[ScheduleEntries]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.conds = []
+        for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+        self.entries = []
+        for _ele in _json_["entries"]: var _e: ScheduleEntries; _e = ScheduleEntries.new(_ele); self.entries.append(_e)
+
+
 ## 命名存储组信息
 class StorageGroupInfo:
     ## 当前存储组包含的槽位列表
@@ -531,6 +634,30 @@ class StorageSlotInfo:
         for _ele in _json_["item_ids"]: var _e: int; _e = _ele; self.item_ids.append(_e)
         self.item_types = []
         for _ele in _json_["item_types"]: var _e: int; _e = _ele; self.item_types.append(_e)
+
+
+## 交易
+class TradeOffer:
+    ## 交易id
+    var id: int
+    ## 日限购
+    var daily_limit: int
+    ## 解锁条件
+    var conds: Array[Condition]
+    ## 消耗
+    var costs: Array[ItemPair]
+    ## 奖励
+    var rewards: Array[ItemPair]
+
+    func _init(_json_) -> void:
+        self.id = _json_["id"]
+        self.daily_limit = _json_["daily_limit"]
+        self.conds = []
+        for _ele in _json_["conds"]: var _e: Condition; _e = Condition.new(_ele); self.conds.append(_e)
+        self.costs = []
+        for _ele in _json_["costs"]: var _e: ItemPair; _e = ItemPair.new(_ele); self.costs.append(_e)
+        self.rewards = []
+        for _ele in _json_["rewards"]: var _e: ItemPair; _e = ItemPair.new(_ele); self.rewards.append(_e)
 
 
 class TwiglingBreeding:
@@ -1005,7 +1132,7 @@ class WorldTbWeather:
         return self._data_map.get(key)
 
 
-class NpcTbNpc:
+class NpcTbDialog:
     var _data_list: Array[NpcDialog]
     var _data_map: Dictionary
     
@@ -1023,6 +1150,132 @@ class NpcTbNpc:
         return self._data_map
 
     func get_item(key) -> NpcDialog:
+        return self._data_map.get(key)
+
+
+class NpcTbNpcInfo:
+    var _data_list: Array[NpcNpcInfo]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: NpcNpcInfo
+            _v = NpcNpcInfo.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[NpcNpcInfo]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> NpcNpcInfo:
+        return self._data_map.get(key)
+
+
+class NpcTbTrade:
+    var _data_list: Array[NpcTrade]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: NpcTrade
+            _v = NpcTrade.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[NpcTrade]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> NpcTrade:
+        return self._data_map.get(key)
+
+
+class NpcTbSchedule:
+    var _data_list: Array[NpcSchedule]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: NpcSchedule
+            _v = NpcSchedule.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[NpcSchedule]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> NpcSchedule:
+        return self._data_map.get(key)
+
+
+class NpcTbSchedulePlan:
+    var _data_list: Array[NpcSchedulePlan]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: NpcSchedulePlan
+            _v = NpcSchedulePlan.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[NpcSchedulePlan]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> NpcSchedulePlan:
+        return self._data_map.get(key)
+
+
+class NpcTbNpcUnlock:
+    var _data_list: Array[NpcNpcUnlock]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: NpcNpcUnlock
+            _v = NpcNpcUnlock.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[NpcNpcUnlock]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> NpcNpcUnlock:
+        return self._data_map.get(key)
+
+
+class NpcTbNpcSetting:
+    var _data_list: Array[NpcNpcSetting]
+    var _data_map: Dictionary
+    
+    func _init(_json_) -> void:
+        for _json2_ in _json_:
+            var _v: NpcNpcSetting
+            _v = NpcNpcSetting.new(_json2_)
+            self._data_list.append(_v)
+            self._data_map[_v.id] = _v
+
+    func get_data_list() -> Array[NpcNpcSetting]:
+        return self._data_list
+
+    func get_data_map() -> Dictionary:
+        return self._data_map
+
+    func get_item(key) -> NpcNpcSetting:
         return self._data_map.get(key)
 
 
@@ -1044,7 +1297,13 @@ class ConfigTables:
     var TbIds: CommonTbIds
     var TbClock: WorldTbClock
     var TbWeather: WorldTbWeather
-    var TbNpc: NpcTbNpc
+    var TbDialog: NpcTbDialog
+    var TbNpcInfo: NpcTbNpcInfo
+    var TbTrade: NpcTbTrade
+    var TbSchedule: NpcTbSchedule
+    var TbSchedulePlan: NpcTbSchedulePlan
+    var TbNpcUnlock: NpcTbNpcUnlock
+    var TbNpcSetting: NpcTbNpcSetting
     
     func _init(loader: Callable) -> void:
         self.TbItem = CommonTbItem.new(loader.call('common_tbitem'))
@@ -1064,5 +1323,11 @@ class ConfigTables:
         self.TbIds = CommonTbIds.new(loader.call('common_tbids'))
         self.TbClock = WorldTbClock.new(loader.call('world_tbclock'))
         self.TbWeather = WorldTbWeather.new(loader.call('world_tbweather'))
-        self.TbNpc = NpcTbNpc.new(loader.call('npc_tbnpc'))
+        self.TbDialog = NpcTbDialog.new(loader.call('npc_tbdialog'))
+        self.TbNpcInfo = NpcTbNpcInfo.new(loader.call('npc_tbnpcinfo'))
+        self.TbTrade = NpcTbTrade.new(loader.call('npc_tbtrade'))
+        self.TbSchedule = NpcTbSchedule.new(loader.call('npc_tbschedule'))
+        self.TbSchedulePlan = NpcTbSchedulePlan.new(loader.call('npc_tbscheduleplan'))
+        self.TbNpcUnlock = NpcTbNpcUnlock.new(loader.call('npc_tbnpcunlock'))
+        self.TbNpcSetting = NpcTbNpcSetting.new(loader.call('npc_tbnpcsetting'))
 
