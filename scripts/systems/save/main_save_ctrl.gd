@@ -27,6 +27,9 @@ signal load_completed()
 # 当前 Main 的唯一动态 NPC 名册。
 @export var npc_roster_ctrl: Node = null
 
+# 当前 Main 的唯一 NPC 日程、服务、布场与位姿所有者。
+@export var npc_schedule_ctrl: Node = null
+
 # 当前 Main 的公共物品 UI 会话。
 @export var item_ui_session: ItemUiSessionCtrl = null
 
@@ -63,6 +66,7 @@ func _ready() -> void:
 	assert(is_instance_valid(world_unlock_ctrl), "MainSaveCtrl：缺少 WorldUnlockCtrl。")
 	assert(is_instance_valid(npc_talk_progress_ctrl), "MainSaveCtrl：缺少 NpcTalkProgressCtrl。")
 	assert(is_instance_valid(npc_roster_ctrl), "MainSaveCtrl：缺少 NpcRosterCtrl。")
+	assert(is_instance_valid(npc_schedule_ctrl), "MainSaveCtrl：缺少 NpcScheduleCtrl。")
 	assert(is_instance_valid(item_ui_session), "MainSaveCtrl：缺少 ItemUiSessionCtrl。")
 	assert(is_instance_valid(twigling_roster_ctrl), "MainSaveCtrl：缺少 TwiglingRosterCtrl。")
 	assert(is_instance_valid(twigling_task_ctrl), "MainSaveCtrl：缺少 TwiglingTaskCtrl。")
@@ -105,7 +109,10 @@ func initialize_new_session(world_seed_override: int = 0) -> SystemResult:
 	var npc_reconcile: SystemResult = npc_roster_ctrl.call("reconcile_from_conditions", false)
 	if not npc_reconcile.succeeded:
 		return npc_reconcile
-	return SystemResult.success("新游戏区域、天气、NPC 名册与对话会话已经初始化。")
+	var schedule_result := npc_schedule_ctrl.call("initialize_session", false) as SystemResult
+	if not schedule_result.succeeded:
+		return schedule_result
+	return SystemResult.success("新游戏区域、天气、NPC 名册、日程与对话会话已经初始化。")
 
 # 同步构建不含顶层版本和保存时间的完整玩法快照。
 # 形参：无。
@@ -141,6 +148,7 @@ func build_gameplay_snapshot() -> SystemResult:
 		"world_unlock": world_unlock_ctrl.get_save_data(),
 		"talk_progress": npc_talk_progress_ctrl.get_save_data(),
 		"npcs": npc_roster_ctrl.call("get_save_data") as Dictionary,
+		"npc_schedule": npc_schedule_ctrl.call("get_save_data") as Dictionary,
 		"twiglings": twigling_roster_ctrl.get_save_data(),
 		"twigling_tasks": twigling_task_ctrl.get_save_data(),
 		"twig_nest": twig_nest_ctrl.get_save_data(),
@@ -185,7 +193,7 @@ func restore_snapshot(snapshot: Dictionary) -> SystemResult:
 func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	var required_sections: Array[String] = [
 		"clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock", "talk_progress", "npcs",
-		"twiglings", "twigling_tasks", "twig_nest", "regions"
+		"npc_schedule", "twiglings", "twigling_tasks", "twig_nest", "regions"
 	]
 	for section_name: String in required_sections:
 		if not snapshot.get(section_name) is Dictionary:
@@ -198,6 +206,13 @@ func _build_restore_transaction_plan(snapshot: Dictionary) -> SystemResult:
 	var npc_roster_result: SystemResult = npc_roster_ctrl.call("build_restore_plan", snapshot["npcs"])
 	if not npc_roster_result.succeeded:
 		return npc_roster_result
+	var npc_schedule_result := npc_schedule_ctrl.call("can_load_save_data",
+		snapshot["npc_schedule"],
+		snapshot["npcs"],
+		snapshot["session"]
+	) as SystemResult
+	if not npc_schedule_result.succeeded:
+		return npc_schedule_result
 	var water_network_result := water_network_ctrl.can_load_save_data(snapshot["water_network"])
 	if not water_network_result.succeeded:
 		return water_network_result
@@ -700,6 +715,9 @@ func _can_build_snapshot() -> SystemResult:
 	var talk_progress_result := npc_talk_progress_ctrl.can_build_save_data()
 	if not talk_progress_result.succeeded:
 		return talk_progress_result
+	var npc_schedule_result := npc_schedule_ctrl.call("can_build_save_data") as SystemResult
+	if not npc_schedule_result.succeeded:
+		return npc_schedule_result
 	for region: RegionCtrl in region_host_ctrl.get_registered_regions():
 		if not is_instance_valid(region) or not is_instance_valid(region.region_drop_ctrl):
 			return SystemResult.failure("已访问区域缺少掉落存档所有者。")
@@ -743,6 +761,7 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var unlock_rebuild := world_unlock_ctrl.rebuild_from_sources_for_restore()
 	if not unlock_rebuild.succeeded:
 		return unlock_rebuild
+	npc_schedule_ctrl.call("begin_restore")
 	var npc_plan := plan["npc_roster_plan"] as Dictionary
 	var npc_load: SystemResult = npc_roster_ctrl.call("load_save_data", npc_plan["data"] as Dictionary)
 	if not npc_load.succeeded:
@@ -757,6 +776,14 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var navigation_result := region_host_ctrl.initialize_navigation_for_restore()
 	if not navigation_result.succeeded:
 		return navigation_result
+	var npc_schedule_load := npc_schedule_ctrl.call(
+		"load_save_data",
+		snapshot["npc_schedule"],
+		snapshot["npcs"],
+		snapshot["session"]
+	) as SystemResult
+	if not npc_schedule_load.succeeded:
+		return npc_schedule_load
 	var clock_result := GameClockService.load_save_data(snapshot["clock"])
 	if not clock_result.succeeded:
 		return clock_result
@@ -810,6 +837,9 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	var talk_progress_result := npc_talk_progress_ctrl.commit_restore_plan(plan["talk_progress_plan"])
 	if not talk_progress_result.succeeded:
 		return talk_progress_result
+	var schedule_finish := npc_schedule_ctrl.call("finish_restore") as SystemResult
+	if not schedule_finish.succeeded:
+		return schedule_finish
 	_request_processing_auto_checks()
 
 	for entry: Dictionary in plan.get("removed_audit", []):
@@ -817,7 +847,8 @@ func _commit_restore(plan: Dictionary) -> SystemResult:
 	_set_content_adjustment_feedback(
 		(plan.get("removed_audit", []) as Array).size(),
 		int(plan.get("overflow_total", 0)),
-		int(roster_plan.changes["fallback_count"])
+		int(roster_plan.changes["fallback_count"]),
+		int(npc_schedule_load.changes.get("fallback_count", 0))
 	)
 	return SystemResult.success("全部领域状态已经静默提交。")
 
@@ -839,10 +870,12 @@ func _request_processing_auto_checks() -> void:
 # removed_entry_count：发生失效物品删除的容器审计条目数。
 # overflow_total：因当前储物配置变化转移到 DropFallback 的总数量。
 # twigling_fallback_count：因地形变化回退到玩家附近的嫩枝数量。
+# npc_fallback_count：因地形变化回退到正式到达点的 NPC 数量。
 func _set_content_adjustment_feedback(
 	removed_entry_count: int,
 	overflow_total: int,
-	twigling_fallback_count: int
+	twigling_fallback_count: int,
+	npc_fallback_count: int
 ) -> void:
 	var messages: Array[String] = []
 	if removed_entry_count > 0:
@@ -851,6 +884,8 @@ func _set_content_adjustment_feedback(
 		messages.append("部分物品因储物配置变化已移至区域保底位置")
 	if twigling_fallback_count > 0:
 		messages.append("部分嫩枝小人因地形变化回到了你身边")
+	if npc_fallback_count > 0:
+		messages.append("部分 NPC 因地形变化回到了正式到达点")
 	if not messages.is_empty():
 		FeedbackService.set_message("；".join(messages))
 

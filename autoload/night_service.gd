@@ -27,6 +27,9 @@ var _world_unlock: WorldUnlockCtrl = null
 # 当前正式注册的唯一动态 NPC 名册。
 var _npc_roster: Node = null
 
+# 当前正式注册的唯一 NPC 日程所有者。
+var _npc_schedule: Node = null
+
 # 世界解锁是否已经在设施注册后完成初始区域事务。
 var _world_unlock_initialized: bool = false
 
@@ -44,6 +47,9 @@ var _duplicate_world_unlock_registration_detected: bool = false
 
 # 是否曾检测到第二个动态 NPC 名册注册。
 var _duplicate_npc_roster_registration_detected: bool = false
+
+# 是否曾检测到第二个 NPC 日程所有者注册。
+var _duplicate_npc_schedule_registration_detected: bool = false
 
 # 是否曾检测到第二个嫩枝巢庭控制器注册。
 var _duplicate_twig_nest_registration_detected: bool = false
@@ -135,6 +141,33 @@ func validate_npc_roster_registration() -> bool:
 		is_instance_valid(_npc_roster)
 		and _npc_roster.is_inside_tree()
 		and not _duplicate_npc_roster_registration_detected
+	)
+
+
+func register_npc_schedule(ctrl: Node) -> bool:
+	if not is_instance_valid(ctrl):
+		GameLog.error(GameLog.SYSTEM, "不能注册无效的 NPC 日程所有者。")
+		return false
+	if _npc_schedule == ctrl:
+		return true
+	if is_instance_valid(_npc_schedule):
+		_duplicate_npc_schedule_registration_detected = true
+		GameLog.error(GameLog.SYSTEM, "场景中存在多个 NPC 日程所有者。")
+		return false
+	_npc_schedule = ctrl
+	return true
+
+
+func unregister_npc_schedule(ctrl: Node) -> void:
+	if _npc_schedule == ctrl:
+		_npc_schedule = null
+
+
+func validate_npc_schedule_registration() -> bool:
+	return (
+		is_instance_valid(_npc_schedule)
+		and _npc_schedule.is_inside_tree()
+		and not _duplicate_npc_schedule_registration_detected
 	)
 
 # 注册 Main 中唯一的嫩枝巢庭控制器。
@@ -288,6 +321,7 @@ func reset_session_state() -> void:
 	_world_tree = null
 	_world_unlock = null
 	_npc_roster = null
+	_npc_schedule = null
 	_world_unlock_initial_region = null
 	_twig_nest = null
 	_weather_ctrl = null
@@ -295,6 +329,7 @@ func reset_session_state() -> void:
 	_duplicate_world_tree_registration_detected = false
 	_duplicate_world_unlock_registration_detected = false
 	_duplicate_npc_roster_registration_detected = false
+	_duplicate_npc_schedule_registration_detected = false
 	_duplicate_twig_nest_registration_detected = false
 	_duplicate_weather_ctrl_registration_detected = false
 # 无副作用验证夜晚关键领域和时间跳跃合同。
@@ -310,6 +345,8 @@ func can_prepare_night(reason: SleepReason) -> SystemResult:
 		return SystemResult.failure("世界解锁运行时装配无效，无法完成夜晚结算。")
 	if not validate_npc_roster_registration():
 		return SystemResult.failure("NPC 名册运行时装配无效，无法完成夜晚结算。")
+	if not validate_npc_schedule_registration():
+		return SystemResult.failure("NPC 日程运行时装配无效，无法完成夜晚结算。")
 	if not validate_twig_nest_registration(false):
 		return SystemResult.failure("嫩枝巢庭运行时装配无效，无法完成夜晚结算。")
 	if not validate_weather_ctrl_registration():
@@ -339,6 +376,7 @@ func prepare_night(reason: SleepReason) -> SystemResult:
 		return validation
 
 	var npc_plan: Dictionary = {}
+	var npc_schedule_plan: Dictionary = {}
 	if _world_tree.has_pending_upgrade():
 		var npc_plan_result: SystemResult = _npc_roster.call(
 			"build_condition_change_plan",
@@ -350,6 +388,16 @@ func prepare_night(reason: SleepReason) -> SystemResult:
 		if not npc_plan_result.succeeded:
 			return npc_plan_result
 		npc_plan = npc_plan_result.changes["plan"] as Dictionary
+		var schedule_plan_result: SystemResult = _npc_schedule.call(
+			"build_condition_change_plan",
+			GlobalConfig.CondType.BUILDING_LEVEL,
+			WorldTreeCtrl.WORLD_TREE_FACILITY_ID,
+			_world_tree.pending_upgrade_level
+		)
+		if not schedule_plan_result.succeeded:
+			_npc_roster.cancel_return_plan(npc_plan)
+			return schedule_plan_result
+		npc_schedule_plan = schedule_plan_result.changes["plan"] as Dictionary
 	var nest_preparation := SystemResult.success("当前测试会话没有嫩枝巢庭。", {
 		"status": TwigNestCtrl.NIGHT_NO_PENDING,
 	})
@@ -357,10 +405,12 @@ func prepare_night(reason: SleepReason) -> SystemResult:
 		nest_preparation = _twig_nest.prepare_night_birth()
 		if not nest_preparation.succeeded:
 			_npc_roster.cancel_return_plan(npc_plan)
+			_npc_schedule.call("cancel_condition_change_plan", npc_schedule_plan)
 			return nest_preparation
 	var weather_preparation := _weather_ctrl.prepare_next_day(GameClockService.get_day())
 	if not weather_preparation.succeeded:
 		_npc_roster.cancel_return_plan(npc_plan)
+		_npc_schedule.call("cancel_condition_change_plan", npc_schedule_plan)
 		_cancel_prepared_nest_birth(nest_preparation.changes.get("status", TwigNestCtrl.NIGHT_NO_PENDING))
 		return weather_preparation
 	var nest_status: StringName = nest_preparation.changes.get("status", TwigNestCtrl.NIGHT_NO_PENDING)
@@ -371,6 +421,7 @@ func prepare_night(reason: SleepReason) -> SystemResult:
 		"previous_level": _world_tree.get_current_level(),
 		"has_pending_upgrade": _world_tree.has_pending_upgrade(),
 		"npc_return_plan": npc_plan,
+		"npc_schedule_plan": npc_schedule_plan,
 		"nest_preparation": nest_preparation,
 		"nest_status": nest_status,
 		"weather_plan": weather_preparation.changes["plan"],
@@ -432,6 +483,13 @@ func commit_prepared_night(preparation: Dictionary) -> SystemResult:
 		if not npc_result.succeeded:
 			_discard_preparation(true)
 			return npc_result
+		var schedule_result: SystemResult = _npc_schedule.call(
+			"commit_condition_change_plan",
+			preparation["npc_schedule_plan"] as Dictionary
+		)
+		if not schedule_result.succeeded:
+			_discard_preparation(true)
+			return schedule_result
 		npc_feedback_messages.assign(npc_result.changes.get("feedback_messages", []))
 		returned_npc_ids.assign(npc_result.changes.get("returned_npc_ids", []))
 
@@ -512,6 +570,8 @@ func _is_current_preparation(preparation: Dictionary) -> bool:
 func _discard_preparation(cancel_nest: bool) -> void:
 	if not _prepared_night.is_empty() and is_instance_valid(_npc_roster):
 		_npc_roster.cancel_return_plan(_prepared_night.get("npc_return_plan", {}) as Dictionary)
+	if not _prepared_night.is_empty() and is_instance_valid(_npc_schedule):
+		_npc_schedule.call("cancel_condition_change_plan", _prepared_night.get("npc_schedule_plan", {}))
 	if not _prepared_night.is_empty() and is_instance_valid(_weather_ctrl):
 		_weather_ctrl.cancel_prepared_plan(_prepared_night.get("weather_plan", {}))
 	if cancel_nest and not _prepared_night.is_empty():

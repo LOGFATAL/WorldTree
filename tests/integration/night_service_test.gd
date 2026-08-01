@@ -71,6 +71,31 @@ class TestNpcRoster extends Node:
 		pass
 
 
+class TestNpcSchedule extends Node:
+	var _next_plan_id := 1
+
+	func _ready() -> void:
+		assert(NightService.register_npc_schedule(self))
+
+	func _exit_tree() -> void:
+		NightService.unregister_npc_schedule(self)
+
+	func build_condition_change_plan(
+		_condition_type: int,
+		_target_id: int,
+		_prospective_value: int
+	) -> SystemResult:
+		var plan := {"plan_id": _next_plan_id}
+		_next_plan_id += 1
+		return SystemResult.success("", {"plan": plan})
+
+	func commit_condition_change_plan(_plan: Dictionary) -> SystemResult:
+		return SystemResult.success()
+
+	func cancel_condition_change_plan(_plan: Dictionary) -> void:
+		pass
+
+
 # 为测试设施生成唯一的运行时实例 ID。
 var _fixture_index: int = 0
 
@@ -374,6 +399,9 @@ func _make_fixture(initialize_unlock: bool = true, world_unlock_first: bool = fa
 	var npc_roster := TestNpcRoster.new()
 	npc_roster.name = "NpcRosterCtrl"
 	root.add_child(npc_roster)
+	var npc_schedule := TestNpcSchedule.new()
+	npc_schedule.name = "NpcScheduleCtrl"
+	root.add_child(npc_schedule)
 
 	var region_host := EmptyRegionHost.new()
 	region_host.name = "RegionHost"

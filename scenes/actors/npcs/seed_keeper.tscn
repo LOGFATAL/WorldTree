@@ -1,11 +1,12 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
-[ext_resource type="Script" path="res://scripts/actors/region_actor_ctrl.gd" id="1_actor"]
+[ext_resource type="Script" path="res://scripts/actors/npcs/npc_actor_ctrl.gd" id="1_actor"]
 [ext_resource type="Texture2D" path="res://assets/art/placeholder/actors/player_placeholder_32x64.png" id="2_visual"]
 [ext_resource type="Script" path="res://scripts/components/npc_interaction_source_comp.gd" id="3_source"]
 [ext_resource type="Script" path="res://scripts/components/talk_comp.gd" id="4_talk"]
 [ext_resource type="Script" path="res://scripts/components/interactable_comp.gd" id="5_interactable"]
 [ext_resource type="PackedScene" path="res://scenes/ui/talk/standard_npc_view.tscn" id="6_view"]
+[ext_resource type="Script" path="res://scripts/actors/npcs/npc_nav_ctrl.gd" id="7_nav"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_seed_keeper"]
 radius = 8.0
@@ -14,12 +15,13 @@ height = 24.0
 [sub_resource type="CircleShape2D" id="CircleShape2D_interaction"]
 radius = 44.0
 
-[node name="SeedKeeper" type="CharacterBody2D" node_paths=PackedStringArray("body_collision")]
+[node name="SeedKeeper" type="CharacterBody2D" node_paths=PackedStringArray("body_collision", "nav_ctrl")]
 collision_layer = 4
 collision_mask = 1
 script = ExtResource("1_actor")
 actor_instance_id = &"npc_20001_0001"
 body_collision = NodePath("BodyCollision")
+nav_ctrl = NodePath("NpcNavCtrl")
 
 [node name="VisualSprite" type="Sprite2D" parent="."]
 position = Vector2(0, -24)
@@ -30,6 +32,9 @@ texture = ExtResource("2_visual")
 [node name="BodyCollision" type="CollisionShape2D" parent="."]
 position = Vector2(0, -10)
 shape = SubResource("CapsuleShape2D_seed_keeper")
+
+[node name="NpcNavCtrl" type="Node" parent="."]
+script = ExtResource("7_nav")
 
 [node name="NpcInteractionSource" type="Node" parent="." node_paths=PackedStringArray("actor_ctrl")]
 script = ExtResource("3_source")

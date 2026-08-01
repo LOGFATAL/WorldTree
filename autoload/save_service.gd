@@ -3,7 +3,7 @@
 extends Node
 
 # 当前正式存档结构版本。
-const CURRENT_SCHEMA_VERSION: int = 18
+const CURRENT_SCHEMA_VERSION: int = 19
 
 # 当前游戏版本，仅用于存档诊断，不参与兼容性判断。
 const GAME_VERSION: String = "0.1.0"
@@ -373,6 +373,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 		"world_unlock",
 		"talk_progress",
 		"npcs",
+		"npc_schedule",
 		"twiglings",
 		"twigling_tasks",
 		"twig_nest",
@@ -391,7 +392,7 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 
 	for section_name: String in [
 		"summary", "clock", "weather", "session", "player", "world_tree", "water_network", "world_unlock",
-		"talk_progress", "npcs", "twiglings", "twigling_tasks", "twig_nest", "regions"
+		"talk_progress", "npcs", "npc_schedule", "twiglings", "twigling_tasks", "twig_nest", "regions"
 	]:
 		if not snapshot[section_name] is Dictionary:
 			return SystemResult.failure("存档分区 %s 必须是 Dictionary。" % section_name)
@@ -426,6 +427,13 @@ func _validate_current_snapshot(snapshot: Dictionary) -> SystemResult:
 	var npc_result := _validate_npcs(snapshot["npcs"] as Dictionary)
 	if not npc_result.succeeded:
 		return npc_result
+	var npc_schedule_result := _validate_npc_schedule(
+		snapshot["npc_schedule"] as Dictionary,
+		snapshot["npcs"] as Dictionary,
+		snapshot["session"] as Dictionary
+	)
+	if not npc_schedule_result.succeeded:
+		return npc_schedule_result
 	var twigling_result := _validate_twiglings(snapshot["twiglings"] as Dictionary)
 	if not twigling_result.succeeded:
 		return twigling_result
@@ -511,9 +519,57 @@ func _validate_npcs(data: Dictionary) -> SystemResult:
 	return SystemResult.success("存档 NPC 名册结构有效。")
 
 
+func _validate_npc_schedule(data: Dictionary, npcs: Dictionary, session: Dictionary) -> SystemResult:
+	if not _has_exact_keys(data, ["actors"]) or not data["actors"] is Dictionary:
+		return SystemResult.failure("存档 NPC 日程字段无效。")
+	var returned: Dictionary[int, bool] = {}
+	for raw_id: Variant in npcs["returned_npc_ids"] as Array:
+		returned[int(raw_id)] = true
+	var visited: Dictionary[StringName, bool] = {}
+	for raw_region: Variant in session["visited_region_ids"] as Array:
+		visited[StringName(String(raw_region))] = true
+	var actors := data["actors"] as Dictionary
+	for raw_key: Variant in actors:
+		if not raw_key is String or not String(raw_key).is_valid_int():
+			return SystemResult.failure("存档 NPC 日程包含非法 actor key。")
+		var npc_id := int(String(raw_key))
+		if str(npc_id) != raw_key or npc_id <= 0:
+			return SystemResult.failure("存档 NPC 日程 actor key 不是规范正整数。")
+		if not returned.has(npc_id) or ConfigDb.npc.get_schedule(npc_id) == null:
+			return SystemResult.failure("存档 NPC 日程包含未知、固定或未回归 NPC。")
+		if not actors[raw_key] is Dictionary:
+			return SystemResult.failure("存档 NPC 日程 actor 必须是 Dictionary。")
+		var pose := actors[raw_key] as Dictionary
+		if not _has_exact_keys(pose, ["region_id", "position", "facing"]):
+			return SystemResult.failure("存档 NPC 日程 actor 字段无效。")
+		if not pose["region_id"] is String:
+			return SystemResult.failure("存档 NPC 日程 actor 区域类型无效。")
+		var region_id := StringName(String(pose["region_id"]))
+		if region_id.is_empty() or not visited.has(region_id):
+			return SystemResult.failure("存档 NPC 日程 actor 区域未访问。")
+		var position_result := _validate_vector_data(pose["position"])
+		if not position_result.succeeded:
+			return SystemResult.failure("存档 NPC 日程 actor 位置无效。")
+		var facing_result := _validate_vector_data(pose["facing"])
+		if not facing_result.succeeded:
+			return SystemResult.failure("存档 NPC 日程 actor 朝向无效。")
+		var facing_data := pose["facing"] as Dictionary
+		var facing := Vector2(float(facing_data["x"]), float(facing_data["y"]))
+		if facing.is_zero_approx():
+			return SystemResult.failure("存档 NPC 日程 actor 朝向不能为零。")
+	for npc_id: int in returned:
+		var unlock := ConfigDb.npc.get_unlock(npc_id)
+		if unlock == null or ConfigDb.npc.get_schedule(npc_id) == null:
+			continue
+		if visited.has(StringName(unlock.region_id)) and not actors.has(str(npc_id)):
+			return SystemResult.failure("存档 NPC 日程缺少已实例化 NPC %d 的真实位姿。" % npc_id)
+	return SystemResult.success("存档 NPC 日程结构有效。")
+
+
 # 验证嫩枝名册的 JSON 结构；类型、区域和容器兼容性由 TwiglingRosterCtrl 负责。
 # data：twiglings 分区的 JSON 字典。
 func _validate_twiglings(data: Dictionary) -> SystemResult:
+
 	if not _has_exact_keys(data, ["next_twigling_index", "units"]):
 		return SystemResult.failure("存档 twiglings 字段无效。")
 	if not _is_positive_integer(data["next_twigling_index"]):

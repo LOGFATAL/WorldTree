@@ -179,7 +179,10 @@ func _build_repo(dialog_rows: Array) -> NpcConfigRepo:
 	return NpcConfigRepo.new(
 		GlobalConfig.NpcTbNpcInfo.new(catalog_rows),
 		GlobalConfig.NpcTbDialog.new(dialog_rows),
-		GlobalConfig.NpcTbNpcUnlock.new([])
+		GlobalConfig.NpcTbNpcUnlock.new([]),
+		GlobalConfig.NpcTbSchedule.new([]),
+		GlobalConfig.NpcTbSchedulePlan.new([]),
+		GlobalConfig.NpcTbNpcSetting.new([{"id": "default", "move_speed": 80.0}])
 	)
 
 

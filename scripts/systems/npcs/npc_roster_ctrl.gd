@@ -66,9 +66,8 @@ func get_returned_npc_ids() -> Array[int]:
 
 
 func get_npc_actor(npc_id: int) -> RegionActorCtrl:
-	var actor := _actors.get(npc_id) as RegionActorCtrl
-	return actor if is_instance_valid(actor) else null
-
+	var value: Variant = _actors.get(npc_id)
+	return value as RegionActorCtrl if is_instance_valid(value) else null
 
 func build_condition_change_plan(
 	condition_type: int,
@@ -161,9 +160,11 @@ func sync_region(region: RegionCtrl) -> SystemResult:
 			continue
 		var actor := get_npc_actor(npc_id)
 		if actor != null:
-			if actor.get_parent() != region.actors:
-				return SystemResult.failure("NPC %d 已经挂在错误区域。" % npc_id)
-			actor.set_high_fidelity_active(region.is_region_active())
+			var actor_region := actor.get_region_ctrl()
+			if not is_instance_valid(actor_region) or actor.get_parent() != actor_region.actors:
+				return SystemResult.failure("NPC %d 当前没有合法区域归属。" % npc_id)
+			if actor_region == region:
+				actor.set_high_fidelity_active(region.is_region_active())
 			continue
 		if _find_untracked_actor(region, npc_id) != null:
 			return SystemResult.failure("区域包含不受名册所有的动态 NPC：%d。" % npc_id)
@@ -178,7 +179,6 @@ func sync_region(region: RegionCtrl) -> SystemResult:
 		_attach_actor(npc_id, prepared[npc_id], region, StringName(unlock.spawn_id))
 		npc_instance_ready.emit(npc_id, prepared[npc_id])
 	return SystemResult.success("NPC 区域同步完成。")
-
 
 func get_save_data() -> Dictionary:
 	return {"returned_npc_ids": get_returned_npc_ids()}
@@ -274,9 +274,9 @@ func _prepare_actor(npc_id: int, region: RegionCtrl) -> SystemResult:
 	var scene := ConfigDb.npc_scene_catalog.call("get_scene", npc_id) as PackedScene
 	if scene == null:
 		return SystemResult.failure("NPC %d 缺少 PackedScene 映射。" % npc_id)
-	var actor := scene.instantiate() as RegionActorCtrl
+	var actor := scene.instantiate() as NpcActorCtrl
 	if actor == null:
-		return SystemResult.failure("NPC %d 场景根节点无效。" % npc_id)
+		return SystemResult.failure("NPC %d 场景根节点必须是 NpcActorCtrl。" % npc_id)
 	actor.actor_instance_id = StringName("npc_%d_0001" % npc_id)
 	var sources := actor.find_children("*", "NpcInteractionSourceComp", true, false)
 	if sources.size() != 1 or (sources[0] as NpcInteractionSourceComp).npc_id != npc_id:
@@ -293,8 +293,8 @@ func _attach_actor(
 ) -> void:
 	var spawn := region.get_spawn(spawn_id)
 	actor.position = region.actors.to_local(spawn.global_position)
-	actor.rotation = spawn.global_rotation - region.actors.global_rotation
 	region.actors.add_child(actor)
+	actor.set_region_actor_facing(Vector2.RIGHT.rotated(spawn.global_rotation).normalized())
 	actor.set_high_fidelity_active(region.is_region_active())
 	_actors[npc_id] = actor
 	actor.tree_exiting.connect(_on_actor_tree_exiting.bind(npc_id, actor), CONNECT_ONE_SHOT)
@@ -319,7 +319,17 @@ func _find_untracked_actor(region: RegionCtrl, npc_id: int) -> RegionActorCtrl:
 
 
 func _on_actor_tree_exiting(npc_id: int, actor: RegionActorCtrl) -> void:
-	if _actors.get(npc_id) != actor:
+	call_deferred("_verify_actor_after_tree_exit", npc_id, actor.get_instance_id())
+
+func _verify_actor_after_tree_exit(npc_id: int, actor_instance_id: int) -> void:
+	var value: Variant = _actors.get(npc_id)
+	var actor := value as RegionActorCtrl if is_instance_valid(value) else null
+	if is_instance_valid(actor) and actor.get_instance_id() != actor_instance_id:
+		return
+	if is_instance_valid(actor) and actor.is_inside_tree():
+		var callback := _on_actor_tree_exiting.bind(npc_id, actor)
+		if not actor.tree_exiting.is_connected(callback):
+			actor.tree_exiting.connect(callback, CONNECT_ONE_SHOT)
 		return
 	_actors.erase(npc_id)
 	var main := region_host_ctrl.get_parent().get_parent() if is_instance_valid(region_host_ctrl) else null
@@ -330,8 +340,6 @@ func _on_actor_tree_exiting(npc_id: int, actor: RegionActorCtrl) -> void:
 	)
 	if not _shutting_down and not _replacing_state and not main_exiting:
 		GameLog.error(GameLog.SYSTEM, "动态 NPC 实例在名册生命周期外退出。", {"npc_id": npc_id})
-
-
 func _on_main_tree_exiting() -> void:
 	_shutting_down = true
 
@@ -346,9 +354,8 @@ func _bind_region_lifecycle(region: RegionCtrl) -> void:
 
 
 func _on_region_active_changed(active: bool, region: RegionCtrl) -> void:
-	for npc_id: int in ConfigDb.npc.get_unlock_ids_by_region(region.region_id):
-		var actor := get_npc_actor(npc_id)
-		if actor != null and actor.get_parent() == region.actors:
+	for actor: RegionActorCtrl in _actors.values():
+		if is_instance_valid(actor) and actor.get_parent() == region.actors:
 			actor.set_high_fidelity_active(active)
 
 

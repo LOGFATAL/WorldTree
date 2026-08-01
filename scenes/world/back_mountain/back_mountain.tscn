@@ -139,6 +139,9 @@ y_sort_enabled = true
 
 [node name="SpawnPoints" type="Node2D" parent="." unique_id=2042280935]
 
+[node name="ForageClearing" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(512, 256)
+
 [node name="FromRootSurface" type="Marker2D" parent="SpawnPoints" unique_id=1266671995]
 position = Vector2(512, 400)
 rotation = -1.5707964

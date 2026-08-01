@@ -14,7 +14,17 @@ func can_execute(ctx: InteractionCtx) -> SystemResult:
 		return SystemResult.failure("当前目标没有可用的交谈组件。")
 	if UiStateService.is_modal_open():
 		return SystemResult.failure("请先关闭当前界面。")
-	return talk_comp.can_open(ctx.actor as PlayerCtrl)
+	var talk_validation := talk_comp.can_open(ctx.actor as PlayerCtrl)
+	if not talk_validation.succeeded:
+		return talk_validation
+	var npc_source := ctx.source_comp as NpcInteractionSourceComp
+	var actor := npc_source.actor_ctrl as NpcActorCtrl if is_instance_valid(npc_source) else null
+	if not is_instance_valid(actor):
+		return talk_validation
+	var schedule := actor.get_schedule_ctrl()
+	if not is_instance_valid(schedule):
+		return SystemResult.failure("动态 NPC 尚未绑定日程服务。")
+	return schedule.call("can_acquire_service", npc_source.npc_id, &"TALK") as SystemResult
 
 
 # 请求 UI 状态服务打开当前 TALK 模态。

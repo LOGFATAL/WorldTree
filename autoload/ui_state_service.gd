@@ -97,10 +97,26 @@ func open_talk_panel(ctx: InteractionCtx) -> SystemResult:
 	if active_modal != ModalUi.NONE:
 		return SystemResult.failure("当前已有模态界面打开。")
 
+	var npc_source := ctx.source_comp as NpcInteractionSourceComp
+	var actor := npc_source.actor_ctrl as NpcActorCtrl if is_instance_valid(npc_source) else null
+	var schedule := actor.get_schedule_ctrl() if is_instance_valid(actor) else null
+	if is_instance_valid(actor):
+		if not is_instance_valid(schedule):
+			return SystemResult.failure("动态 NPC 尚未绑定日程服务。")
+		var service_validation := schedule.call("can_acquire_service", npc_source.npc_id, &"TALK") as SystemResult
+		if not service_validation.succeeded:
+			return service_validation
 	var previous := active_modal
 	active_modal = ModalUi.TALK
 	active_player = ctx.actor as PlayerCtrl
 	active_context = ctx
+	if is_instance_valid(schedule):
+		var acquire := schedule.call("try_acquire_service", npc_source.npc_id, &"TALK") as SystemResult
+		if not acquire.succeeded:
+			active_modal = previous
+			active_player = null
+			active_context = null
+			return acquire
 	active_modal_changed.emit(previous, active_modal)
 	talk_panel_open_requested.emit(ctx)
 	return SystemResult.success("打开交谈界面。")
@@ -151,9 +167,16 @@ func commit_close(expected: ModalUi) -> SystemResult:
 		return SystemResult.failure("关闭请求与当前模态界面不匹配。")
 
 	var previous := active_modal
+	var previous_context := active_context
 	active_modal = ModalUi.NONE
 	active_player = null
 	active_context = null
+	if expected == ModalUi.TALK:
+		var release := _release_talk_service(previous_context)
+		if not release.succeeded:
+			GameLog.error(GameLog.UI, "TALK 关闭时 NPC 服务 owner 清理失败。", {
+				"reason": release.message,
+			})
 	active_modal_changed.emit(previous, active_modal)
 	return SystemResult.success("模态界面已关闭。")
 
@@ -181,6 +204,34 @@ func is_modal_open() -> bool:
 # 静默清理单局模态状态和运行时节点引用。
 # 形参：无。
 func reset_session_state() -> void:
+	var previous_context := active_context
 	active_modal = ModalUi.NONE
 	active_player = null
 	active_context = null
+	var actor := _get_dynamic_npc_actor(previous_context)
+	if is_instance_valid(actor):
+		var schedule := actor.get_schedule_ctrl()
+		if is_instance_valid(schedule):
+			schedule.call("reset_service_owners", false)
+
+
+func _release_talk_service(ctx: InteractionCtx) -> SystemResult:
+	var actor := _get_dynamic_npc_actor(ctx)
+	if not is_instance_valid(actor):
+		return SystemResult.success("固定 NPC 没有动态服务 owner。")
+	var schedule := actor.get_schedule_ctrl()
+	if not is_instance_valid(schedule):
+		return SystemResult.failure("动态 NPC 日程服务已经失效。")
+	var npc_source := ctx.source_comp as NpcInteractionSourceComp
+	if not bool(schedule.call("is_service_owned_by", npc_source.npc_id, &"TALK")):
+		return SystemResult.success("动态 NPC TALK owner 已经清理。")
+	return schedule.call("release_service", npc_source.npc_id, &"TALK") as SystemResult
+
+
+func _get_dynamic_npc_actor(ctx: InteractionCtx) -> NpcActorCtrl:
+	if ctx == null:
+		return null
+	var npc_source := ctx.source_comp as NpcInteractionSourceComp
+	if not is_instance_valid(npc_source):
+		return null
+	return npc_source.actor_ctrl as NpcActorCtrl

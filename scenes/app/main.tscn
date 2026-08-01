@@ -32,6 +32,7 @@
 [ext_resource type="Script" path="res://scripts/systems/conditions/game_condition_ctrl.gd" id="22_condition"]
 [ext_resource type="Script" path="res://scripts/systems/npcs/npc_talk_progress_ctrl.gd" id="23_talk_progress"]
 [ext_resource type="Script" path="res://scripts/systems/npcs/npc_roster_ctrl.gd" id="24_npc_roster"]
+[ext_resource type="Script" path="res://scripts/systems/npcs/npc_schedule_ctrl.gd" id="25_npc_schedule"]
 
 [node name="Main" type="Node" unique_id=201568741]
 
@@ -49,6 +50,12 @@ script = ExtResource("23_talk_progress")
 
 [node name="NpcRosterCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "game_condition_ctrl")]
 script = ExtResource("24_npc_roster")
+region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
+game_condition_ctrl = NodePath("../GameConditionCtrl")
+
+[node name="NpcScheduleCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("npc_roster_ctrl", "region_host_ctrl", "game_condition_ctrl")]
+script = ExtResource("25_npc_schedule")
+npc_roster_ctrl = NodePath("../NpcRosterCtrl")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 game_condition_ctrl = NodePath("../GameConditionCtrl")
 
@@ -98,7 +105,7 @@ twigling_roster_ctrl = NodePath("../../TwiglingRosterCtrl")
 player = NodePath("../../../WorldRoot/ActorsRoot/Player")
 water_network_ctrl = NodePath("../../WaterNetworkCtrl")
 
-[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "water_network_ctrl", "world_unlock_ctrl", "npc_talk_progress_ctrl", "npc_roster_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "weather_ctrl", "world_root", "ui_root")]
+[node name="MainSaveCtrl" type="Node" parent="ServicesRoot" node_paths=PackedStringArray("region_host_ctrl", "player", "world_tree_ctrl", "water_network_ctrl", "world_unlock_ctrl", "npc_talk_progress_ctrl", "npc_roster_ctrl", "npc_schedule_ctrl", "item_ui_session", "twigling_roster_ctrl", "twigling_task_ctrl", "twig_nest_ctrl", "weather_ctrl", "world_root", "ui_root")]
 script = ExtResource("9_save")
 region_host_ctrl = NodePath("../../WorldRoot/RegionHost")
 player = NodePath("../../WorldRoot/ActorsRoot/Player")
@@ -107,6 +114,7 @@ water_network_ctrl = NodePath("../WaterNetworkCtrl")
 world_unlock_ctrl = NodePath("../WorldUnlockCtrl")
 npc_talk_progress_ctrl = NodePath("../NpcTalkProgressCtrl")
 npc_roster_ctrl = NodePath("../NpcRosterCtrl")
+npc_schedule_ctrl = NodePath("../NpcScheduleCtrl")
 item_ui_session = NodePath("../../UiRoot/ItemUiSession")
 twigling_roster_ctrl = NodePath("../TwiglingRosterCtrl")
 twigling_task_ctrl = NodePath("../TwiglingTaskCtrl")

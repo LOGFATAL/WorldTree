@@ -54,7 +54,7 @@ var twigling: TwiglingConfigRepo = null
 # 嫩枝巢庭等级与培育成本的配置查询仓库。
 var twig_nest: TwigNestConfigRepo = null
 
-# NPC catalog 与 dialog 的统一只读查询仓库。
+# NPC catalog、dialog、unlock 与 schedule 的统一只读查询仓库。
 var npc: NpcConfigRepo = null
 
 # 动态 NPC 稳定身份到正式 PackedScene 的唯一目录。
@@ -94,7 +94,14 @@ func reload_config() -> bool:
 	var processing_validation := facility.validate_processing_catalog(item)
 	if not processing_validation.succeeded:
 		return _fail_load(processing_validation.message)
-	npc = NpcConfigRepo.new(_tables.TbNpcInfo, _tables.TbDialog, _tables.TbNpcUnlock)
+	npc = NpcConfigRepo.new(
+		_tables.TbNpcInfo,
+		_tables.TbDialog,
+		_tables.TbNpcUnlock,
+		_tables.TbSchedule,
+		_tables.TbSchedulePlan,
+		_tables.TbNpcSetting
+	)
 	var npc_validation := npc.validate_catalog(ids, facility)
 	if not npc_validation.succeeded:
 		return _fail_load(npc_validation.message)

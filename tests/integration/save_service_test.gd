@@ -144,7 +144,7 @@ func _test_release_intent_schema_validation() -> bool:
 	return _expect(not SaveService._prepare_snapshot(extra_field).succeeded, "release intent 不能保存导航路径字段。")
 
 
-# 验证 schema 18 的 talk_progress 精确字段、基础类型和局部唯一性。
+# 验证 schema 19 的 talk_progress 精确字段、基础类型和局部唯一性。
 # 形参：无。
 func _test_talk_progress_schema_validation() -> bool:
 	var valid := _build_envelope(3)
@@ -158,7 +158,7 @@ func _test_talk_progress_schema_validation() -> bool:
 
 	var missing := _build_envelope(3)
 	missing.erase("talk_progress")
-	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema 18 不能缺少 talk_progress。"):
+	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema 19 不能缺少 talk_progress。"):
 		return false
 	var extra_field := valid.duplicate(true)
 	(extra_field["talk_progress"] as Dictionary)["current_chain_id"] = 0
@@ -190,11 +190,20 @@ func _test_talk_progress_schema_validation() -> bool:
 func _test_npc_roster_schema_validation() -> bool:
 	var valid := _build_envelope(3)
 	valid["npcs"] = {"returned_npc_ids": [20001]}
+	valid["npc_schedule"] = {"actors": {"20001": {
+		"region_id": "root_surface",
+		"position": {"x": 512.0, "y": 512.0},
+		"facing": {"x": 0.0, "y": 1.0},
+	}}}
 	if not _expect(SaveService._prepare_snapshot(valid).succeeded, "合法动态 NPC 名册应该通过文件层校验。"):
+		return false
+	var missing_pose := valid.duplicate(true)
+	(missing_pose["npc_schedule"] as Dictionary)["actors"] = {}
+	if not _expect(not SaveService._prepare_snapshot(missing_pose).succeeded, "已实例化 NPC 缺少真实位姿必须拒绝。"):
 		return false
 	var missing := valid.duplicate(true)
 	missing.erase("npcs")
-	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema 18 不能缺少 npcs。"):
+	if not _expect(not SaveService._prepare_snapshot(missing).succeeded, "schema 19 不能缺少 npcs。"):
 		return false
 	var extra := valid.duplicate(true)
 	(extra["npcs"] as Dictionary)["positions"] = {}
@@ -259,6 +268,7 @@ func _build_gameplay_snapshot(day: int) -> Dictionary:
 		"world_unlock": {"acknowledged_unlock_ids": []},
 		"talk_progress": {"npcs": []},
 		"npcs": {"returned_npc_ids": []},
+		"npc_schedule": {"actors": {}},
 		"twiglings": {"next_twigling_index": 1, "units": {}},
 		"twigling_tasks": {
 			"next_request_index": 1,
